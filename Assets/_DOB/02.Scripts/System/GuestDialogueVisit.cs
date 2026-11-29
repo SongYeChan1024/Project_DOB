@@ -17,6 +17,8 @@ namespace DOB.Systems
     {
         public string Key { get; }
         public string CauseId { get; }
+        /// <summary>원인 데이터의 짧은 이름. 비어 있을 수 있고 발견 키·판정에는 쓰지 않는다.</summary>
+        public string TagName { get; }
         public DialogueCondition Condition { get; }
         public string Axis { get; }
         public int Delta { get; }
@@ -26,6 +28,7 @@ namespace DOB.Systems
         internal GuestVisitClue(DialogueCauseRule cause, DialogueClueChannel channel, string text)
         {
             CauseId = cause.causeId;
+            TagName = cause.tagName;
             Condition = cause.condition;
             Axis = cause.axis;
             Delta = cause.delta;

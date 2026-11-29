@@ -32,6 +32,8 @@ namespace DOB.Define
         [TextArea] public string line;
         public string[] alternateLines = Array.Empty<string>();
         public string observation;
+        /// <summary>관찰 단서 태그에 보일 짧은 이름. 비어 있으면 화면이 observation 문장을 쓴다.</summary>
+        public string tagName;
         public string news;
     }
 
