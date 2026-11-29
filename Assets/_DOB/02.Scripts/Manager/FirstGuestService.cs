@@ -15,6 +15,10 @@
 //   E 안내가 숨은 채 뒤에서 응대·서빙이 실행되지 않게 한다. 손님 걸음·대기 시간은 그대로 흐른다.
 //   (김언호 2026-11-29, PR #58) 서빙 기쁨 표정 시간은 일시 정지·로딩 검사 바로 뒤에서 줄인다(TickServedMood).
 //   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
+//   (김언호 2026-11-29, 이슈 #64 2번) GameManager가 준비 단계부터 켜 식당을 걷게 한다. 그날 명단은 영업 단계가 된 뒤 처음 열린다(OpenRosterInService).
+//   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
+//   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다. 준비 단계 Tab은 수첩을 연다.
+//   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
@@ -22,7 +26,7 @@
 //   씬 종료 시 좌석·카메라·화면·손님 오브젝트를 정리한다.
 // 단일 손님 조회(VisitId·CurrentVisit·IsSeated 등)는 아직 끝나지 않은 가장 먼저 입장한 손님 기준이다.
 // 화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제):
-//   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
+//   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(준비 물건 → 좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
 //                        응대·줌·관찰·요리 화면·일시 정지·로딩 중이면 대상이 없다.
 //   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
 //                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
@@ -31,6 +35,7 @@
 using System;
 using DOB.Define;
 using DOB.Systems;
+using DOB.UI;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -74,6 +79,8 @@ namespace DOB.Manager
         private string notice;
         private bool observing;
         private int serviceDay;
+        // 이 식당 입장에서 명단 열기를 시도했는지.
+        private bool rosterTried;
         // 파견 직후 기쁨 표정을 보일 남은 시간(초). 방문 ID별.
         private readonly System.Collections.Generic.Dictionary<string, float> servedMood = new System.Collections.Generic.Dictionary<string, float>();
 
@@ -120,6 +127,12 @@ namespace DOB.Manager
         public int Day => serviceDay;
         /// <summary>주방 메뉴가 열려 있으면 플레이어와 손님 이동을 멈춘다.</summary>
         public Func<bool> KitchenIsOpen { get; set; }
+        /// <summary>지금 하루 단계. 준비 물건 E를 고를 때 읽는다. GameManager가 연결하며, 없으면 준비 물건이 없다.</summary>
+        public Func<DayPhase> CurrentPhase { get; set; }
+        /// <summary>방명록 물건 E. GameManager가 하루 진행 화면의 방명록 열기를 연결한다.</summary>
+        public Action OpenGuestbook { get; set; }
+
+        private enum PrepObject { None, NoticeBoard, OrderLedger, Guestbook }
 
         /// <summary>BasementUI가 준비되면 GameManager가 서비스 활성화 전에 HUD와 응대 Presenter, 일차, 그 일차의 입소문 추가 인원을 전달한다.</summary>
         public void ConnectHud(Text label, FirstGuestDialogue presenter, int day)
@@ -220,20 +233,29 @@ namespace DOB.Manager
                     Debug.LogError("[DOB] RestaurantLayout의 배치 기준점·바닥 연결을 확인하세요.", candidate);
                     return false;
                 }
-                if (!guests.BeginService(serviceDay, candidate.GuestEntrance))
-                    return false;
-
-                guests.VisitEnded += OnVisitEnded;
                 layout = candidate;
                 restaurantScene = scene;
                 notice = null;
+                rosterTried = false;
                 controller.enabled = false;
                 player.SetPositionAndRotation(layout.PlayerSpawn.position, layout.PlayerSpawn.rotation);
                 controller.enabled = true;
                 movement.EnterRestaurant(worldCamera, layout, CanMovePlayer);
+                OpenRosterInService();
                 return true;
             }
             return false;
+        }
+
+        // 명단은 영업 단계에서 한 번 연다. 준비 단계에는 식당만 걷는다(첫 입장 대기가 0이어도 손님이 미리 들어오지 않게).
+        // 하루 단계 연결이 없으면(GameManager 없이 씬만 실행) 바로 연다. 실패하면 오류를 한 번만 남기고 다시 시도하지 않는다.
+        private void OpenRosterInService()
+        {
+            if (!layout || rosterTried || (CurrentPhase != null && CurrentPhase() != DayPhase.Service))
+                return;
+            rosterTried = true;
+            if (guests.BeginService(serviceDay, layout.GuestEntrance))
+                guests.VisitEnded += OnVisitEnded;
         }
 
         private void EndService()
@@ -265,6 +287,7 @@ namespace DOB.Manager
         {
             if (!layout || Time.timeScale <= 0f || SceneLoadService.IsLoading)
                 return;
+            OpenRosterInService();
             // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
             TickServedMood(Time.deltaTime);
             if (zoomTimer > 0f)
@@ -300,8 +323,54 @@ namespace DOB.Manager
             AdvanceGuests(Time.deltaTime);
             RefreshGuidance();
 
-            if (controls.InteractPressed && !UIManager.IsScreenOpen)
+            if (controls.NotebookPressed && CurrentPhase?.Invoke() == DayPhase.Preparation && !UIManager.IsScreenOpen)
+                UIManager.OpenPrepScreen(PrepScreen.Notebook);
+            else if (controls.InteractPressed && !UIManager.IsScreenOpen)
                 TryInteract();
+        }
+
+        // 준비 단계의 문패·장부·방명록, 마감 단계의 방명록 중 반경 안 가장 가까운 물건. 영업 등 다른 단계는 없음.
+        private PrepObject NearestPrepObject(out Transform target)
+        {
+            target = null;
+            var phase = CurrentPhase?.Invoke();
+            if (phase != DayPhase.Preparation && phase != DayPhase.Closing)
+                return PrepObject.None;
+            var found = PrepObject.None;
+            float best = float.MaxValue;
+            void Consider(Transform candidate, PrepObject kind, ref Transform chosen)
+            {
+                if (!candidate || !Near(player, candidate, interactionRange))
+                    return;
+                float distance = (candidate.position - player.position).sqrMagnitude;
+                if (distance >= best)
+                    return;
+                best = distance;
+                found = kind;
+                chosen = candidate;
+            }
+            if (phase == DayPhase.Preparation)
+            {
+                Consider(layout.NoticeBoard, PrepObject.NoticeBoard, ref target);
+                Consider(layout.OrderLedger, PrepObject.OrderLedger, ref target);
+            }
+            Consider(layout.Guestbook, PrepObject.Guestbook, ref target);
+            return found;
+        }
+
+        // 💡 동작 이름 가안. 화면 문구는 홍준우 확인.
+        private static string PrepAction(PrepObject kind) =>
+            kind == PrepObject.NoticeBoard ? "문패 보기" : kind == PrepObject.OrderLedger ? "장부 보기" : "방명록 보기";
+
+        private bool OpenPrepObject(PrepObject kind)
+        {
+            switch (kind)
+            {
+                case PrepObject.NoticeBoard: return UIManager.OpenPrepScreen(PrepScreen.DoorSign);
+                case PrepObject.OrderLedger: return UIManager.OpenPrepScreen(PrepScreen.Market);
+                case PrepObject.Guestbook when OpenGuestbook != null: OpenGuestbook(); return true;
+                default: return false;
+            }
         }
 
         // 안내·돌려보냄 없이 닫힌 응대면 명단이 그 손님을 입구 대기로 되돌린다. 이미 다른 단계면 거절되어 그대로다.
@@ -406,7 +475,12 @@ namespace DOB.Manager
 
         private (Transform Target, string Action) Prompt()
         {
-            if (!CanInteract || Roster == null)
+            if (!CanInteract)
+                return (null, null);
+            var prep = NearestPrepObject(out var prepTarget);
+            if (prep != PrepObject.None)
+                return (prepTarget, PrepAction(prep));
+            if (Roster == null)
                 return (null, null);
             int seat = FollowingSeat();
             if (seat >= 0)
@@ -450,10 +524,16 @@ namespace DOB.Manager
             layout && Roster != null && index >= 0 && index < guests.Agents.Count ? guests.Agents[index] : null;
         private ServiceVisit MoodVisit(int index) => MoodAgent(index) is GuestAgent agent ? Roster.Find(agent.VisitId) : null;
 
-        /// <summary>E와 같은 진입점. 좌석 안내·손님 맞이·주방 상호작용 중 하나가 성공하면 true.</summary>
+        /// <summary>E와 같은 진입점. 준비 물건·좌석 안내·손님 맞이·주방 상호작용 중 하나가 성공하면 true.</summary>
         public bool TryInteract()
         {
             if (!CanInteract)
+                return false;
+
+            var prep = NearestPrepObject(out _);
+            if (prep != PrepObject.None)
+                return OpenPrepObject(prep);
+            if (Roster == null)
                 return false;
 
             int nearest = FollowingSeat();

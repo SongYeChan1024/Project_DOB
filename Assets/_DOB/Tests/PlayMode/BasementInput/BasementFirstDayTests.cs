@@ -266,7 +266,7 @@ namespace DOB.Tests
             Assert.That(settlement.ConfirmReport(firstVisit), Is.EqualTo(ReportConfirmResult.AlreadyConfirmed));
             Assert.That(economy.Materials.All().Sum(m => m.Count), Is.EqualTo(report.Loot.Count));
             Assert.That(kitchen.Gold, Is.EqualTo(50 + paid), "귀환 보고는 금화를 바꾸지 않는다");
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             Assert.That(game.Phase, Is.EqualTo(DOB.Define.DayPhase.Service));
             yield return Until(() => UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId != null, "2일차 영업에서 손님 입장");
         }
@@ -467,7 +467,7 @@ namespace DOB.Tests
             }
 
             // 2일차 손님을 돌려보내면 탐험 결과가 남지 않고, 아침에 받은 재료는 정산을 거쳐 3일차로 넘어간다.
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             var layout = UnityEngine.Object.FindAnyObjectByType<RestaurantLayout>();
             var hud = UnityEngine.Object.FindAnyObjectByType<BasementHud>();
             var actors = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects()
@@ -653,6 +653,16 @@ namespace DOB.Tests
         {
             yield return Click("OpenSettlement");
             yield return Click("ConfirmMorningReport");
+        }
+
+        // 준비 단계의 영업 시작은 입구 문패 [문 열기] 한 경로다 (이슈 #64 2번). 문패 화면을 열고 OpenButton을 실제 포인터로 누른다.
+        // 물건 E로 여는 경로는 PreparationOpensScreensFromRestaurantObjects가 따로 검사한다.
+        private static IEnumerator OpenDoorAndStartService()
+        {
+            yield return Until(() => UIManager.OpenPrepScreen(PrepScreen.DoorSign), "입구 문패 화면 열기");
+            yield return Click("OpenButton");
+            // 팻말이 뒤집힌 뒤에 [문 열기]를 알린다 (DoorSignView 연출).
+            yield return Until(() => BasementComposition.Current.Game.Phase == DayPhase.Service, "문 열기로 영업 시작");
         }
 
         // 버튼 중심에서 EventSystem 레이캐스트의 최상단 클릭 대상이 그 버튼일 때만 실제 포인터 이벤트로 누른다.

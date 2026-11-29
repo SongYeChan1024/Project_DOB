@@ -282,7 +282,7 @@ namespace DOB.Tests
         private IEnumerator OpenServiceAndExpectPlanned(int planned)
         {
             yield return ConfirmMorningReport();
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             var guests = Object.FindAnyObjectByType<GuestManager>();
             yield return Until(() => guests.Roster != null, "영업 명단 열림");
             Assert.That(guests.Roster.Planned, Is.EqualTo(planned));
@@ -448,7 +448,7 @@ namespace DOB.Tests
             Assert.That((bought.Result, bought.Gold, economy.SpiceCount("salt")), Is.EqualTo((PurchaseResult.Purchased, 55, 2)));
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(55), "주방은 경제의 금화를 그대로 본다");
 
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             Assert.That(economy.Buy(salt).Result, Is.EqualTo(PurchaseResult.MarketClosed), "영업 중 구매");
             var s = FindScene();
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
@@ -733,7 +733,7 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(2), "수동 저장 이어하기");
             game = BasementComposition.Current.Game;
             Assert.That((game.Phase, game.OwnedBurners), Is.EqualTo((DayPhase.Preparation, 2)), "산 화구는 불러와도 남는다");
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             yield return Until(() => UIManager.KitchenBurners != null, "영업 화구 표시 연결");
             Assert.That(UIManager.KitchenBurners.Count, Is.EqualTo(2));
             Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.Not.EqualTo(UIManager.KitchenBurners.BurnerAt(0)), "두 칸의 표시 위치가 겹치지 않는다");

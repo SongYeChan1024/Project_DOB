@@ -24,7 +24,8 @@
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
 //   단계 변경 — 준비가 되면 남은 귀환 보고를 모두 확정해 전리품을 재고에 한 번씩 반영한다(화면이 일부를 먼저 확정했어도 안전).
-//              영업이 되면 응대·주방을 켠다.
+//              준비가 되면 응대를 켜 식당을 걷고 준비 물건 E를 쓰게 한다(이슈 #64 2번). 명단은 영업 단계에서 연다.
+//              영업이 되면 응대·주방을 켠다. 응대에는 하루 단계 조회와 방명록 열기(DayFlowPresenter.ShowGuestbook)를 넘긴다.
 //   성공 알림 — 입장·조리 완성·서빙·금화·보고 확정을 SoundManager 효과음으로 잇는다(불러오기 복원 중의 보고 재확정은 소리 없음).
 //              보고 확정 뒤에는 KitchenManager가 새로 들어온 재료로 레시피를 연다.
 //   서빙 알림 — 그 방문의 손님으로 방명록 글을 등록하고, 주방이 계산한 축별 부족으로 탐험 결과를 확정한다.
@@ -202,6 +203,8 @@ namespace DOB.Manager
             economy.MarketOpen = () => cycle != null && cycle.Phase == DayPhase.Preparation;
             dayFlow = new DayFlowPresenter(cycle, relationship.Guestbook, hud.MorningReport, hud.Preparation, hud.Guestbook,
                 () => (kitchen.Gold, kitchen.GarlicStock));
+            service.CurrentPhase = () => Phase;
+            service.OpenGuestbook = dayFlow.ShowGuestbook;
             try
             {
                 if (!replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
@@ -414,7 +417,10 @@ namespace DOB.Manager
         {
             // 아침 보고가 끝나면 화면이 하나씩 확정하지 않은 보고도 여기서 한 번씩 처리한다.
             if (phase == DayPhase.Preparation)
+            {
                 settlement.ConfirmAllReports();
+                service.enabled = true;
+            }
             if (phase == DayPhase.Service)
             {
                 service.enabled = true;
@@ -489,7 +495,12 @@ namespace DOB.Manager
             if (settleButton) settleButton.onClick.RemoveListener(Settle);
             if (pauseMenu) pauseMenu.SaveRequested -= SaveManual;
             if (kitchen) kitchen.enabled = false;
-            if (service) service.enabled = false;
+            if (service)
+            {
+                service.enabled = false;
+                service.CurrentPhase = null;
+                service.OpenGuestbook = null;
+            }
         }
     }
 }

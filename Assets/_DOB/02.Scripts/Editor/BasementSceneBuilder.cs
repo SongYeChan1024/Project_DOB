@@ -346,6 +346,44 @@ namespace DOB.Editor
             Debug.Log("DOB_BASEMENT_RETURN_REPORT_READY");
         }
 
+        // (김언호 2026-11-29, 이슈 #64 2번) 프론트엔드의 준비·방명록 화면 프리팹 다섯 개를 BasementUI 루트에 두고,
+        // 준비·방명록 칸을 PF_PrepGuide·PF_Guestbook으로 바꾼 뒤 임시 카드(StartService·CloseGuestbook)를 지운다.
+        // 프리팹은 인스턴스만 두고 오버라이드를 만들지 않는다. 이미 있는 프리팹은 다시 두지 않는다.
+        private static readonly string[] PrepScreenPrefabs = { "PF_Shop", "PF_Notebook", "PF_DoorSign", "PF_PrepGuide", "PF_Guestbook" };
+
+        [MenuItem("DOB/Basement/준비 화면 연결 추가")]
+        public static void AddPrepScreens()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            var scene = EditorSceneManager.OpenScene(Scenes + "BasementUI.unity", OpenSceneMode.Single);
+            var hud = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<DOB.Manager.BasementHud>(true)).Single(found => found);
+            foreach (string name in PrepScreenPrefabs)
+            {
+                var prefab = Asset<GameObject>("03.Prefabs/UI/" + name + ".prefab");
+                if (!prefab) throw new InvalidOperationException(name + " 프리팹 누락");
+                // 프리팹마다 자기 Canvas를 가지므로 씬 루트에 둔다.
+                if (!scene.GetRootGameObjects().Any(root => PrefabUtility.GetCorrespondingObjectFromSource(root) == prefab))
+                    PrefabUtility.InstantiatePrefab(prefab, scene);
+            }
+            var guide = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<DOB.Manager.PrepGuideView>(true)).Single(found => found);
+            var book = scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<DOB.UI.GuestbookBookView>(true)).Single(found => found);
+            RemoveTempCard(hud.Preparation as DOB.UI.TempPreparationView);
+            RemoveTempCard(hud.Guestbook as DOB.UI.TempGuestbookView);
+            Wire(hud, ("preparation", guide), ("guestbook", book));
+            Save("BasementUI");
+            Debug.Log("DOB_BASEMENT_PREP_SCREENS_READY");
+        }
+
+        // 임시 화면 컴포넌트와 그 카드 패널을 지운다.
+        private static void RemoveTempCard(MonoBehaviour temp)
+        {
+            if (!temp) return;
+            var card = new SerializedObject(temp).FindProperty("panel")?.objectReferenceValue as GameObject;
+            if (card) UnityEngine.Object.DestroyImmediate(card);
+            UnityEngine.Object.DestroyImmediate(temp);
+        }
+
         private const string ExpeditionRewardsPath = "08.Data/SO_ExpeditionRewards.asset";
 
         // 이미 있는 Basement 씬에 정산·경제 총괄(F7·F9 방문 결과와 귀환 보고, 던전 재료 재고) 연결만 추가한다.

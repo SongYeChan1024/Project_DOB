@@ -4,11 +4,12 @@
 // 호출   : DayCycle.TryComplete, MorningReportView·PreparationView·GuestbookView (Show, Hide)
 // 상태   : 연결된 DayCycle·GuestbookLog·화면과 표시값 조회 함수. 게임 상태는 갖지 않는다.
 // 의사코드:
-//   생성     — 단계 변경·화면 입력·방명록 완성·입구 문패 [문 열기]를 구독한다.
+//   생성     — 단계 변경·화면 입력·입구 문패 [문 열기]를 구독한다.
 //   단계 변경 — 아침보고면 보고 화면, 준비면 준비 화면을 보이고 나머지는 숨긴다.
 //   보고 확인 — DayCycle에 아침보고 완료를 요청한다. 중복 클릭은 DayCycle이 거절한다.
 //   영업 시작 — 준비 화면 버튼이나 입구 문패 [문 열기] 모두 준비 완료로 요청한다.
-//   글 완성   — 완성된 방명록 글을 방문 순서대로 방명록 화면에 보인다. 닫기를 누르면 숨긴다.
+//   방명록   — (김언호 2026-11-29, 이슈 #64 2번 💡 송예찬 확정 전) 글이 완성돼도 저절로 띄우지 않는다.
+//             방명록 물건 E(ShowGuestbook)에 지금까지 완성된 글을 방문 순서대로 보인다. 닫기를 누르면 숨긴다. 시계는 멈추지 않는다.
 //   Dispose  — 구독을 모두 풀고 화면을 숨긴다. 화면을 다시 열어도 중복 구독하지 않는다.
 // 화면 교체: 각 View의 상속 클래스를 바꿔 BasementHud에 연결하면 이 클래스는 그대로 쓴다.
 // =====================================================================
@@ -43,7 +44,6 @@ namespace DOB.Manager
             this.stock = stock ?? throw new ArgumentNullException(nameof(stock));
 
             cycle.PhaseChanged += OnPhaseChanged;
-            guestbook.EntryCompleted += OnEntryCompleted;
             report.Confirmed += OnReportConfirmed;
             preparation.StartRequested += OnStartRequested;
             guestbookView.Closed += guestbookView.Hide;
@@ -66,7 +66,8 @@ namespace DOB.Manager
         private void OnReportConfirmed() => cycle.TryComplete(DayPhase.MorningReport, out _);
         private void OnStartRequested() => cycle.TryComplete(DayPhase.Preparation, out _);
 
-        private void OnEntryCompleted(GuestbookEntry _)
+        /// <summary>방명록 물건 상호작용. 지금까지 완성된 글을 방명록 화면에 보인다.</summary>
+        public void ShowGuestbook()
         {
             lines.Clear();
             foreach (var entry in guestbook.Entries)
@@ -78,7 +79,6 @@ namespace DOB.Manager
         public void Dispose()
         {
             cycle.PhaseChanged -= OnPhaseChanged;
-            guestbook.EntryCompleted -= OnEntryCompleted;
             UIManager.StartBusinessRequested -= OnStartRequested;
             // 씬 종료 중이면 화면이 먼저 파괴됐을 수 있다.
             if (report) { report.Confirmed -= OnReportConfirmed; report.Hide(); }
