@@ -123,10 +123,11 @@ namespace DOB.Tests
             var visit = roster.Find("v1");
             Assert.That((roster.WaitScoreNow(visit), roster.PatienceLeft(visit)), Is.EqualTo((2, 30f)));
             roster.Tick(12f);
-            Assert.That((roster.WaitScoreNow(visit), roster.PatienceLeft(visit)), Is.EqualTo((1, 18f)));
+            // 앞 구간 중에는 뒤 구간을 0초로 본다: (1 + 2) ÷ 2 = 1.5 → 2.
+            Assert.That((roster.WaitScoreNow(visit), roster.PatienceLeft(visit)), Is.EqualTo((2, 18f)));
             roster.Tick(25f);
             Assert.That(visit.End, Is.EqualTo(ServiceVisitEnd.WaitedOut));
-            Assert.That((roster.WaitScoreNow(visit), roster.PatienceLeft(visit)), Is.EqualTo((0, 0f)));
+            Assert.That((visit.WaitScore, roster.PatienceLeft(visit)), Is.EqualTo(((int?)null, 0f)), "서빙 없이 끝나면 대기 점수가 없다");
         }
 
         [Test]
@@ -223,7 +224,6 @@ namespace DOB.Tests
             Assert.That(roster.TrySeat("v1"), Is.False, "입구에서 바로 착석");
             Assert.That(roster.TryBeginGreeting("v1"), Is.True);
             Assert.That(roster.TryServe("v1"), Is.False, "응대 중 서빙");
-            Assert.That(roster.TryEnd("v1", ServiceVisitEnd.WaitedOut), Is.False, "응대 중 이탈");
             Assert.That(roster.TryCancelGreeting("v1"), Is.True);
             Assert.That(roster.Find("v1").Stage, Is.EqualTo(ServiceVisitStage.AtEntrance));
             Assert.That(roster.TryBeginGreeting("missing"), Is.False);
@@ -260,18 +260,66 @@ namespace DOB.Tests
         // ── 대기 시계 ──
 
         [Test]
-        public void GuidingIsNotCountedAsWaiting()
+        public void GreetingCountsToTheFrontSegmentAndFollowStartsTheBack()
         {
             var roster = Open();
             roster.Admit("v1", "g1");
             roster.Tick(5f);
             roster.TryBeginGreeting("v1");
-            roster.Tick(3f);
-            roster.TryGuide("v1");
+            roster.Tick(8f);
+            var visit = roster.Find("v1");
+            Assert.That(visit.FrontWaitSeconds, Is.EqualTo(13f), "맞이 중에도 흐른다");
+            roster.Tick(9f);
+            Assert.That(roster.TryGuide("v1"), Is.True);
+            Assert.That((visit.FrontWaitSeconds, visit.BackWaitSeconds, roster.PatienceLeft(visit)), Is.EqualTo((22f, 0f, 30f)), "따라오세요에서 떠나는 시계가 0으로");
             roster.Tick(8f);
             roster.TrySeat("v1");
             roster.Tick(4f);
-            Assert.That(roster.Find("v1").WaitSeconds, Is.EqualTo(9f));
+            Assert.That((visit.FrontWaitSeconds, visit.BackWaitSeconds), Is.EqualTo((22f, 12f)), "안내·착석은 뒤 구간");
+            Assert.That(roster.TryServe("v1"), Is.True);
+            Assert.That(visit.WaitScore, Is.EqualTo(1), "(0 + 1) ÷ 2 = 0.5 → 1");
+        }
+
+        [Test]
+        public void ClosingTheGreetingKeepsTheFrontSegmentRunning()
+        {
+            var roster = Open();
+            roster.Admit("v1", "g1");
+            roster.TryBeginGreeting("v1");
+            roster.Tick(10f);
+            roster.TryCancelGreeting("v1");
+            roster.Tick(3f);
+            roster.TryBeginGreeting("v1");
+            Assert.That(roster.Find("v1").FrontWaitSeconds, Is.EqualTo(13f));
+        }
+
+        [Test]
+        public void ARejectedFollowLeavesTheSegmentsAlone()
+        {
+            var roster = Open();
+            roster.Admit("v1", "g1");
+            roster.Tick(7f);
+            Assert.That(roster.TryGuide("v1"), Is.False, "맞이 전 따라오세요");
+            var visit = roster.Find("v1");
+            Assert.That((visit.Followed, visit.FrontWaitSeconds, visit.BackWaitSeconds), Is.EqualTo((false, 7f, 0f)));
+        }
+
+        [TestCase(9f, 7f, 2)]
+        [TestCase(14f, 7f, 2)]
+        [TestCase(25f, 8f, 1)]
+        [TestCase(22f, 12f, 1)]
+        [TestCase(25f, 25f, 0)]
+        public void TheWaitScoreIsTheRoundedAverageOfBothSegments(float front, float back, int expected)
+        {
+            var roster = Open();
+            roster.Admit("v1", "g1");
+            roster.Tick(front);
+            roster.TryBeginGreeting("v1");
+            roster.TryGuide("v1");
+            roster.TrySeat("v1");
+            roster.Tick(back);
+            Assert.That(roster.TryServe("v1"), Is.True);
+            Assert.That(roster.Find("v1").WaitScore, Is.EqualTo(expected));
         }
 
         [Test]
@@ -284,14 +332,14 @@ namespace DOB.Tests
             Assert.That(roster.TryServe("v1"), Is.True);
             roster.Tick(5f);
             Assert.That(roster.Find("v1").WaitSeconds, Is.EqualTo(19f), "서빙 후에는 멈춘다");
-            Assert.That(roster.Find("v1").WaitScore, Is.EqualTo(1));
+            Assert.That(roster.Find("v1").WaitScore, Is.EqualTo(2), "앞 0초·뒤 19초: (2 + 1) ÷ 2 = 1.5 → 2");
 
             roster.Tick(76f);
             roster.Admit("v2", "g2");
             SeatVisit(roster, "v2");
             roster.Tick(25f);
             roster.TryServe("v2");
-            Assert.That(roster.Find("v2").WaitScore, Is.Zero, "0에서 멈춘다");
+            Assert.That(roster.Find("v2").WaitScore, Is.EqualTo(1), "뒤 구간 점수는 0에서 멈춘다: (2 + 0) ÷ 2");
         }
 
         [Test]
@@ -320,14 +368,30 @@ namespace DOB.Tests
         }
 
         [Test]
-        public void AVisitBeingGreetedNeverWaitsOut()
+        public void AVisitBeingGreetedWaitsOutOnceAtTheLimit()
+        {
+            var roster = Open();
+            var ended = new List<(string, ServiceVisitEnd)>();
+            roster.VisitEnded += (id, end) => ended.Add((id, end));
+            roster.Admit("v1", "g1");
+            roster.Tick(27f);
+            roster.TryBeginGreeting("v1");
+            roster.Tick(3f);
+            roster.Tick(5f);
+            Assert.That(ended, Is.EqualTo(new[] { ("v1", ServiceVisitEnd.WaitedOut) }));
+            Assert.That(roster.TryGuide("v1"), Is.False, "닫힌 뒤 늦은 따라오세요");
+            Assert.That(roster.TryEnd("v1", ServiceVisitEnd.SentHome), Is.False, "닫힌 뒤 늦은 돌려보내기");
+        }
+
+        [Test]
+        public void TheBackSegmentGetsAFreshLimitAfterFollow()
         {
             var roster = Open();
             roster.Admit("v1", "g1");
-            roster.Tick(29f);
-            roster.TryBeginGreeting("v1");
-            roster.Tick(100f);
-            Assert.That(roster.Find("v1").Stage, Is.EqualTo(ServiceVisitStage.Greeting));
+            roster.Tick(25f);
+            SeatVisit(roster, "v1");
+            roster.Tick(20f);
+            Assert.That(roster.Find("v1").Stage, Is.EqualTo(ServiceVisitStage.Seated), "뒤 구간 20초는 떠나지 않는다");
         }
 
         // ── 마감·서빙 인원 ──

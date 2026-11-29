@@ -418,7 +418,8 @@ namespace DOB.Manager
                 return GuestMoodState.None;
             if (servedMood.ContainsKey(visit.VisitId))
                 return GuestMoodState.Served;
-            if (visit.Stage == ServiceVisitStage.AtEntrance || visit.Stage == ServiceVisitStage.Seated)
+            // 맞이 중에도 대기 시간은 흐르지만, 응대 화면은 IsScreenOpen에 들지 않아 말풍선이 그 위에 그려지므로 맞이 중에는 띄우지 않는다.
+            if (visit.Stage == ServiceVisitStage.AtEntrance || visit.Stage == ServiceVisitStage.Guided || visit.Stage == ServiceVisitStage.Seated)
                 return GuestMoodState.Waiting;
             return agent.Move == GuestAgent.Movement.ToExit || agent.Move == GuestAgent.Movement.ToStairs ? GuestMoodState.Leaving : GuestMoodState.None;
         }
@@ -516,6 +517,13 @@ namespace DOB.Manager
                 servedMood[visitId] = guests.ServedMoodSeconds;
                 TryDepartForDungeon(visitId);
                 return;
+            }
+            // 맞이 대화 중 대기 한도에 닿으면 플레이어 입력 없이 응대를 닫고 식당 시점으로 돌린다. 방문이 이미 끝나 응대 닫기의 맞이 취소는 거절된다.
+            if (end == ServiceVisitEnd.WaitedOut && greeting && greeting.VisitId == visitId)
+            {
+                dialogue.CancelDialogue();
+                RestoreCamera();
+                greeting = null;
             }
             var agent = guests.Find(visitId);
             if (!agent || agent.Move >= GuestAgent.Movement.ToExit)

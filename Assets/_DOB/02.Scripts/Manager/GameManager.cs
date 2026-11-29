@@ -266,7 +266,7 @@ namespace DOB.Manager
             // 식당이 아직 준비되지 않았으면 영업에서 바뀐 것이 없으므로 일차 시작으로 충분하다.
             if (roster == null)
                 return null;
-            var visits = roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.WaitSeconds, v.WaitScore,
+            var visits = roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore,
                 v.TasteScore, guests.Find(v.VisitId) is GuestAgent agent ? agent.SeatIndex : -1));
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex));
             return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),

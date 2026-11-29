@@ -586,6 +586,38 @@ namespace DOB.Tests
             Assert.That((moods.StateAt(1), moods.ReactionAt(1)), Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike)));
         }
 
+        // guest-waiting: 맞이 대화 중에도 앞 구간이 흐르고, 한도에 닿으면 입력 없이 응대가 닫히고 식당 시점으로 돌아간 뒤 손님이 기분 나쁘게 떠난다.
+        [UnityTest]
+        public IEnumerator AGuestWhoWaitsOutDuringTheGreetingClosesTheDialogueAndLeavesDispleased()
+        {
+            // 둘째 손님은 이 테스트 동안 들어오지 않게 간격을 길게 둔다(한 명이면 이탈 즉시 마감으로 넘어간다).
+            TestGuestRoster.Use(guests: 2, arrivalSeconds: 120f, leaveAfter: 12f);
+            yield return StartFromTitle();
+            var s = FindScene();
+            yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "첫 손님 줄 섬");
+            var guest = s.Guests.Agents[0];
+            var visit = s.Guests.Roster.Find(guest.VisitId);
+            yield return Greet(s, guest);
+            float greetedAt = visit.FrontWaitSeconds;
+            yield return null;
+            Assert.That(visit.FrontWaitSeconds, Is.GreaterThan(greetedAt), "맞이 중에도 앞 구간이 흐른다");
+
+            yield return Until(() => visit.End == ServiceVisitEnd.WaitedOut, "맞이 중 대기 이탈");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            Assert.That(s.Hud.Dialogue.BlocksWorldInput, Is.False, "응대 화면이 닫혔다");
+            Assert.That(typeof(FirstGuestService).GetField("observing", flags).GetValue(s.Service), Is.False, "클로즈업 카메라가 꺼졌다");
+            Assert.That(typeof(FirstGuestService).GetField("greeting", flags).GetValue(s.Service), Is.Null);
+            Assert.That(s.Guests.Roster.TryGuide(guest.VisitId), Is.False, "닫힌 뒤 늦은 따라오세요");
+            Assert.That(s.Guests.Roster.TryEnd(guest.VisitId, ServiceVisitEnd.SentHome), Is.False, "닫힌 뒤 늦은 돌려보내기");
+            Assert.That(guest.SeatIndex, Is.EqualTo(-1), "좌석을 잡지 않았다");
+            var moods = UIManager.GuestMoods;
+            Assert.That((moods.StateAt(0), moods.ReactionAt(0)), Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike)));
+
+            var canMove = typeof(FirstGuestService).GetMethod("CanMovePlayer", flags);
+            yield return Until(() => (bool)canMove.Invoke(s.Service, null), "줌아웃 뒤 플레이어 이동 가능");
+            yield return Until(() => !guest.gameObject.activeSelf, "손님이 문으로 나감");
+        }
+
         // kitchen-burners: 시작 1칸, 준비 단계에서만 💡 금화 60으로 두 번째 화구를 산다. 산 화구는 수동 저장을 불러와도 남고, 영업에서 두 칸이 된다.
         [UnityTest]
         public IEnumerator ASecondBurnerIsBoughtInPreparationAndSurvivesAManualSave()
