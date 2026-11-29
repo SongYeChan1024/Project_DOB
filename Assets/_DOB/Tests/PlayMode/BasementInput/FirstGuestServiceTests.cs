@@ -395,8 +395,10 @@ namespace DOB.Tests
             controller.enabled = true;
         }
 
+        // 요리 화면·상점 등도 CloseButton을 가지므로 응대 화면(GuestDialogueView, 테스트가 참조하지 않는 DOB.UI) 안에서만 찾는다.
         private static Transform DialogueElement(string name) => SceneManager.GetSceneByName(BasementComposition.UiScene).GetRootGameObjects()
-            .SelectMany(root => root.GetComponentsInChildren<Transform>(true)).Single(item => item.name == name);
+            .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+            .Single(item => item.name == name && item.GetComponentsInParent<MonoBehaviour>(true).Any(m => m.GetType().Name == "GuestDialogueView"));
 
         private static RestaurantLayout FindLayout() => SceneManager.GetSceneByName(BasementComposition.RestaurantScene).GetRootGameObjects()
             .Single(root => root.name == "LayoutAnchors").GetComponent<RestaurantLayout>();

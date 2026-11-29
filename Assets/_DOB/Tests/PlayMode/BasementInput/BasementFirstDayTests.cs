@@ -160,12 +160,15 @@ namespace DOB.Tests
             yield return Until(() => service.IsSeated, "같은 손님 착석");
 
             Place(player, layout.Kitchen.position);
+            // BasementUI의 요리 화면(PF_KitchenScreen)이 등록되어 있으면 E는 그 화면을 연다. 화면 조작 대신 화면이 쓰는 같은 요청으로 굽는다.
             yield return Press(Key.E);
-            Assert.That(hud.RecipePanel.activeInHierarchy, Is.True);
-            Assert.That(hud.Ingredients.text, Does.Contain("6초"));
-            Assert.That(hud.Ingredients.text, Does.Contain(visit.GuestName));
-            yield return Click("ConfirmCook");
-            Assert.That(hud.RecipePanel.activeInHierarchy, Is.False);
+            Assert.That(UIManager.IsKitchenOpen, Is.True, "주방 E는 요리 화면을 연다");
+            var orders = UIManager.KitchenOrders;
+            Assert.That(orders.OrderId, Is.EqualTo(visit.VisitId));
+            Assert.That(orders.TryStartCooking(visit.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
+            Assert.That(UIManager.KitchenBurners.CookSecondsAt(0), Is.EqualTo(6f));
+            UIManager.CloseKitchen();
+            Assert.That(UIManager.IsKitchenOpen, Is.False);
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(service.TryInteract(), Is.False, "조리 중인 접시는 픽업할 수 없다");
             yield return Until(() => service.MealGuidance().Contains("접시 들기"), "6초 조리 완료");
