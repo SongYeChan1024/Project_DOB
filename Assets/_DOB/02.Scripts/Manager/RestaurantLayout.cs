@@ -36,14 +36,19 @@ namespace DOB.Manager
 
         private void Awake() => seating = new RestaurantSeating(seats.Length);
 
-        /// <summary>평면 바닥의 경계에서 캐릭터 반지름만큼 여유를 두고 XZ 이동을 제한한다.</summary>
-        public Vector3 ClampToFloor(Vector3 position, float radius)
+        /// <summary>평면 바닥의 경계에서 캐릭터 반지름만큼 여유를 두고 XZ 이동을 제한하고, 높이는 바닥 위에 선 높이로 맞춘다.</summary>
+        /// <param name="footOffset">캐릭터 기준점에서 발(컨트롤러 바닥)까지의 높이(m). 기준점이 발이면 0.</param>
+        public Vector3 ClampToFloor(Vector3 position, float radius, float footOffset)
         {
             var bounds = floor.bounds;
             position.x = Mathf.Clamp(position.x, bounds.min.x + radius, bounds.max.x - radius);
             position.z = Mathf.Clamp(position.z, bounds.min.z + radius, bounds.max.z - radius);
+            position.y = GroundedPivotY(footOffset);
             return position;
         }
+
+        /// <summary>바닥 충돌체 윗면에 발을 둔 캐릭터의 기준점 높이(m). 평평한 바닥 전제(단차 없음).</summary>
+        public float GroundedPivotY(float footOffset) => floor.bounds.max.y - footOffset;
 
         /// <summary>배치에서 현재 사용할 수 있는 빈 좌석이 하나라도 있는지 확인한다.</summary>
         public bool HasFreeSeat()

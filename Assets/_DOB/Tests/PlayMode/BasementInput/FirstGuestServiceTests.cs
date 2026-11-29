@@ -394,6 +394,63 @@ namespace DOB.Tests
         private void AssertPairedToTestDevices(PlayerInput playerInput, string step) =>
             CollectionAssert.AreEquivalent(new InputDevice[] { keyboard, mouse }, playerInput.user.pairedDevices.ToArray(), step);
 
+        // player-grounding (PR #51 버그): 걷는 동안 바닥 높이를 지키고, y 1.88로 떠오르면 입력이 없어도·응대 중이어도 한 프레임 뒤 바닥으로 돌아온다.
+        [UnityTest]
+        public IEnumerator ThePlayerStaysOnTheFloorAndDropsBackWhenLiftedEvenWithoutInputOrWhileTalking()
+        {
+            yield return LoadDemo();
+            var layout = FindLayout();
+            var player = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects().Single(root => root.name == "RuntimeCharacters")
+                .transform.Find("PF_Player");
+            var guest = player.parent.Find("PF_Guest");
+            var body = player.GetComponent<CharacterController>();
+            var dialogue = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
+            var service = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>();
+            float ground = layout.GroundedPivotY(body.center.y - body.height / 2f);
+            Assert.That(player.position.y, Is.EqualTo(ground).Within(0.01f), "시작 높이는 바닥 높이");
+            try
+            {
+                PairWithTestDevices(player.GetComponent<PlayerInput>());
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                yield return Until(() => keyboard.wKey.isPressed, "W 입력 전달");
+                Vector3 start = player.position;
+                float drift = 0f;
+                while (Horizontal(player.position - start).magnitude < MinimumStep)
+                {
+                    yield return null;
+                    drift = Mathf.Max(drift, Mathf.Abs(player.position.y - ground));
+                }
+                Assert.That(drift, Is.LessThanOrEqualTo(0.011f), "걷는 동안 바닥 높이를 지킨다");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return Until(() => !keyboard.wKey.isPressed, "W 뗌");
+
+                // 손님 캡슐 꼭대기(1.80) + 피부 두께(0.08)로 떠오른 상태를 만든다.
+                Vector3 lifted = new Vector3(player.position.x, 1.88f, player.position.z);
+                PlacePlayer(body, lifted);
+                yield return null;
+                Assert.That(player.position.y, Is.EqualTo(ground).Within(0.01f), "입력이 없어도 한 프레임 뒤 바닥으로");
+                Assert.That(Horizontal(player.position - lifted).magnitude, Is.LessThan(StillTolerance), "수평 위치는 그대로");
+
+                yield return Until(() => service.IsWaitingToGreet && guest.position == layout.GreetingPoint.position, "입장");
+                PlacePlayer(body, guest.position + Vector3.right * 0.9f);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                yield return Until(() => dialogue.BlocksWorldInput, "E 키로 응대 화면 열기");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                lifted = new Vector3(player.position.x, 1.88f, player.position.z);
+                PlacePlayer(body, lifted);
+                yield return null;
+                yield return null;
+                Assert.That(player.position.y, Is.EqualTo(ground).Within(0.01f), "응대 중에도 높이는 바닥으로");
+                Assert.That(Horizontal(player.position - lifted).magnitude, Is.LessThan(StillTolerance), "응대 중 수평 이동은 잠긴 채");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+            finally
+            {
+                Time.timeScale = initialTimeScale;
+            }
+        }
+
         private static IEnumerator PressAndMeasure(Keyboard keyboard, Key key, Transform player, Vector3 direction, string step)
         {
             Vector3 start = player.position;

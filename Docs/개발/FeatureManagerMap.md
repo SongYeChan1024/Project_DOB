@@ -320,7 +320,7 @@
 
 | 기능과 총괄 | 현재 경로 (main 9034066) | 다음 연결 |
 | --- | --- | --- |
-| F1·F2 GameManager / 공용 씬·화면 | GameManager와 DayCycle이 하루를 전환하고, 정산·자동 저장과 정지 사유를 처리한다. f8dfd3a(#41)부터 마감 확인 때 서빙 인원 기준으로 데모 엔딩(임시 창)에 들어간다. DayFlowPresenter가 보고·준비 화면을 잇는다. SceneLoadService·UIManager가 로딩과 공용 화면을 맡는다. 새 게임은 Basement + Restaurant + BasementUI를 쓴다. | 정지 사유를 노션 확정(ESC만 정지)에 맞춘다. 본영업에서 실제 서빙한 손님을 중복 없이 세고, 마감 정산창을 확인하면 그날 12명 이상을 서빙했을 때 한 번 데모 엔딩으로 전환한다. |
+| F1·F2 GameManager / 공용 씬·화면 | GameManager와 DayCycle이 하루를 전환하고, 정산·자동 저장과 정지 사유를 처리한다. f8dfd3a(#41)부터 마감 확인 때 서빙 인원 기준으로 데모 엔딩(임시 창)에 들어간다. DayFlowPresenter가 보고·준비 화면을 잇는다. SceneLoadService·UIManager가 로딩과 공용 화면을 맡는다. 새 게임은 Basement + Restaurant + BasementUI를 쓴다. (2026-11-29, PR #51 버그) 영업 중 플레이어 높이는 식당 바닥 윗면에 고정한다(`PlayerMovementController`·`RestaurantLayout.GroundedPivotY`). 손님 머리를 타고 떠도 입력·응대와 상관없이 다음 프레임에 바닥으로 돌아온다. 평평한 바닥 전제이며 중력·단차는 없다. | 정지 사유를 노션 확정(ESC만 정지)에 맞춘다. 본영업에서 실제 서빙한 손님을 중복 없이 세고, 마감 정산창을 확인하면 그날 12명 이상을 서빙했을 때 한 번 데모 엔딩으로 전환한다. |
 | F3·F4·F5 GuestManager | GuestArrivalPool이 신원·조건을 만들고 GuestDialogueGenerator가 방문을 생성한다. ServiceRoster가 그날 명단·입장·대기·종료를 관리한다(f8dfd3a: 하루 증가 인원 포함, 기획과 다름). FirstGuestService와 RestaurantSeating이 응대·자리 배정을 맡는다. | 재방문 명부(같은 guestId 재방문, 부상 D+3 복귀, 영구 거절 제외)와 `재방문 + 입소문 신규` 인원 계산을 추가한다. 자리는 언제 효과를 확정해 정산 쪽에 보낼지 정해야 한다. |
 | F6 KitchenManager / F8 EconomyManager | 두 총괄은 골격이다. FirstGuestOrder·FirstGuestKitchen이 빵 주문·마늘 소비·서빙과 현재 금화를 처리한다. abec848(#40)에서 요리 화면 쪽 제공자 약속 `IKitchenOrders`가 생겼다. | 주방이 `IKitchenOrders`를 구현해 `UIManager.ConnectKitchenOrders`로 붙인다. 요리 효과와 주문·접시 소유자를 보존한다. 기획상 경제 System이 금화·재고를 소유하고, 시장 화면은 구매 결과를 받는다. |
 | F7·F9 SettlementManager | VisitResultLog가 서빙한 방문의 탐험 결과를, ReturnReportLog가 아침 보고와 전리품 반영을 맡는다. | 보고 화면을 연결한다. 일일 정산과 방문별 귀환 보상은 각각 한 번만 처리한다. 층 개방을 계산한다. 전리품·선물에 누적 호감 9 자격을 적용한다(현재 코드에는 없음). |
@@ -444,5 +444,6 @@
 | 2026.11.29 | 김언호 | F13에 수동 저장 슬롯 여러 개(3칸)·기존 수동 저장 1번 호환·이어하기 최신 선택·ESC 덮어쓰기 확인 기록 |
 | 2026.11.29 | 김언호 | F6 서빙 기쁨 표정 시간이 응대·요리 화면 뒤에서도 흐르도록 변경 (PR #58 지적) |
 | 2026.11.29 | 김언호 | F13 시드가 없는 옛 저장의 일차 시드를 저장 안의 값으로 계산 (PR #48 지적) |
+| 2026.11.29 | 김언호 | 공용 씬: 영업 중 플레이어 높이를 바닥에 고정 (PR #51 버그) |
 
 </details>
