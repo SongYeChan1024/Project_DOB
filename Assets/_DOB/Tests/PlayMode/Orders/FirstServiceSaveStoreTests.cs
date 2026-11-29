@@ -52,6 +52,61 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void ManualSlotsAreSeparateFilesAndAutosaveLeavesThemAlone()
+        {
+            // manual-save-slots 명세: 자동 1 + 수동 N(SO_Save 💡 3). 자동 저장·정산은 수동 슬롯을 바꾸지 않는다.
+            Assert.That(store.ManualSlotCount, Is.EqualTo(SaveRules.Load().ManualSlotCount));
+            Assert.That(store.ManualSlotCount, Is.GreaterThanOrEqualTo(2), "이 테스트는 수동 슬롯 2개 이상을 전제로 한다");
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), manualIndex: 2);
+            string second = File.ReadAllText(Path.Combine(directory, "manual2.json"));
+            store.SavePreparation(FirstServiceSaveSlot.Auto, 1, 50, Garlic(2));
+            store.SettleDay(1, 59, Garlic(1));
+
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual2.json")), Is.EqualTo(second));
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var loaded, 2), Is.True);
+            Assert.That((loaded.Slot, loaded.ManualIndex, loaded.Day), Is.EqualTo((FirstServiceSaveSlot.Manual, 2, 1)));
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out _, 1), Is.False, "1번은 비어 있다");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var auto), Is.True);
+            Assert.That((auto.Day, auto.ManualIndex), Is.EqualTo((2, 0)));
+        }
+
+        [Test]
+        public void TheOldSingleManualSaveIsManualSlotOne()
+        {
+            // 이 변경 전의 수동 저장은 manual.json·slot "manual"이었다. 파일 이름·값이 그대로라 1번으로 읽힌다.
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 3, 70, Garlic(1));
+            Assert.That(File.Exists(Path.Combine(directory, "manual.json")), Is.True);
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Does.Contain("\"slot\":\"manual\""));
+            var reopened = new FirstServiceSaveStore(directory);
+            Assert.That(reopened.TryLoad(FirstServiceSaveSlot.Manual, out var old), Is.True);
+            Assert.That((old.ManualIndex, old.Day, old.Gold), Is.EqualTo((1, 3, 70)));
+            Assert.That(reopened.TryLoad(FirstServiceSaveSlot.Manual, out _, 2), Is.False);
+        }
+
+        [Test]
+        public void ContinuePicksTheLatestOfAllSlotsAndRejectsUnknownNumbers()
+        {
+            int last = store.ManualSlotCount;
+            store.SavePreparation(FirstServiceSaveSlot.Auto, 1, 50, Garlic(2));
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 2, 55, Garlic(2));
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 4, 80, Garlic(2), manualIndex: last);
+            Assert.That(new FirstServiceSaveStore(directory).TryLoadLatest(out var latest), Is.True);
+            Assert.That((latest.ManualIndex, latest.Day), Is.EqualTo((last, 4)), "가장 늦게 저장한 수동 칸");
+            store.SettleDay(4, 90, Garlic(1));
+            Assert.That(store.TryLoadLatest(out latest), Is.True);
+            Assert.That((latest.Slot, latest.Day), Is.EqualTo((FirstServiceSaveSlot.Auto, 5)), "그 뒤 자동 저장이 최신");
+
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out _, 0), Is.False);
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out _, last + 1), Is.False);
+            Assert.Throws<ArgumentOutOfRangeException>(() => store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), manualIndex: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), manualIndex: last + 1));
+            // 다른 번호로 옮겨 놓은 파일은 그 번호의 저장으로 인정하지 않는다(slot 값과 파일 이름이 다름).
+            File.Copy(Path.Combine(directory, "manual.json"), Path.Combine(directory, "manual2.json"), true);
+            File.Delete(Path.Combine(directory, "manual2.json.bak"));
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out _, 2), Is.False);
+        }
+
+        [Test]
         public void RepeatedOrConcurrentSettlementKeepsTheFirstPaidResult()
         {
             store.SavePreparation(FirstServiceSaveSlot.Auto, 1, 50, Garlic(2));

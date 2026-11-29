@@ -35,7 +35,7 @@
 //              💡 영업 시간 제한은 없다.
 //              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
 //              마감 확인 버튼은 마감 단계에서만 누를 수 있다.
-//   SaveManual — 누른 시점을 수동 슬롯에 쓴다(F13, 2026-11-25). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
+//   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
 //              지금 단계·확정한 보고·금화·마늘과, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
@@ -235,8 +235,8 @@ namespace DOB.Manager
         /// <summary>준비 화면의 화구 구매 요청(화면 연결은 홍준우 인계). 준비 단계에서만 금화를 쓰고 화구를 하나 늘린다.</summary>
         public PurchaseResult TryBuyBurner() => kitchenManager ? kitchenManager.TryBuyBurner(economy) : PurchaseResult.MarketClosed;
 
-        /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 수동 슬롯에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
-        public void SaveManual()
+        /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 manualIndex번 수동 슬롯(1부터)에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
+        public void SaveManual(int manualIndex = 1)
         {
             if (replayingDemo)
                 throw new IOException("데모 완료 슬롯으로 다시 플레이하는 하루는 저장하지 않습니다.");
@@ -246,17 +246,17 @@ namespace DOB.Manager
                     throw new IOException("영업 정산을 저장하지 못했습니다.");
                 var next = saveManager.Settled;
                 saves.SavePreparation(FirstServiceSaveSlot.Manual, next.Day, next.Gold, next.Spices, next.Materials, next.PendingReports,
-                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners);
+                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex);
                 return;
             }
-            SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress());
+            SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress(), manualIndex);
         }
 
         // 금화·양념·재료·미처리 보고·전날 호감·입소문 인원·층 진행은 일차 시작 스냅샷의 값을 쓴다. 아침에 이미 받은 전리품은 진행의 확정 보고로 남겨,
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
-        private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
+        private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
-            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners);
+            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex);
 
         private DayProgress CaptureProgress()
         {

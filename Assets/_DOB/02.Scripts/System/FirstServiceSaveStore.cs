@@ -1,6 +1,9 @@
 // 슬롯별 JSON을 같은 디렉터리의 임시 파일에 완전히 쓴 후 교체한다. 손상된 원본은 직전 백업으로 읽는다.
 // 정산은 쓰기 잠금 안에서 저장 일차를 다시 읽고, 아직 처리하지 않은 방문일의 지급 후 상태만 기록한다.
 // 스냅샷에는 양념·던전 재료 재고, 다음 아침의 미처리 귀환 보고, 전날 방문 호감과 입소문 추가 인원, 손님 명부와 일차 시드, 층 진행이 함께 들어간다 (FirstServiceSaveData).
+// 슬롯은 자동 1개 + 수동 N개(SO_Save, 💡 3)다 (2026-11-29). 자동 저장·정산은 자동 슬롯만 쓰고, 수동 번호를 받은 저장만 그 수동 슬롯을 쓴다.
+// 이어하기(TryLoadLatest)는 자동과 모든 수동 슬롯 중 저장 시각이 가장 늦은 것을 고른다(같으면 수동 우선). 데모 완료 슬롯은 고르지 않는다.
+// SO_Save가 없거나 값이 잘못되면 수동 슬롯은 1개(이전 동작)로 본다.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,6 +23,9 @@ namespace DOB.Systems
         private readonly ICollection<string> knownSpices;
         private readonly ICollection<string> knownRecipes;
 
+        /// <summary>수동 슬롯 수(1번부터 이 번호까지). 만들 때 SO_Save에서 한 번 읽는다.</summary>
+        public int ManualSlotCount { get; }
+
         /// <summary>프리뷰 전용 저장 경로를 호출자가 정한다. 슬롯을 찾아보기만 할 때는 폴더를 만들지 않는다.</summary>
         public FirstServiceSaveStore(string directory)
         {
@@ -27,34 +33,42 @@ namespace DOB.Systems
             this.directory = Path.GetFullPath(directory);
             knownSpices = FirstServiceSaveData.LoadKnownSpices();
             knownRecipes = FirstServiceSaveData.LoadKnownRecipes();
+            var rules = SaveRules.Load();
+            ManualSlotCount = rules && rules.Validate() == null ? rules.ManualSlotCount : 1;
         }
 
-        public bool TryLoad(FirstServiceSaveSlot slot, out FirstServiceSaveData data)
+        /// <summary>그 슬롯을 읽는다. 수동 슬롯이면 manualIndex(1 ~ ManualSlotCount)번을 읽고, 범위 밖 번호는 false다.</summary>
+        public bool TryLoad(FirstServiceSaveSlot slot, out FirstServiceSaveData data, int manualIndex = 1)
         {
-            string path = SlotPath(slot);
-            return TryRead(path, slot, out data) || TryRead(path + ".bak", slot, out data);
+            data = null;
+            if (slot == FirstServiceSaveSlot.Manual && !IsManualIndex(manualIndex)) return false;
+            string path = SlotPath(slot, manualIndex);
+            return TryRead(path, slot, manualIndex, out data) || TryRead(path + ".bak", slot, manualIndex, out data);
         }
 
-        /// <summary>자동·수동 슬롯 중 최신. 데모 완료 슬롯은 고르지 않는다(타이틀이 따로 보인다).</summary>
+        /// <summary>자동·모든 수동 슬롯 중 최신(같은 시각이면 수동). 데모 완료 슬롯은 고르지 않는다(타이틀이 따로 보인다).</summary>
         public bool TryLoadLatest(out FirstServiceSaveData data)
         {
-            bool hasAuto = TryLoad(FirstServiceSaveSlot.Auto, out var automatic);
-            bool hasManual = TryLoad(FirstServiceSaveSlot.Manual, out var manual);
-            data = hasManual && (!hasAuto || manual.SavedAtUtc >= automatic.SavedAtUtc) ? manual : automatic;
+            TryLoad(FirstServiceSaveSlot.Auto, out data);
+            for (int index = 1; index <= ManualSlotCount; index++)
+                if (TryLoad(FirstServiceSaveSlot.Manual, out var manual, index) && (data == null || manual.SavedAtUtc >= data.SavedAtUtc))
+                    data = manual;
             return data != null;
         }
 
         /// <summary>일차 시작 스냅샷을 쓴다. 재료·미처리 귀환 보고·전날 방문 호감을 생략하면 비어 있는 것으로,
-        /// 입소문 추가 인원을 생략하면 0으로 저장한다. unlockedRecipes는 열린 레시피 id다. progress를 주면 수동 저장을 누른 시점의 진행을 함께 쓴다.</summary>
+        /// 입소문 추가 인원을 생략하면 0으로 저장한다. unlockedRecipes는 열린 레시피 id다. progress를 주면 수동 저장을 누른 시점의 진행을 함께 쓴다.
+        /// manualIndex는 수동 슬롯 번호(1 ~ ManualSlotCount)이며, 다른 슬롯이면 무시한다.</summary>
         public FirstServiceSaveData SavePreparation(FirstServiceSaveSlot slot, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials = null, IEnumerable<VisitResult> pendingReports = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1)
         {
+            if (slot == FirstServiceSaveSlot.Manual && !IsManualIndex(manualIndex)) throw new ArgumentOutOfRangeException(nameof(manualIndex));
             lock (WriteGate)
             using (LockDirectory())
-                return Write(slot, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners);
+                return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners);
         }
 
         /// <summary>수입 대신 지급이 끝난 절대 잔액·재고와 그날의 방문 결과·방문 호감, 다음 영업의 입소문 추가 인원을 받아
@@ -71,10 +85,12 @@ namespace DOB.Systems
             {
                 if (TryLoad(FirstServiceSaveSlot.Auto, out var previous) && previous.Day > completedDay)
                     return previous;
-                return Write(FirstServiceSaveSlot.Auto, completedDay + 1, goldAfterPayment, spicesAfterService,
+                return Write(FirstServiceSaveSlot.Auto, 1, completedDay + 1, goldAfterPayment, spicesAfterService,
                     materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners);
             }
         }
+
+        private bool IsManualIndex(int index) => index >= 1 && index <= ManualSlotCount;
 
         private FileStream LockDirectory()
         {
@@ -82,9 +98,10 @@ namespace DOB.Systems
             return new FileStream(Path.Combine(directory, "save.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
         }
 
-        private string SlotPath(FirstServiceSaveSlot slot) => Path.Combine(directory, FirstServiceSaveData.SlotName(slot) + ".json");
+        private string SlotPath(FirstServiceSaveSlot slot, int manualIndex) =>
+            Path.Combine(directory, FirstServiceSaveData.SlotName(slot, manualIndex) + ".json");
 
-        private bool TryRead(string path, FirstServiceSaveSlot slot, out FirstServiceSaveData data)
+        private bool TryRead(string path, FirstServiceSaveSlot slot, int manualIndex, out FirstServiceSaveData data)
         {
             data = null;
             try
@@ -93,7 +110,7 @@ namespace DOB.Systems
                 {
                     var reader = new DataContractJsonSerializer(typeof(FirstServiceSaveData));
                     var candidate = (FirstServiceSaveData)reader.ReadObject(file);
-                    if (candidate == null || !candidate.IsValidFor(slot, knownSpices, knownRecipes)) return false;
+                    if (candidate == null || !candidate.IsValidFor(slot, knownSpices, knownRecipes, manualIndex)) return false;
                     data = candidate;
                     return true;
                 }
@@ -108,7 +125,7 @@ namespace DOB.Systems
                 ex.GetBaseException() is SerializationException) { return false; }
         }
 
-        private FirstServiceSaveData Write(FirstServiceSaveSlot slot, int day, int gold, IEnumerable<MaterialCount> spices,
+        private FirstServiceSaveData Write(FirstServiceSaveSlot slot, int manualIndex, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> pendingReports,
             IEnumerable<VisitAffinity> visitAffinities, int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? daySeed,
             DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners)
@@ -117,8 +134,8 @@ namespace DOB.Systems
             if (TryLoadLatest(out var latest) && timestamp <= latest.SavedAtUtc && latest.SavedAtUtc < DateTime.MaxValue)
                 timestamp = latest.SavedAtUtc.AddTicks(1);
             var data = new FirstServiceSaveData(slot, day, gold, spices, timestamp, materials, pendingReports,
-                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes);
-            string path = SlotPath(slot);
+                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex);
+            string path = SlotPath(slot, manualIndex);
             string backup = path + ".bak";
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             string backupTemp = temp + ".bak";
@@ -130,8 +147,8 @@ namespace DOB.Systems
                     file.Flush(true);
                 }
 
-                bool primaryIsValid = TryRead(path, slot, out _);
-                if (!primaryIsValid && !TryRead(backup, slot, out _))
+                bool primaryIsValid = TryRead(path, slot, manualIndex, out _);
+                if (!primaryIsValid && !TryRead(backup, slot, manualIndex, out _))
                 {
                     // 첫 저장도 복구할 수 있게 백업을 만든다. 손상된 원본으로 올바른 백업을 덮지 않는다.
                     File.Copy(temp, backupTemp);

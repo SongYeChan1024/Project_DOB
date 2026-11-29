@@ -310,8 +310,29 @@ namespace DOB.Tests
             yield return Click("CancelSave");
             Assert.That(File.Exists(Path.Combine(directory, "manual.json")), Is.False);
             yield return Click("Save");
-            yield return Click("ConfirmSave");
+            yield return Click("SaveSlot1");
             AssertCheckpoint("manual", 1, 50, 2);
+
+            // manual-save-slots 명세: 저장이 있는 칸은 덮어쓰기를 확인하고, 취소하면 파일이 그대로다. 다른 칸은 따로 저장된다.
+            string firstSave = File.ReadAllText(Path.Combine(directory, "manual.json"));
+            yield return Click("Save");
+            yield return Click("SaveSlot1");
+            yield return Click("CancelOverwrite");
+            yield return Click("CancelSave");
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.EqualTo(firstSave), "덮어쓰기 취소");
+            yield return Click("Save");
+            yield return Click("SaveSlot2");
+            AssertCheckpoint("manual2", 1, 50, 2);
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.EqualTo(firstSave), "2번 저장은 1번을 바꾸지 않는다");
+            yield return Click("Save");
+            yield return Click("SaveSlot1");
+            yield return Click("ConfirmOverwrite");
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.Not.EqualTo(firstSave), "덮어쓰기 확인");
+
+            yield return Click("Load");
+            Assert.That(FindActiveButton("Manual2"), Is.Not.Null, "불러오기 목록에 수동 2번");
+            Assert.That(FindActiveButton("Manual3"), Is.Not.Null, "불러오기 목록에 수동 3번(비어 있음)");
+            yield return Click("Back");
 
             yield return Click("Load");
             yield return Click("Manual");
@@ -668,7 +689,9 @@ namespace DOB.Tests
             Assert.That(save.stage, Is.EqualTo("Preparation"));
             Assert.That(save.day, Is.EqualTo(day));
             Assert.That(save.gold, Is.EqualTo(gold));
-            Assert.That(new FirstServiceSaveStore(directory).TryLoad(slot == "manual" ? FirstServiceSaveSlot.Manual : FirstServiceSaveSlot.Auto, out var loaded), Is.True);
+            int manualIndex = slot == "manual" ? 1 : slot.StartsWith("manual") ? int.Parse(slot.Substring(6)) : 0;
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(manualIndex > 0 ? FirstServiceSaveSlot.Manual : FirstServiceSaveSlot.Auto,
+                out var loaded, Math.Max(1, manualIndex)), Is.True);
             Assert.That(loaded.GarlicStock, Is.EqualTo(garlic));
         }
 
