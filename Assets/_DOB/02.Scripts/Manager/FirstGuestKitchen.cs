@@ -23,6 +23,8 @@
 //     접시 들기 요청은 이미 들고 있음 → 주방에서 멂 → 안 익음 순으로 거절한다. 거절이면 상태를 바꾸지 않는다.
 //   E(주방, 재료 확인): 요리 화면이 등록돼 있으면 그 화면을 열고, 없으면 옛 재료 패널을 연다. 어느 쪽이든 열린 동안 이동·E를 막는다.
 //   MealPrompt — E 처리(Interact)와 같은 조건으로 지금 E의 대상과 동작 이름을 돌려준다([E] 표시용).
+//   (김언호 2026-11-29, 이슈 #64 6·7번) "주방 근처"는 주방 기준점·가진 화구 외형·픽업대 중 상호작용 지점(InteractPoint)이
+//     반경 안인 가장 가까운 것이고, [E] 대상도 그 기구다(KitchenSpot). 완성 접시 자리는 픽업대 PlatePoint_0{i+1}, 없으면 화구 위치.
 using System.Collections.Generic;
 using DOB.Define;
 using DOB.Systems;
@@ -43,6 +45,7 @@ namespace DOB.Manager
         private Button cancel;
 
         private OrderBook book;
+        private readonly List<Transform> spots = new List<Transform>();
         private string panelVisit;
         private EconomyManager economy;
         private KitchenManager kitchenManager;
@@ -228,7 +231,7 @@ namespace DOB.Manager
             var match = kitchenManager.Identify(ingredients, toolId, out recipe);
             if (!service.SeatOf(orderId))
                 return CookStartResult.NotSeated;
-            if (!service.IsNearPlayer(service.Kitchen))
+            if (!KitchenSpot())
                 return CookStartResult.NotNearKitchen;
             if (Time.timeScale <= 0f)
                 return CookStartResult.Paused;
@@ -262,7 +265,7 @@ namespace DOB.Manager
         {
             if (HasRoster && book.Carried != null)
                 return PickUpResult.AlreadyHolding;
-            if (!service.IsNearPlayer(service.Kitchen))
+            if (!KitchenSpot())
                 return PickUpResult.NotNearKitchen;
             var order = HasRoster ? book.Find(orderId) : null;
             return order != null && order.State == FirstGuestOrderState.Ready && book.TryPickUp(orderId)
@@ -276,12 +279,35 @@ namespace DOB.Manager
                 return (null, null);
             if (book.Carried is FirstGuestOrder carried)
                 return service.NearestSeatedVisit() == carried.VisitId ? (service.SeatOf(carried.VisitId), "서빙") : (null, null);
-            if (!service.IsNearPlayer(service.Kitchen))
+            if (!KitchenSpot())
                 return (null, null);
             if (book.NextReady != null)
-                return (service.Kitchen, "접시 들기");
-            return book.NextWaiting != null && book.FreeBurner >= 0 ? (service.Kitchen, "재료 확인") : (null, null);
+                return (KitchenSpot(), "접시 들기");
+            return book.NextWaiting != null && book.FreeBurner >= 0 ? (KitchenSpot(), "재료 확인") : (null, null);
         }
+
+        // 주방 E 대상: 주방 기준점·가진 화구·픽업대 중 반경 안에서 가장 가까운 것(상호작용 지점 기준). 없으면 null.
+        private Transform KitchenSpot()
+        {
+            if (!service.Kitchen)
+                return null;
+            spots.Clear();
+            spots.Add(service.Kitchen);
+            for (int i = 0; HasRoster && kitchenManager && i < book.BurnerCount; i++)
+                spots.Add(kitchenManager.BurnerAt(i, service.Kitchen));
+            spots.Add(service.PickupCounter);
+            return service.NearestToPlayer(spots);
+        }
+
+        /// <summary>화구 i에서 완성된 접시를 둘 자리. 픽업대의 그 화구 접시 자리, 없으면 화구 위치.</summary>
+        public Transform PlateSpotAt(int index)
+        {
+            var point = service ? service.PlatePoint(index) : null;
+            return point ? point : HasRoster && kitchenManager ? kitchenManager.BurnerAt(index, service.Kitchen) : null;
+        }
+
+        /// <summary>들고 있는 접시의 요리 id. 없으면 null.</summary>
+        public string CarriedDishId => book?.Carried?.RecipeId;
 
         private GuestDialogueVisit VisitOf(string visitId) => service.Guests.Find(visitId)?.Visit;
         private string NameOf(string visitId) => VisitOf(visitId)?.GuestName ?? "손님";
@@ -380,7 +406,7 @@ namespace DOB.Manager
         {
             if (book == null)
                 return null;
-            bool atKitchen = service.IsNearPlayer(service.Kitchen);
+            bool atKitchen = KitchenSpot();
             if (book.Carried is FirstGuestOrder carried)
             {
                 string name = NameOf(carried.VisitId);
@@ -410,7 +436,7 @@ namespace DOB.Manager
                 return true;
             }
 
-            if (!service.IsNearPlayer(service.Kitchen))
+            if (!KitchenSpot())
                 return false;
             if (book.NextReady != null)
                 return book.TryPickUp();

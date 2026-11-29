@@ -221,6 +221,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.Manager::DOB.Manager.FirstGuestPlateView
   kitchen: {fileID: 2035097304}
   carryAnchor: {fileID: 55066204}
+  dishes:
+  - dishId: Bread
+    prefab: {fileID: 522377284581702857, guid: 698d72de565f91a4096c11977bd39384, type: 3}
+  - dishId: GrilledMeat
+    prefab: {fileID: 7640233554287625982, guid: 99d68eb8e7ae8af4db73ae485176d299, type: 3}
+  - dishId: PotatoStew
+    prefab: {fileID: 5357027377668273034, guid: f1dfabfa3d74cf24e9ae76c6ab617764, type: 3}
 --- !u!1 &147420774
 GameObject:
   m_ObjectHideFlags: 0

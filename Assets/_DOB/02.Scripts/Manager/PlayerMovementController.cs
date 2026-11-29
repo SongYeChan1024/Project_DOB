@@ -7,6 +7,8 @@
 //     차이가 작은 여유보다 크면 Move가 아니라 위치를 바로 바꾼다(손님 머리 위에서 아래로 Move하면 손님에게 막힌다).
 //   이동이 막혔거나 입력이 없으면 여기서 끝낸다. 있으면 수평 목표를 바닥 범위(x·z)와 바닥 높이(y)로 자르고 Move한 뒤,
 //   밀려 올라갔으면 한 번 더 바닥으로 맞춘다. 수평으로 겹친 손님은 다음 Move에서 컨트롤러가 밀어낸다.
+// (김언호 2026-11-29, 이슈 #64 6번) 매 프레임 애니메이터 Speed = 이번 프레임 실제 수평 이동 거리 / (걷기 속도 × dt), 0~1.
+//   이동이 막혔거나 입력이 없으면 0. 벽·손님에 막혀 제자리면 입력이 있어도 0에 가깝다. 애니메이터나 Speed가 없으면 건너뛴다.
 using System;
 using UnityEngine;
 
@@ -24,11 +26,14 @@ namespace DOB.Manager
         private Camera movementCamera;
         private RestaurantLayout floor;
         private Func<bool> canMove;
+        private AnimatorParams pose;
+        private static readonly int SpeedId = Animator.StringToHash("Speed");
 
         private void Awake()
         {
             body = GetComponent<CharacterController>();
             controls = GetComponent<FirstGuestControls>();
+            pose = new AnimatorParams(GetComponentInChildren<Animator>(true));
             if (!controls)
             {
                 Debug.LogError("[DOB] 플레이어 루트에 이동 입력을 연결하세요.", this);
@@ -58,11 +63,12 @@ namespace DOB.Manager
                 return;
             // 응대·주방 화면으로 이동이 막혀 있어도 손님이 밀어 올릴 수 있으므로 높이는 먼저 맞춘다.
             KeepOnFloor();
-            if (canMove != null && !canMove())
-                return;
             var input = controls.Move;
-            if (input.sqrMagnitude == 0f)
+            if (canMove != null && !canMove() || input.sqrMagnitude == 0f)
+            {
+                pose.Set(SpeedId, 0f);
                 return;
+            }
 
             var camera = movementCamera ? movementCamera : Camera.main;
             var forward = camera ? Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up) : Vector3.forward;
@@ -71,12 +77,16 @@ namespace DOB.Manager
             forward.Normalize();
             var right = Vector3.Cross(Vector3.up, forward);
             var direction = Vector3.ClampMagnitude(right * input.x + forward * input.y, 1f);
-            var target = transform.position + direction * (moveSpeed * Time.deltaTime);
+            var start = transform.position;
+            var target = start + direction * (moveSpeed * Time.deltaTime);
             if (floor)
                 target = floor.ClampToFloor(target, body.radius, FootOffset);
-            body.Move(target - transform.position);
+            body.Move(target - start);
             KeepOnFloor();
             transform.rotation = Quaternion.LookRotation(direction);
+            var moved = transform.position - start;
+            moved.y = 0f;
+            pose.Set(SpeedId, Mathf.Clamp01(moved.magnitude / (moveSpeed * Time.deltaTime)));
         }
 
         // 기준점에서 컨트롤러 바닥(발)까지의 높이.

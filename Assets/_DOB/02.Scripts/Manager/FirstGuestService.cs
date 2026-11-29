@@ -24,6 +24,9 @@
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
 //   씬 종료 시 좌석·카메라·화면·손님 오브젝트를 정리한다.
+//   (김언호 2026-11-29, 이슈 #64 6·7번) 착석은 GuestAgent.SitAt(의자 반대 방향·외형별 보정)으로 한다. 매 프레임(일시 정지·로딩 제외,
+//   화면 잠금보다 먼저) 손님마다 착석·대화(응대 화면이 그 손님을 다루는 중) 값을 애니메이터에 넣는다.
+//   E 대상 거리는 대상의 자식 InteractPoint가 있으면 그 위치로 잰다(IsNearPlayer·NearestToPlayer). 없으면 대상 위치.
 // 단일 손님 조회(VisitId·CurrentVisit·IsSeated 등)는 아직 끝나지 않은 가장 먼저 입장한 손님 기준이다.
 // 화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제):
 //   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(준비 물건 → 좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
@@ -117,6 +120,10 @@ namespace DOB.Manager
         public event Action<string, Transform> GuestSeated;
         /// <summary>같은 Restaurant 씬의 주방 상호작용 기준점.</summary>
         public Transform Kitchen => layout ? layout.Kitchen : null;
+        /// <summary>같은 Restaurant 씬의 픽업대. 없으면 null.</summary>
+        public Transform PickupCounter => layout ? layout.PickupCounter : null;
+        /// <summary>픽업대의 화구 i 접시 자리. 없으면 null.</summary>
+        public Transform PlatePoint(int index) => layout ? layout.PlatePoint(index) : null;
         /// <summary>맞이·좌석 안내가 아닌 E 입력 처리. 주방·서빙 담당이 성공 여부를 반환한다.</summary>
         public Func<bool> MealInteraction { get; set; }
         /// <summary>현재 조리·서빙 단계에 맞는 안내 문구를 조회한다.</summary>
@@ -290,6 +297,10 @@ namespace DOB.Manager
             OpenRosterInService();
             // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
             TickServedMood(Time.deltaTime);
+            // 대화 값은 응대 화면이 열린 동안 켜져야 하므로 화면 잠금보다 먼저 넣는다.
+            bool talking = greeting && dialogue && dialogue.BlocksWorldInput;
+            foreach (var agent in guests.Agents)
+                if (agent) agent.Animate(talking && agent == greeting);
             if (zoomTimer > 0f)
             {
                 zoomTimer -= Time.deltaTime;
@@ -422,8 +433,7 @@ namespace DOB.Manager
                         }
                         else if (agent.WalkTo(seat.position, guestSpeed, dt))
                         {
-                            agent.transform.rotation = seat.rotation;
-                            agent.Move = GuestAgent.Movement.Seated;
+                            agent.SitAt(seat);
                             Roster.TrySeat(agent.VisitId);
                             GuestSeated?.Invoke(agent.VisitId, seat);
                         }
@@ -643,13 +653,35 @@ namespace DOB.Manager
             if (!agent || !seat || !layout.TryAssign(seatIndex, visitId))
                 return false;
             agent.SeatIndex = seatIndex;
-            agent.Move = GuestAgent.Movement.Seated;
-            agent.transform.SetPositionAndRotation(seat.position, seat.rotation);
+            agent.SitAt(seat);
             return true;
         }
 
         /// <summary>현재 플레이어가 지정된 주방·좌석의 월드 상호작용 반경에 있는지 검사한다.</summary>
-        public bool IsNearPlayer(Transform target) => layout && target && Near(player, target, interactionRange);
+        public bool IsNearPlayer(Transform target) => layout && target && Near(player, InteractPointOf(target), interactionRange);
+
+        /// <summary>반경 안에 든 대상 중 플레이어와 가장 가까운 것(InteractPoint 기준). 없으면 null.</summary>
+        public Transform NearestToPlayer(System.Collections.Generic.IEnumerable<Transform> targets)
+        {
+            Transform nearest = null;
+            float best = float.MaxValue;
+            foreach (var target in targets)
+            {
+                if (!IsNearPlayer(target))
+                    continue;
+                var offset = InteractPointOf(target).position - player.position;
+                float distance = offset.x * offset.x + offset.z * offset.z;
+                if (distance < best) { best = distance; nearest = target; }
+            }
+            return nearest;
+        }
+
+        // 기구 프리팹의 상호작용 지점. 없으면 대상 자신.
+        private static Transform InteractPointOf(Transform target)
+        {
+            var point = target.Find("InteractPoint");
+            return point ? point : target;
+        }
 
         private bool CanRespond(string id) => layout && Time.timeScale > 0f && !SceneLoadService.IsLoading && greeting
             && Roster.Find(greeting.VisitId).Stage == ServiceVisitStage.Greeting && !string.IsNullOrEmpty(id)

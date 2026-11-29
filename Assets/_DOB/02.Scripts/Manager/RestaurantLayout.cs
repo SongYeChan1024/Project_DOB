@@ -7,6 +7,7 @@
 //   화구는 Stove_01부터 이어지는 번호, 좌석 묶음은 Dining 아래 Seat01부터 이어지는 번호. 하나도 못 찾으면 경고 한 번.
 //   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(seats에 든 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
 //   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
+// (김언호 2026-11-29, 이슈 #64 6·7번) 픽업대(PickupCounter)도 같은 방법으로 찾고, 화구 i의 접시 자리 PlatePoint_0{i+1}을 낸다(한 자리 번호만).
 using System;
 using System.Collections.Generic;
 using DOB.Systems;
@@ -30,6 +31,8 @@ namespace DOB.Manager
         [SerializeField] private Transform orderLedger;
         /// <summary>방명록 화면을 여는 물건. 비우면 이름 Guestbook으로 찾는다.</summary>
         [SerializeField] private Transform guestbook;
+        /// <summary>완성 접시를 두는 픽업대(자식 PlatePoint_01·_02, InteractPoint). 비우면 이름 PickupCounter로 찾는다.</summary>
+        [SerializeField] private Transform pickupCounter;
         /// <summary>화구 번호 순서의 화구 외형. 비우면 이름 Stove_01·Stove_02…로 찾는다.</summary>
         [Header("외형 (비우면 이름으로 찾음)"), SerializeField] private Transform[] burnerVisuals = Array.Empty<Transform>();
         /// <summary>좌석 순서의 좌석 묶음(Furniture·EffectProp_* 의 부모). 비우면 Dining 아래 Seat01·Seat02…로 찾는다.</summary>
@@ -54,6 +57,10 @@ namespace DOB.Manager
         public Transform OrderLedger => orderLedger;
         /// <summary>방명록. 없으면 null.</summary>
         public Transform Guestbook => guestbook;
+        /// <summary>픽업대. 없으면 null.</summary>
+        public Transform PickupCounter => pickupCounter;
+        /// <summary>픽업대의 화구 i 접시 자리(PlatePoint_0{i+1}). 없으면 null.</summary>
+        public Transform PlatePoint(int index) => pickupCounter && index >= 0 ? pickupCounter.Find("PlatePoint_0" + (index + 1)) : null;
 
         /// <summary>손님과 플레이어의 입장 위치 및 응대 대기 위치.</summary>
         public Transform PlayerSpawn => playerSpawn;
@@ -76,6 +83,7 @@ namespace DOB.Manager
             if (!noticeBoard) noticeBoard = Named("NoticeBoard");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
+            if (!pickupCounter) pickupCounter = Named("PickupCounter");
             if (burnerVisuals.Length == 0) burnerVisuals = Numbered(null, "Stove_0");
             if (seatGroups.Length == 0)
             {
