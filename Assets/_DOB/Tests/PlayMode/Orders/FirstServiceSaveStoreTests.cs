@@ -389,17 +389,34 @@ namespace DOB.Tests
         }
 
         [Test]
-        public void ASchemaThreeSlotLoadsWithAnEmptyLedgerAndNoSeed()
+        public void ASchemaThreeSlotLoadsWithAnEmptyLedgerAndASeedComputedFromTheSave()
+        {
+            // persist-legacy-day-seed (PR #48): 시드가 없는 저장은 일차·저장 시각으로 늘 같은 시드를 얻고, 파일은 바뀌지 않는다.
+            WriteSchemaThree(2, "2026-11-24T00:00:00.0000000Z");
+            string path = Path.Combine(directory, "autosave.json");
+            byte[] original = File.ReadAllBytes(path);
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var old), Is.True);
+            Assert.That(old.Guests, Is.Empty);
+            Assert.That(old.DaySeed, Is.Not.Null);
+            Assert.That(old.WordOfMouthBonus, Is.EqualTo(1), "다른 항목은 그대로 읽는다");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var again), Is.True);
+            Assert.That(again.DaySeed, Is.EqualTo(old.DaySeed), "다시 읽어도 같은 시드");
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original), "읽기만 하고 파일은 다시 쓰지 않는다");
+
+            WriteSchemaThree(3, "2026-11-24T00:00:00.0000000Z");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var otherDay), Is.True);
+            WriteSchemaThree(2, "2026-11-24T00:00:01.0000000Z");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var otherTime), Is.True);
+            Assert.That(new[] { otherDay.DaySeed, otherTime.DaySeed }, Has.None.EqualTo(old.DaySeed), "일차나 저장 시각이 다르면 다른 시드");
+        }
+
+        private void WriteSchemaThree(int day, string savedAtUtc)
         {
             Directory.CreateDirectory(directory);
             File.WriteAllText(Path.Combine(directory, "autosave.json"),
-                "{\"day\":2,\"garlicStock\":1,\"gold\":59,\"savedAtUtc\":\"2026-11-24T00:00:00.0000000Z\"," +
+                "{\"day\":" + day + ",\"garlicStock\":1,\"gold\":59,\"savedAtUtc\":\"" + savedAtUtc + "\"," +
                 "\"schemaVersion\":3,\"slot\":\"autosave\",\"stage\":\"Preparation\",\"materials\":[],\"pendingReports\":[]," +
                 "\"visitAffinities\":[],\"wordOfMouthBonus\":1}");
-            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var old), Is.True);
-            Assert.That(old.Guests, Is.Empty);
-            Assert.That(old.DaySeed, Is.Null);
-            Assert.That(old.WordOfMouthBonus, Is.EqualTo(1), "다른 항목은 그대로 읽는다");
         }
 
         [Test]

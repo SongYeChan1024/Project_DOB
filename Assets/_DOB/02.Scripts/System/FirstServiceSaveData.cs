@@ -4,7 +4,10 @@
 // 스키마 4에서 손님 명부(신원·누적 호감·영구 거절·복귀 일차)와 이 일차의 난수 시드를 더했다 (💡 홍준우와 저장 계약 합의 전).
 // 스키마 5에서 수동 저장을 누른 시점의 진행(DayProgress)을 선택 항목으로 더했다 (F13, 2026-11-25. 💡 홍준우와 저장 계약 합의 전).
 // 진행이 없으면 일차 시작 스냅샷이고, 있으면 시작 스냅샷으로 하루를 연 뒤 그 진행으로 복원한다. 손님 명부 줄에는 입맛 태그가 더해졌다.
-// 스키마 1(재료·보고 없음)·2(호감·입소문 없음)·3(명부·시드 없음)·4(진행 없음)도 읽는다. 없는 항목은 빈 목록·0·시드 없음·진행 없음으로 본다.
+// 스키마 1(재료·보고 없음)·2(호감·입소문 없음)·3(명부·시드 없음)·4(진행 없음)도 읽는다. 없는 항목은 빈 목록·0·진행 없음으로 본다.
+// (김언호 2026-11-29, PR #48) 시드가 없는 저장은 DaySeed가 일차와 저장 시각으로 항상 같은 시드를 계산해 돌려준다.
+//   같은 저장을 몇 번 이어해도 같은 손님 명단이 나오게 하려는 것이다. 파일은 다시 쓰지 않는다(옛 파일을 고쳐 쓰다 손상될 위험을 피한다).
+//   그날 수동 저장·정산은 이 값을 그대로 저장하므로, 이후로는 시드가 있는 저장과 같다.
 // 새로 쓰는 스냅샷은 항상 최신 스키마이다. 시작 스냅샷의 보고는 항상 미처리이고, 확정한 보고는 진행의 확정 ID로 남긴다.
 // 데모 완료 슬롯은 엔딩을 본 일차의 시작 스냅샷을 보관한다(진행 없음).
 // 스키마 6에서 마늘 개수(garlicStock) 대신 양념 재고 목록(spices)과 층 진행(floors)을 더했다 (F8·F9, 💡 홍준우와 저장 계약 합의 전).
@@ -71,8 +74,8 @@ namespace DOB.Systems
         public int WordOfMouthBonus => wordOfMouthBonus;
         /// <summary>손님 명부(등록 순서). 없으면 빈 목록.</summary>
         public IReadOnlyList<GuestRecord> Guests => guests ?? Array.Empty<GuestRecord>();
-        /// <summary>이 일차의 난수 시드. 없으면 null이고 영업을 열 때 새로 정한다.</summary>
-        public int? DaySeed => daySeed;
+        /// <summary>이 일차의 난수 시드. 저장에 없으면(스키마 1~3) 일차·저장 시각으로 계산한 같은 값.</summary>
+        public int? DaySeed => daySeed ?? LegacySeed();
         /// <summary>수동 저장을 누른 시점의 진행. 일차 시작 스냅샷이면 null.</summary>
         public DayProgress Progress => progress;
         /// <summary>일차 시작 양념 재고. 스키마 1~5는 마늘만 있다.</summary>
@@ -95,6 +98,9 @@ namespace DOB.Systems
         public int? Burners => burners;
 
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+
+        // long.GetHashCode는 값만으로 정해진다(문자열 해시와 달리 실행마다 바뀌지 않는다).
+        private int LegacySeed() => unchecked(SavedAtUtc.Ticks.GetHashCode() * 31 + Day);
         public FirstServiceSaveSlot Slot => slot == "autosave" ? FirstServiceSaveSlot.Auto
             : slot == "democomplete" ? FirstServiceSaveSlot.DemoComplete : FirstServiceSaveSlot.Manual;
         /// <summary>수동 슬롯 번호(1부터). 자동·데모 완료 슬롯이면 0.</summary>
