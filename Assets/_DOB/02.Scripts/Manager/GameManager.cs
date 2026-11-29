@@ -28,6 +28,7 @@
 //   성공 알림 — 입장·조리 완성·서빙·금화·보고 확정을 SoundManager 효과음으로 잇는다(불러오기 복원 중의 보고 재확정은 소리 없음).
 //              보고 확정 뒤에는 KitchenManager가 새로 들어온 재료로 레시피를 연다.
 //   서빙 알림 — 그 방문의 손님으로 방명록 글을 등록하고, 주방이 계산한 축별 부족으로 탐험 결과를 확정한다.
+//              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
 //              손님 입맛과 접시(요리·양념)로 입맛 점수를 정해 명단에 서빙(대기·입맛 점수 기록)과 파견 종료를 요청한다.
 //              손님은 명단의 종료 알림으로 계단을 향한다.
 //   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
@@ -429,7 +430,8 @@ namespace DOB.Manager
             // 생성된 방문이 없으면 실제 위험을 알 수 없어 탐험 결과를 남기지 않는다.
             if (visit != null && meal.Shortfalls != null)
                 settlement.RecordVisit(visit.GuestId, meal.VisitId, meal.GuestName, visit.Floor, meal.Dish, meal.UsedSeasoning,
-                    meal.Shortfalls, meal.Risks, meal.Protections);
+                    meal.Shortfalls, meal.Risks, meal.Protections,
+                    new VisitReportDetails { Race = visit.Race, Job = visit.Job, PortraitId = visit.PortraitId, AffinityBefore = visit.AffinityBefore });
             // 서빙한 순간의 대기·입맛 점수를 남기고 파견으로 끝낸다. 손님 이동은 명단의 종료 알림을 받은 FirstGuestService가 한다.
             int? taste = visit != null ? guests.TasteScoreFor(visit.GuestId, meal.Dish, meal.Seasonings) : null;
             guests.Roster?.TryServe(meal.VisitId, taste);

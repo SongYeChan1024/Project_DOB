@@ -6,6 +6,7 @@
 //   TryRecord — 방문·손님 ID가 비었거나 축별 부족이 여섯 칸이 아니거나 음수가 있으면 거절한다.
 //               같은 방문 ID가 이미 있으면 거절한다 (중복 서빙 입력 방지).
 //               부족 합으로 등급을 정해 기록한다. 전리품은 비워 둔다(자격은 그날 정산 뒤 누적 호감으로 정해지므로).
+//               보고 설명 값(종족·직업·층 이름·초상·정산 전 누적 호감)이 있으면 그대로 싣는다 (이슈 #64 11·12번).
 //   WithGifts — 마감 정산이 명부를 갱신한 뒤 부른다. 결과마다 손님 기록을 찾아
 //               영구 거절이 아니고 누적 호감이 기준 이상이면 그 층의 희귀 재료를 정한 개수만큼 담은 사본을 만든다.
 //               그 밖(명부에 없음·거절·기준 미만·층에 희귀 재료 없음)은 전리품이 빈 사본이다. 기록 자체는 바꾸지 않는다.
@@ -35,7 +36,8 @@ namespace DOB.Systems
         /// <summary>축별 실제 위험과 요리가 막은 칸을 함께 남긴다 (보고 화면의 "막아냈다" 줄에 쓴다). 둘은 함께 주거나 함께 생략한다.
         /// 부족과 맞지 않는 위험·효과(부족 ≠ 위험 − 효과)는 거절한다.</summary>
         public bool TryRecord(string guestId, string visitId, string guestName, int floor, string dish, bool usedSeasoning,
-            IReadOnlyList<int> shortfalls, IReadOnlyList<int> risks, IReadOnlyList<int> protections, out VisitResult result)
+            IReadOnlyList<int> shortfalls, IReadOnlyList<int> risks, IReadOnlyList<int> protections, out VisitResult result,
+            VisitReportDetails details = null)
         {
             result = null;
             if (string.IsNullOrEmpty(guestId) || string.IsNullOrEmpty(visitId) || shortfalls == null
@@ -56,7 +58,7 @@ namespace DOB.Systems
 
             var grade = ExpeditionJudge.Grade(ExpeditionJudge.Total(copy));
             result = new VisitResult(guestId, visitId, guestName, floor, dish, usedSeasoning, copy, grade, Array.Empty<string>(),
-                risks == null ? null : new List<int>(risks).ToArray(), protections == null ? null : new List<int>(protections).ToArray());
+                risks == null ? null : new List<int>(risks).ToArray(), protections == null ? null : new List<int>(protections).ToArray(), details);
             visitIds.Add(visitId);
             results.Add(result);
             return true;

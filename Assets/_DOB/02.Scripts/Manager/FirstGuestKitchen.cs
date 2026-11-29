@@ -128,8 +128,7 @@ namespace DOB.Manager
         }
         string IServiceStatus.OrderIdAt(int index) => TicketAt(index)?.VisitId;
         string IServiceStatus.GuestNameAt(int index) => TicketAt(index) is FirstGuestOrder order ? NameOf(order.VisitId) : null;
-        // 손님 초상 id 데이터가 아직 없다 (홍준우 인계).
-        string IServiceStatus.PortraitIdAt(int index) => null;
+        string IServiceStatus.PortraitIdAt(int index) => TicketAt(index) is FirstGuestOrder order ? VisitOf(order.VisitId)?.PortraitId : null;
         // 대기 주문은 아직 요리가 정해지지 않아 null이다.
         string IServiceStatus.DishIdAt(int index) => TicketAt(index)?.RecipeId;
         OrderTicketState IServiceStatus.StateAt(int index)

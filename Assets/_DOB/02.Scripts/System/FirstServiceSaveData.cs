@@ -17,6 +17,9 @@
 // 수동 슬롯은 번호를 가진다 (2026-11-29). 슬롯 이름 규칙은 백엔드가 먼저 정했고, 홍준우 확인 뒤 고칠 점이 있으면 반영한다. 스키마는 그대로이고 slot 문자열만 늘어난다.
 //   번호 1 → "manual"(이전 수동 저장과 같은 이름이라 그대로 1번으로 읽힌다), 번호 n ≥ 2 → "manual{n}".
 //   ManualIndex는 slot 문자열에서 번호를 읽는다. 자동·데모 완료 슬롯은 0.
+// 스키마 9에서 미처리 보고에 종족·직업·층 이름·초상 id·정산 전 누적 호감·한마디를 선택 항목으로 더했다 (김언호 2026-11-29, 이슈 #64 11·12번).
+//   스키마 8 이하 보고는 이 값들이 null로 읽히고 나머지는 그대로 쓴다. 정산 전 누적 호감이 있으면 0 이상이어야 한다.
+//   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이 변경을 되돌린 이전 빌드는 스키마 9 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -30,7 +33,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 8;
+        public const int CurrentSchemaVersion = 9;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.
@@ -178,6 +181,7 @@ namespace DOB.Systems
                     return false;
                 foreach (int shortfall in report.Shortfalls)
                     if (shortfall < 0) return false;
+                if (report.AffinityBefore < 0) return false;
                 // 위험·효과 칸은 나중에 추가된 선택 항목이다. 없으면 통과하고, 있으면 여섯 축의 0 이상 값이어야 한다.
                 foreach (var cells in new[] { report.Risks, report.Protections })
                 {

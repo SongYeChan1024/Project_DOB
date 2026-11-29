@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.Define::DOB.Define.GuestPortraitCatalog
   entries:
   - guestName: "\uD558\uB8E8"
+    portraitId: Haru
     basePortrait: {fileID: 21300000, guid: b2e0acd3683433d408ca9194646f17be, type: 3}
     conditions:
     - condition: "\uB3C5"
@@ -29,6 +30,7 @@ MonoBehaviour:
     - condition: "\uC9C0\uCE68"
       sprite: {fileID: 21300000, guid: d2868039bb867644ca74562b1436ab1f, type: 3}
   - guestName: "\uBCF4\uB9AC"
+    portraitId: Bori
     basePortrait: {fileID: 21300000, guid: a93abe9278c9b814590dc3c584d10353, type: 3}
     conditions:
     - condition: "\uB3C5"
@@ -44,6 +46,7 @@ MonoBehaviour:
     - condition: "\uC9C0\uCE68"
       sprite: {fileID: 21300000, guid: 8c186fc2e6e5cf5449723a03708365c5, type: 3}
   - guestName: "\uC194"
+    portraitId: Sol
     basePortrait: {fileID: 21300000, guid: 722f4eb569f620b4191eaa774741e8e1, type: 3}
     conditions:
     - condition: "\uB3C5"

@@ -165,6 +165,12 @@ namespace DOB.Tests
             Assert.That(UIManager.IsKitchenOpen, Is.True, "주방 E는 요리 화면을 연다");
             var orders = UIManager.KitchenOrders;
             Assert.That(orders.OrderId, Is.EqualTo(visit.VisitId));
+            // 초상 id는 초상 목록에서 이름으로 정해져 방문에 실린다. 목록에 없는 이름이면 비어 있다(얼굴 칸 숨김).
+            var portraits = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            Assert.That(portraits.PortraitIdOf("하루"), Is.EqualTo("Haru"));
+            Assert.That(portraits.PortraitIdOf("다온"), Is.Null);
+            Assert.That(visit.PortraitId, Is.EqualTo(portraits.PortraitIdOf(visit.GuestName)));
+            Assert.That(((IServiceStatus)kitchen).PortraitIdAt(0), Is.EqualTo(visit.PortraitId), "주문표 칸의 초상 id = 방문의 초상 id");
             Assert.That(orders.TryStartCooking(visit.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
             Assert.That(UIManager.KitchenBurners.CookSecondsAt(0), Is.EqualTo(6f));
             UIManager.CloseKitchen();
@@ -203,6 +209,11 @@ namespace DOB.Tests
             // 보고 화면이 "막아냈다" 줄을 그릴 수 있게 그날의 실제 위험과 요리가 막은 칸도 함께 남는다.
             Assert.That(served.Risks, Is.EqualTo(ExpeditionJudge.PerAxis(visit.ActualRisk)));
             Assert.That(served.Protections, Is.EqualTo(ExpeditionJudge.PerAxis(axis => RecipeJudge.Protection(bread, market, "garlic", axis))));
+            // 보고 화면이 손님과 층을 설명할 값도 함께 남는다. 새 게임의 첫 손님은 정산 전 누적 호감이 0이다.
+            Assert.That(new[] { served.Race, served.Job, served.PortraitId }, Is.EqualTo(new[] { visit.Race, visit.Job, visit.PortraitId }));
+            Assert.That(served.FloorName, Is.EqualTo(FloorProgressRules.Load().NameOf(1)).And.Not.Empty);
+            Assert.That(served.AffinityBefore, Is.EqualTo(0));
+            Assert.That(served.Remark, Is.Null, "한마디 원고가 없으면 비운다");
             // 전리품 자격은 그날 정산 뒤 누적 호감으로 정하므로 서빙 시점에는 비어 있다.
             Assert.That(served.Loot, Is.Empty);
             Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().Materials.All(), Is.Empty, "전리품은 다음 아침에 받는다");
@@ -241,6 +252,8 @@ namespace DOB.Tests
             Assert.That(report.Grade, Is.EqualTo(served.Grade));
             Assert.That(report.Loot, Is.Empty, "처음 온 손님은 누적 호감이 최대 6이라 9 미만이므로 전리품이 없다");
             Assert.That(report.Risks, Is.EqualTo(served.Risks), "위험 칸도 저장을 거쳐 다음 날 보고로 넘어온다");
+            Assert.That(new object[] { report.Race, report.Job, report.FloorName, report.PortraitId, report.AffinityBefore },
+                Is.EqualTo(new object[] { served.Race, served.Job, served.FloorName, served.PortraitId, served.AffinityBefore }), "설명 값도 저장을 거쳐 넘어온다");
             Assert.That(report.Loot.All(settlement.IsNewMaterial), Is.True, "빈 재고에서 처음 받는 재료는 모두 신규다");
             // 아침 보고 화면이 첫 손님 보고를 펼치면서 확정한다(#69, 화면은 UIManager.ConnectDay로 정산을 읽는다).
             yield return Until(() => settlement.IsReportConfirmed(firstVisit), "보고 화면이 펼친 보고를 확정");

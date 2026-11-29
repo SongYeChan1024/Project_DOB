@@ -11,6 +11,8 @@ namespace DOB.Systems
         public int Day, Floor, Affinity, EventFloor;
         public bool IsTired;
         public string PersonalWeakness, EventAxis;
+        /// <summary>초상 id (초상 목록의 값). 정해지지 않은 손님은 null.</summary>
+        public string PortraitId;
     }
 
     public sealed class GuestVisitClue
@@ -51,6 +53,10 @@ namespace DOB.Systems
         public bool IsTired { get; }
         /// <summary>손님의 개인 취약점 축 이름. 없으면 null (입력값 그대로).</summary>
         public string PersonalWeakness { get; }
+        /// <summary>초상 id. 정해지지 않은 손님은 null (입력값 그대로).</summary>
+        public string PortraitId { get; }
+        /// <summary>방문을 만들 때의 누적 호감(점). 그날 정산 전 값이라 귀환 보고의 「어제까지 호감」이 된다.</summary>
+        public int AffinityBefore { get; }
         public string Line { get; }
         public IReadOnlyList<GuestVisitClue> Clues { get; }
 
@@ -72,6 +78,8 @@ namespace DOB.Systems
             Floor = input.Floor;
             IsTired = input.IsTired;
             PersonalWeakness = input.PersonalWeakness;
+            PortraitId = input.PortraitId;
+            AffinityBefore = input.Affinity;
             Line = line;
             Clues = clues.AsReadOnly();
             this.actualRisk = actualRisk;
