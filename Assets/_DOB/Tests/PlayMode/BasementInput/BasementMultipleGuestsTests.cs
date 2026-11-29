@@ -164,15 +164,15 @@ namespace DOB.Tests
             var book = (OrderBook)typeof(FirstGuestKitchen).GetField("book", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(s.Kitchen);
             var visit = s.Guests.Roster.Find(guest.VisitId);
 
-            // 레시피(재료 선택) 패널을 연다. 시간은 ESC에서만 멈추므로 조리·대기·입장 시계가 모두 흐른다 (F2).
-            s.Hud.RecipePanel.SetActive(true);
+            // 요리 화면을 연다. 시간은 ESC에서만 멈추므로 조리·대기·입장 시계가 모두 흐른다 (F2).
+            Assert.That(UIManager.OpenKitchen(0), Is.True);
             yield return null;
             float wait = visit.WaitSeconds, arrival = s.Guests.Roster.NextArrivalSeconds, cooking = book.Cooking.RemainingSeconds;
             yield return new WaitForSeconds(0.5f);
             Assert.That(book.Cooking.RemainingSeconds, Is.LessThan(cooking), "재료 선택 중에도 조리는 흐른다");
             Assert.That(visit.WaitSeconds, Is.GreaterThan(wait), "재료 선택 중에도 대기 시간은 흐른다");
             Assert.That(s.Guests.Roster.NextArrivalSeconds, Is.LessThan(arrival), "재료 선택 중에도 입장 간격은 흐른다");
-            s.Hud.RecipePanel.SetActive(false);
+            UIManager.CloseKitchen();
 
             yield return Press(Key.Escape);
             Assert.That(Time.timeScale, Is.Zero);
@@ -318,7 +318,12 @@ namespace DOB.Tests
         {
             Place(s.Player, s.Layout.Kitchen.position);
             yield return Retry(s.Service.TryInteract, "주방 E");
-            yield return Click("ConfirmCook");
+            // E는 등록된 요리 화면을 연다. 화면 조작 대신 화면이 쓰는 같은 요청으로 굽고 닫는다.
+            Assert.That(UIManager.IsKitchenOpen, Is.True, "주방 E는 요리 화면을 연다");
+            var orders = UIManager.KitchenOrders;
+            Assert.That(orders.TryStartCooking(orders.OrderId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
+            UIManager.CloseKitchen();
+            yield return null;
         }
 
         private IEnumerator CookAndCarry(Dining s)
