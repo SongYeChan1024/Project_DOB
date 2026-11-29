@@ -578,6 +578,40 @@ namespace DOB.Tests
         }
 
         [UnityTest]
+        public IEnumerator ServedMoodStopsOnlyForPauseAndRunsBehindTheKitchenScreen()
+        {
+            // served-mood-timer 명세 (PR #58): 서빙 기쁨 표정은 ESC에서만 멈추고, 요리 화면 뒤에서도 줄어든다. 손님 이동은 화면이 열린 동안 멈춘다.
+            TestGuestRoster.Use(guests: 2);
+            yield return StartFromTitle();
+            var s = FindScene();
+            var moods = UIManager.GuestMoods;
+            yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
+            var first = s.Guests.Agents[0];
+            var queued = s.Guests.Agents[1];
+            yield return GreetAndSeat(s, first, 0);
+            yield return CookAndServe(s, first);
+            Assert.That(moods.StateAt(0), Is.EqualTo(GuestMoodState.Served));
+            float moodSeconds = s.Guests.ServedMoodSeconds;
+
+            yield return Press(Key.Escape);
+            Assert.That(Time.timeScale, Is.Zero);
+            yield return new WaitForSecondsRealtime(moodSeconds + 0.5f);
+            Assert.That(moods.StateAt(0), Is.EqualTo(GuestMoodState.Served), "일시 정지 중에는 표정 시간이 멈춘다");
+            yield return Press(Key.Escape);
+            Assert.That(Time.timeScale, Is.GreaterThan(0f));
+
+            Assert.That(UIManager.OpenKitchen(0), Is.True);
+            yield return null;
+            Vector3 queuedAt = queued.transform.position, leavingAt = first.transform.position;
+            yield return new WaitForSeconds(moodSeconds + 0.5f);
+            Assert.That(UIManager.IsKitchenOpen, Is.True, "요리 화면이 열린 채");
+            Assert.That(moods.StateAt(0), Is.Not.EqualTo(GuestMoodState.Served), "요리 화면 뒤에서도 표정 시간이 흐른다");
+            Assert.That(Vector3.Distance(queued.transform.position, queuedAt), Is.LessThan(0.01f), "줄 선 손님은 움직이지 않는다");
+            Assert.That(Vector3.Distance(first.transform.position, leavingAt), Is.LessThan(0.01f), "떠나는 손님도 움직이지 않는다");
+            UIManager.CloseKitchen();
+        }
+
+        [UnityTest]
         public IEnumerator ASentHomeGuestLeavesDispleased()
         {
             TestGuestRoster.Use(guests: 2);
