@@ -7,7 +7,7 @@
 // 호출자 : BasementComposition (Prepare → 로딩 화면 닫힘 → StartService)
 // 호출   : DayCycle, DayFlowPresenter, RelationshipManager, SettlementManager, EconomyManager, FirstGuestService,
 //          FirstGuestKitchen, GuestManager(명단), ServicePauseReasons, SaveManager, FirstServiceSaveStore, BasementPauseMenu,
-//          BasementComposition.EnterDay
+//          BasementComposition.EnterDay, UIManager(ConnectEconomy·ConnectDay)
 // 상태   : 현재 일차의 DayCycle, 일차 시작 스냅샷, 새 진행 여부, 영업 정지 사유 (정산 결과는 SaveManager가 보관)
 // 의사코드:
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
@@ -18,6 +18,8 @@
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
 //              스냅샷에 시드가 없으면(새 게임·이전 스키마) 여기서 새로 정한다.
 //              DayCycle·방명록·Presenter를 만들어 구독한다. 자동 슬롯이 없으면 1일차 시작을 저장한다(파일 오류는 경고만).
+//              모든 준비가 성공한 마지막에 UIManager에 경제·주방 규칙·정산·관계·손님을 잇는다. 준비·보고 화면은 이 연결로 실제 값을 읽는다.
+//              준비가 중간에 실패하면 잇지 않는다. 꺼질 때(OnDisable) 자기가 이은 것만 푼다.
 //   StartService — 로딩 화면이 닫힌 뒤 일시 정지 메뉴를 잇고 DayCycle.Begin(일차). 1일차는 영업, 이후는 아침보고부터.
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
@@ -208,6 +210,9 @@ namespace DOB.Manager
             {
                 Debug.LogWarning("[DOB] 첫 자동 저장을 만들 수 없습니다. " + e.Message, this);
             }
+            // 모든 Manager의 BeginDay·PrepareDay가 끝난 상태를 화면이 읽도록 마지막에 잇는다.
+            UIManager.ConnectEconomy(economy, kitchenManager);
+            UIManager.ConnectDay(settlement, relationship, guests);
             return true;
         }
 
@@ -477,6 +482,8 @@ namespace DOB.Manager
             ConnectSignals(false);
             if (returnReport) returnReport.Bind(null, null);
             returnReport = null;
+            UIManager.DisconnectEconomy(economy);
+            UIManager.DisconnectDay(settlement);
             if (settleButton) settleButton.onClick.RemoveListener(Settle);
             if (pauseMenu) pauseMenu.SaveRequested -= SaveManual;
             if (kitchen) kitchen.enabled = false;

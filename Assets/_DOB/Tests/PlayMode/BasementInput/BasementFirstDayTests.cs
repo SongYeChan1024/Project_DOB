@@ -348,6 +348,38 @@ namespace DOB.Tests
         }
 
         [UnityTest]
+        public IEnumerator DayScreensReadTheRealManagersOnlyWhileTheDayIsOpen()
+        {
+            // day-screen-connection 명세: 하루가 준비되면 준비·보고 화면이 실제 Manager를 읽고, 타이틀로 나가면 끊긴다.
+            yield return StartFromTitle();
+            AssertDayScreensConnected("새 게임 1일차");
+
+            yield return Press(Key.Escape);
+            yield return Click("Exit");
+            yield return Click("ConfirmExit");
+            yield return Until(() => TitleIsReady() && !SceneManager.GetSceneByName(BasementComposition.BaseScene).isLoaded && !SceneLoadService.IsLoading,
+                "타이틀 복귀");
+            Assert.That(new object[] { UIManager.Economy, UIManager.KitchenRules, UIManager.Settlement, UIManager.Relationship, UIManager.Guests },
+                Has.All.Null, "타이틀에서는 하루 연결이 남지 않는다");
+
+            // 다시 들어가면 새로 만든 Manager를 가리킨다(끊긴 이전 인스턴스가 아님).
+            yield return Until(() => FindActiveButton("ContinueButton"), "이어하기 표시");
+            yield return Click("ContinueButton");
+            yield return Until(() => ReadyDay(1), "이어하기로 1일차 진입");
+            AssertDayScreensConnected("이어하기 재진입");
+        }
+
+        private static void AssertDayScreensConnected(string when)
+        {
+            Assert.That(UIManager.Economy, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<EconomyManager>()), when + ": 경제");
+            Assert.That(UIManager.KitchenRules, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<KitchenManager>()), when + ": 주방 규칙");
+            Assert.That(UIManager.Settlement, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<SettlementManager>()), when + ": 정산");
+            Assert.That(UIManager.Relationship, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<RelationshipManager>()), when + ": 관계");
+            Assert.That(UIManager.Guests, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<GuestManager>()), when + ": 손님");
+            Assert.That(UIManager.Economy, Is.Not.Null, when + ": 연결됨");
+        }
+
+        [UnityTest]
         public IEnumerator ContinueLoadsTheSavedSecondDay()
         {
             SeedAutosave(2, 59, 1);
