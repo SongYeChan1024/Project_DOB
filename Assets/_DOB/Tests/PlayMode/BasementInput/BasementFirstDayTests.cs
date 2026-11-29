@@ -242,7 +242,8 @@ namespace DOB.Tests
             Assert.That(report.Loot, Is.Empty, "처음 온 손님은 누적 호감이 최대 6이라 9 미만이므로 전리품이 없다");
             Assert.That(report.Risks, Is.EqualTo(served.Risks), "위험 칸도 저장을 거쳐 다음 날 보고로 넘어온다");
             Assert.That(report.Loot.All(settlement.IsNewMaterial), Is.True, "빈 재고에서 처음 받는 재료는 모두 신규다");
-            Assert.That(settlement.IsReportConfirmed(firstVisit), Is.False);
+            // 아침 보고 화면이 첫 손님 보고를 펼치면서 확정한다(#69, 화면은 UIManager.ConnectDay로 정산을 읽는다).
+            yield return Until(() => settlement.IsReportConfirmed(firstVisit), "보고 화면이 펼친 보고를 확정");
             Assert.That(settlement.TodayResults, Is.Empty);
             Assert.That(economy.Materials.All(), Is.Empty);
             yield return ConfirmMorningReport();
@@ -417,13 +418,14 @@ namespace DOB.Tests
                 economy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();
                 Assert.That(settlement.Reports.Single().VisitId, Is.EqualTo("visit-1"));
                 Assert.That(settlement.Reports.Single().Grade, Is.EqualTo(ExpeditionGrade.GreatSuccess));
-                Assert.That(settlement.IsReportConfirmed("visit-1"), Is.False, "불러오면 보고는 미처리 " + attempt);
-                Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(1), "불러오면 재료는 일차 시작 값 " + attempt);
-                Assert.That(economy.Materials.Count("들풀"), Is.Zero);
+                // 보고 화면이 펼치면서 확정한다(#69). 불러올 때마다 일차 시작 재고(숲버섯 1)에 전리품이 한 번만 더해진다.
+                var loaded = settlement;
+                yield return Until(() => loaded.IsReportConfirmed("visit-1"), "보고 화면이 펼친 보고를 확정 " + attempt);
+                Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(2), "일차 시작 값 + 전리품 한 번 " + attempt);
+                Assert.That(economy.Materials.Count("들풀"), Is.EqualTo(2));
 
-                // 첫 진입에서는 화면이 보고를 하나 먼저 확정한 경우를 흉내 낸다. 아침 보고를 끝내도 다시 지급되지 않는다.
-                if (attempt == 0)
-                    Assert.That(settlement.ConfirmReport("visit-1"), Is.EqualTo(ReportConfirmResult.Confirmed));
+                // 이미 확정한 보고를 다시 요청하거나 아침 보고를 끝내도 다시 지급되지 않는다.
+                Assert.That(settlement.ConfirmReport("visit-1"), Is.EqualTo(ReportConfirmResult.AlreadyConfirmed));
                 yield return ConfirmMorningReport();
                 Assert.That(settlement.IsReportConfirmed("visit-1"), Is.True);
                 Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(2));

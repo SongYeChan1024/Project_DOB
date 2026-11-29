@@ -399,7 +399,9 @@ namespace DOB.Tests
             yield return Click("ContinueButton");
             yield return Until(() => ReadyDay(2), "2일차 아침");
             var settlement = Object.FindAnyObjectByType<SettlementManager>();
-            Assert.That(settlement.ConfirmReport("visit-a"), Is.EqualTo(ReportConfirmResult.Confirmed));
+            // 보고 화면이 첫 보고 A를 펼치면서 확정한다(#69). B는 아직 펼치지 않았다.
+            yield return Until(() => settlement.IsReportConfirmed("visit-a"), "보고 화면이 A를 확정");
+            Assert.That(settlement.IsReportConfirmed("visit-b"), Is.False);
             BasementComposition.Current.Game.SaveManual();
             Assert.That(settlement.ConfirmReport("visit-b"), Is.EqualTo(ReportConfirmResult.Confirmed), "저장 뒤 B까지 받는다");
 
