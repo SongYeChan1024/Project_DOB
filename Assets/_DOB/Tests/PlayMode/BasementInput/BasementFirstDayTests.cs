@@ -242,7 +242,8 @@ namespace DOB.Tests
             Assert.That(report.Loot, Is.Empty, "처음 온 손님은 누적 호감이 최대 6이라 9 미만이므로 전리품이 없다");
             Assert.That(report.Risks, Is.EqualTo(served.Risks), "위험 칸도 저장을 거쳐 다음 날 보고로 넘어온다");
             Assert.That(report.Loot.All(settlement.IsNewMaterial), Is.True, "빈 재고에서 처음 받는 재료는 모두 신규다");
-            Assert.That(settlement.IsReportConfirmed(firstVisit), Is.False);
+            // 아침 보고 화면이 첫 손님 보고를 펼치면서 확정한다(#69, 화면은 UIManager.ConnectDay로 정산을 읽는다).
+            yield return Until(() => settlement.IsReportConfirmed(firstVisit), "보고 화면이 펼친 보고를 확정");
             Assert.That(settlement.TodayResults, Is.Empty);
             Assert.That(economy.Materials.All(), Is.Empty);
             yield return ConfirmMorningReport();
@@ -309,8 +310,29 @@ namespace DOB.Tests
             yield return Click("CancelSave");
             Assert.That(File.Exists(Path.Combine(directory, "manual.json")), Is.False);
             yield return Click("Save");
-            yield return Click("ConfirmSave");
+            yield return Click("SaveSlot1");
             AssertCheckpoint("manual", 1, 50, 2);
+
+            // manual-save-slots 명세: 저장이 있는 칸은 덮어쓰기를 확인하고, 취소하면 파일이 그대로다. 다른 칸은 따로 저장된다.
+            string firstSave = File.ReadAllText(Path.Combine(directory, "manual.json"));
+            yield return Click("Save");
+            yield return Click("SaveSlot1");
+            yield return Click("CancelOverwrite");
+            yield return Click("CancelSave");
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.EqualTo(firstSave), "덮어쓰기 취소");
+            yield return Click("Save");
+            yield return Click("SaveSlot2");
+            AssertCheckpoint("manual2", 1, 50, 2);
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.EqualTo(firstSave), "2번 저장은 1번을 바꾸지 않는다");
+            yield return Click("Save");
+            yield return Click("SaveSlot1");
+            yield return Click("ConfirmOverwrite");
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.Not.EqualTo(firstSave), "덮어쓰기 확인");
+
+            yield return Click("Load");
+            Assert.That(FindActiveButton("Manual2"), Is.Not.Null, "불러오기 목록에 수동 2번");
+            Assert.That(FindActiveButton("Manual3"), Is.Not.Null, "불러오기 목록에 수동 3번(비어 있음)");
+            yield return Click("Back");
 
             yield return Click("Load");
             yield return Click("Manual");
@@ -345,6 +367,38 @@ namespace DOB.Tests
             Assert.That(BasementComposition.Current, Is.Null);
             Assert.That(Time.timeScale, Is.EqualTo(1f), "타이틀 복귀 후 일시정지가 남지 않는다");
             Assert.That(FindActiveButton("ContinueButton"), Is.Not.Null, "새 게임 자동 저장이 있으므로 이어하기가 보인다");
+        }
+
+        [UnityTest]
+        public IEnumerator DayScreensReadTheRealManagersOnlyWhileTheDayIsOpen()
+        {
+            // day-screen-connection 명세: 하루가 준비되면 준비·보고 화면이 실제 Manager를 읽고, 타이틀로 나가면 끊긴다.
+            yield return StartFromTitle();
+            AssertDayScreensConnected("새 게임 1일차");
+
+            yield return Press(Key.Escape);
+            yield return Click("Exit");
+            yield return Click("ConfirmExit");
+            yield return Until(() => TitleIsReady() && !SceneManager.GetSceneByName(BasementComposition.BaseScene).isLoaded && !SceneLoadService.IsLoading,
+                "타이틀 복귀");
+            Assert.That(new object[] { UIManager.Economy, UIManager.KitchenRules, UIManager.Settlement, UIManager.Relationship, UIManager.Guests },
+                Has.All.Null, "타이틀에서는 하루 연결이 남지 않는다");
+
+            // 다시 들어가면 새로 만든 Manager를 가리킨다(끊긴 이전 인스턴스가 아님).
+            yield return Until(() => FindActiveButton("ContinueButton"), "이어하기 표시");
+            yield return Click("ContinueButton");
+            yield return Until(() => ReadyDay(1), "이어하기로 1일차 진입");
+            AssertDayScreensConnected("이어하기 재진입");
+        }
+
+        private static void AssertDayScreensConnected(string when)
+        {
+            Assert.That(UIManager.Economy, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<EconomyManager>()), when + ": 경제");
+            Assert.That(UIManager.KitchenRules, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<KitchenManager>()), when + ": 주방 규칙");
+            Assert.That(UIManager.Settlement, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<SettlementManager>()), when + ": 정산");
+            Assert.That(UIManager.Relationship, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<RelationshipManager>()), when + ": 관계");
+            Assert.That(UIManager.Guests, Is.SameAs(UnityEngine.Object.FindAnyObjectByType<GuestManager>()), when + ": 손님");
+            Assert.That(UIManager.Economy, Is.Not.Null, when + ": 연결됨");
         }
 
         [UnityTest]
@@ -385,13 +439,14 @@ namespace DOB.Tests
                 economy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();
                 Assert.That(settlement.Reports.Single().VisitId, Is.EqualTo("visit-1"));
                 Assert.That(settlement.Reports.Single().Grade, Is.EqualTo(ExpeditionGrade.GreatSuccess));
-                Assert.That(settlement.IsReportConfirmed("visit-1"), Is.False, "불러오면 보고는 미처리 " + attempt);
-                Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(1), "불러오면 재료는 일차 시작 값 " + attempt);
-                Assert.That(economy.Materials.Count("들풀"), Is.Zero);
+                // 보고 화면이 펼치면서 확정한다(#69). 불러올 때마다 일차 시작 재고(숲버섯 1)에 전리품이 한 번만 더해진다.
+                var loaded = settlement;
+                yield return Until(() => loaded.IsReportConfirmed("visit-1"), "보고 화면이 펼친 보고를 확정 " + attempt);
+                Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(2), "일차 시작 값 + 전리품 한 번 " + attempt);
+                Assert.That(economy.Materials.Count("들풀"), Is.EqualTo(2));
 
-                // 첫 진입에서는 화면이 보고를 하나 먼저 확정한 경우를 흉내 낸다. 아침 보고를 끝내도 다시 지급되지 않는다.
-                if (attempt == 0)
-                    Assert.That(settlement.ConfirmReport("visit-1"), Is.EqualTo(ReportConfirmResult.Confirmed));
+                // 이미 확정한 보고를 다시 요청하거나 아침 보고를 끝내도 다시 지급되지 않는다.
+                Assert.That(settlement.ConfirmReport("visit-1"), Is.EqualTo(ReportConfirmResult.AlreadyConfirmed));
                 yield return ConfirmMorningReport();
                 Assert.That(settlement.IsReportConfirmed("visit-1"), Is.True);
                 Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(2));
@@ -634,7 +689,9 @@ namespace DOB.Tests
             Assert.That(save.stage, Is.EqualTo("Preparation"));
             Assert.That(save.day, Is.EqualTo(day));
             Assert.That(save.gold, Is.EqualTo(gold));
-            Assert.That(new FirstServiceSaveStore(directory).TryLoad(slot == "manual" ? FirstServiceSaveSlot.Manual : FirstServiceSaveSlot.Auto, out var loaded), Is.True);
+            int manualIndex = slot == "manual" ? 1 : slot.StartsWith("manual") ? int.Parse(slot.Substring(6)) : 0;
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(manualIndex > 0 ? FirstServiceSaveSlot.Manual : FirstServiceSaveSlot.Auto,
+                out var loaded, Math.Max(1, manualIndex)), Is.True);
             Assert.That(loaded.GarlicStock, Is.EqualTo(garlic));
         }
 

@@ -90,10 +90,27 @@ namespace DOB.Tests
             Assert.That(PriceJudge.FlavorScore(Rules(), new string[0], garlicBread), Is.EqualTo(2), "입맛이 없으면 기본 점수");
         }
 
-        [TestCase(8, 2, 1, ExpectedResult = 9, TestName = "맛 2 마늘 빵 9금")]
-        [TestCase(8, 4, 0, ExpectedResult = 11, TestName = "맛 4 양념 없음 11금(11.2 내림)")]
-        [TestCase(8, 3, 0, ExpectedResult = 9, TestName = "맛 3 9금(9.6 내림)")]
+        // sale-price 명세: 판매가는 반올림(0.5 올림) + 양념 수. 💡 반올림은 송예찬 확인 전.
+        [TestCase(8, 2, 1, ExpectedResult = 9, TestName = "맛 2 마늘 빵 9금(0.6+0.2×2가 1 아래로 내려가지 않음)")]
+        [TestCase(8, 4, 0, ExpectedResult = 11, TestName = "맛 4 양념 없음 11금(11.2 반올림)")]
+        [TestCase(8, 3, 0, ExpectedResult = 10, TestName = "맛 3 10금(9.6 반올림)")]
         public int PaymentFollowsBasePriceTasteAndSpices(int basePrice, int taste, int spices) =>
             PriceJudge.Payment(Rules(), basePrice, taste, spices);
+
+        // 지금 배율(0.6·0.2)로는 소수부가 0.2 단위라 0.5가 나오지 않는다. 배율을 바꾼 규칙으로 경계를 확인한다.
+        [TestCase(0.5f, 0f, 21, 0, ExpectedResult = 11, TestName = "10.5는 11금으로 올림")]
+        [TestCase(0.5f, 0f, 21, 1, ExpectedResult = 12, TestName = "10.5 올림 + 양념 1")]
+        [TestCase(0.3f, 0f, 5, 0, ExpectedResult = 2, TestName = "1.5는 2금으로 올림(0.3f 이진 오차)")]
+        [TestCase(0.7f, 0f, 3, 0, ExpectedResult = 2, TestName = "2.1은 2금")]
+        public int PaymentRoundsHalfUp(float baseRate, float tasteRate, int basePrice, int spices)
+        {
+            var rules = ScriptableObject.Instantiate(Rules());
+            try
+            {
+                JsonUtility.FromJsonOverwrite($"{{\"priceBaseRate\":{baseRate.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"priceTasteRate\":{tasteRate.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}", rules);
+                return PriceJudge.Payment(rules, basePrice, 0, spices);
+            }
+            finally { Object.DestroyImmediate(rules); }
+        }
     }
 }

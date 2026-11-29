@@ -7,7 +7,7 @@
 // 호출자 : BasementComposition (Prepare → 로딩 화면 닫힘 → StartService)
 // 호출   : DayCycle, DayFlowPresenter, RelationshipManager, SettlementManager, EconomyManager, FirstGuestService,
 //          FirstGuestKitchen, GuestManager(명단), ServicePauseReasons, SaveManager, FirstServiceSaveStore, BasementPauseMenu,
-//          BasementComposition.EnterDay
+//          BasementComposition.EnterDay, UIManager(ConnectEconomy·ConnectDay)
 // 상태   : 현재 일차의 DayCycle, 일차 시작 스냅샷, 새 진행 여부, 영업 정지 사유 (정산 결과는 SaveManager가 보관)
 // 의사코드:
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
@@ -18,6 +18,8 @@
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
 //              스냅샷에 시드가 없으면(새 게임·이전 스키마) 여기서 새로 정한다.
 //              DayCycle·방명록·Presenter를 만들어 구독한다. 자동 슬롯이 없으면 1일차 시작을 저장한다(파일 오류는 경고만).
+//              모든 준비가 성공한 마지막에 UIManager에 경제·주방 규칙·정산·관계·손님을 잇는다. 준비·보고 화면은 이 연결로 실제 값을 읽는다.
+//              준비가 중간에 실패하면 잇지 않는다. 꺼질 때(OnDisable) 자기가 이은 것만 푼다.
 //   StartService — 로딩 화면이 닫힌 뒤 일시 정지 메뉴를 잇고 DayCycle.Begin(일차). 1일차는 영업, 이후는 아침보고부터.
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
@@ -33,7 +35,7 @@
 //              💡 영업 시간 제한은 없다.
 //              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
 //              마감 확인 버튼은 마감 단계에서만 누를 수 있다.
-//   SaveManual — 누른 시점을 수동 슬롯에 쓴다(F13, 2026-11-25). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
+//   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
 //              지금 단계·확정한 보고·금화·마늘과, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
@@ -208,6 +210,9 @@ namespace DOB.Manager
             {
                 Debug.LogWarning("[DOB] 첫 자동 저장을 만들 수 없습니다. " + e.Message, this);
             }
+            // 모든 Manager의 BeginDay·PrepareDay가 끝난 상태를 화면이 읽도록 마지막에 잇는다.
+            UIManager.ConnectEconomy(economy, kitchenManager);
+            UIManager.ConnectDay(settlement, relationship, guests);
             return true;
         }
 
@@ -230,8 +235,8 @@ namespace DOB.Manager
         /// <summary>준비 화면의 화구 구매 요청(화면 연결은 홍준우 인계). 준비 단계에서만 금화를 쓰고 화구를 하나 늘린다.</summary>
         public PurchaseResult TryBuyBurner() => kitchenManager ? kitchenManager.TryBuyBurner(economy) : PurchaseResult.MarketClosed;
 
-        /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 수동 슬롯에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
-        public void SaveManual()
+        /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 manualIndex번 수동 슬롯(1부터)에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
+        public void SaveManual(int manualIndex = 1)
         {
             if (replayingDemo)
                 throw new IOException("데모 완료 슬롯으로 다시 플레이하는 하루는 저장하지 않습니다.");
@@ -241,17 +246,17 @@ namespace DOB.Manager
                     throw new IOException("영업 정산을 저장하지 못했습니다.");
                 var next = saveManager.Settled;
                 saves.SavePreparation(FirstServiceSaveSlot.Manual, next.Day, next.Gold, next.Spices, next.Materials, next.PendingReports,
-                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners);
+                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex);
                 return;
             }
-            SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress());
+            SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress(), manualIndex);
         }
 
         // 금화·양념·재료·미처리 보고·전날 호감·입소문 인원·층 진행은 일차 시작 스냅샷의 값을 쓴다. 아침에 이미 받은 전리품은 진행의 확정 보고로 남겨,
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
-        private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
+        private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
-            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners);
+            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex);
 
         private DayProgress CaptureProgress()
         {
@@ -477,6 +482,8 @@ namespace DOB.Manager
             ConnectSignals(false);
             if (returnReport) returnReport.Bind(null, null);
             returnReport = null;
+            UIManager.DisconnectEconomy(economy);
+            UIManager.DisconnectDay(settlement);
             if (settleButton) settleButton.onClick.RemoveListener(Settle);
             if (pauseMenu) pauseMenu.SaveRequested -= SaveManual;
             if (kitchen) kitchen.enabled = false;

@@ -11,6 +11,9 @@
 // 스키마 7에서 열린 레시피(recipes)·가진 화구 수(burners)와 진행 중 주문의 레시피·양념·화구를 더했다 (F6, 💡 홍준우와 저장 계약 합의 전).
 // 스키마 1~5의 garlicStock은 마늘 재고로 읽고 다른 양념은 0, 층 진행이 없으면 1층만 열림·성공 0·공개 없음으로 본다.
 // 음수 재고·겹치는 양념·시장 기준(SO_Market)에 없는 양념 id가 든 슬롯은 유효하지 않다.
+// 수동 슬롯은 번호를 가진다 (2026-11-29). 슬롯 이름 규칙은 백엔드가 먼저 정했고, 홍준우 확인 뒤 고칠 점이 있으면 반영한다. 스키마는 그대로이고 slot 문자열만 늘어난다.
+//   번호 1 → "manual"(이전 수동 저장과 같은 이름이라 그대로 1번으로 읽힌다), 번호 n ≥ 2 → "manual{n}".
+//   ManualIndex는 slot 문자열에서 번호를 읽는다. 자동·데모 완료 슬롯은 0.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -94,12 +97,15 @@ namespace DOB.Systems
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         public FirstServiceSaveSlot Slot => slot == "autosave" ? FirstServiceSaveSlot.Auto
             : slot == "democomplete" ? FirstServiceSaveSlot.DemoComplete : FirstServiceSaveSlot.Manual;
+        /// <summary>수동 슬롯 번호(1부터). 자동·데모 완료 슬롯이면 0.</summary>
+        public int ManualIndex => ManualIndexOf(slot);
 
         internal FirstServiceSaveData(FirstServiceSaveSlot destination, int day, int gold, IEnumerable<MaterialCount> spices, DateTime timestamp,
             IEnumerable<MaterialCount> materials = null, IEnumerable<VisitResult> pendingReports = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null)
+            IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
+            int manualIndex = 1)
         {
             if (day < 1) throw new ArgumentOutOfRangeException(nameof(day));
             if (gold < 0) throw new ArgumentOutOfRangeException(nameof(gold));
@@ -112,7 +118,7 @@ namespace DOB.Systems
             recipes = unlockedRecipes == null ? null : new List<string>(unlockedRecipes).ToArray();
             burners = ownedBurners;
             savedAtUtc = timestamp.ToString("O", CultureInfo.InvariantCulture);
-            slot = SlotName(destination);
+            slot = SlotName(destination, manualIndex);
             this.materials = materials == null ? null : new List<MaterialCount>(materials).ToArray();
             this.pendingReports = pendingReports == null ? null : new List<VisitResult>(pendingReports).ToArray();
             this.visitAffinities = visitAffinities == null ? null : new List<VisitAffinity>(visitAffinities).ToArray();
@@ -126,11 +132,13 @@ namespace DOB.Systems
 
         /// <param name="knownSpices">시장 기준의 양념 id. null이면 id 검사를 건너뛴다.</param>
         /// <param name="knownRecipes">주방 기준의 레시피 id. null이면 id 검사를 건너뛴다.</param>
-        internal bool IsValidFor(FirstServiceSaveSlot expectedSlot, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null)
+        /// <param name="manualIndex">수동 슬롯이면 기대하는 번호(1부터). 다른 슬롯이면 무시한다.</param>
+        internal bool IsValidFor(FirstServiceSaveSlot expectedSlot, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
+            int manualIndex = 1)
         {
             return SchemaVersion >= OldestReadableSchemaVersion && SchemaVersion <= CurrentSchemaVersion &&
                 Stage == PreparationStage && Day >= 1 &&
-                Gold >= 0 && garlicStock >= 0 && slot == SlotName(expectedSlot) && ContentIsValid(knownSpices, knownRecipes) &&
+                Gold >= 0 && garlicStock >= 0 && slot == SlotName(expectedSlot, manualIndex) && ContentIsValid(knownSpices, knownRecipes) &&
                 DateTime.TryParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time) &&
                 time.Kind == DateTimeKind.Utc;
         }
@@ -231,15 +239,26 @@ namespace DOB.Systems
             return true;
         }
 
-        internal static string SlotName(FirstServiceSaveSlot value)
+        /// <summary>파일 이름이자 저장 데이터의 slot 값. 수동 1번은 이전 수동 저장과 같은 "manual"이다.</summary>
+        internal static string SlotName(FirstServiceSaveSlot value, int manualIndex = 1)
         {
             switch (value)
             {
                 case FirstServiceSaveSlot.Auto: return "autosave";
-                case FirstServiceSaveSlot.Manual: return "manual";
+                case FirstServiceSaveSlot.Manual:
+                    if (manualIndex < 1 || manualIndex > SaveRules.MaxManualSlots) throw new ArgumentOutOfRangeException(nameof(manualIndex));
+                    return manualIndex == 1 ? "manual" : "manual" + manualIndex.ToString(CultureInfo.InvariantCulture);
                 case FirstServiceSaveSlot.DemoComplete: return "democomplete";
                 default: throw new ArgumentOutOfRangeException(nameof(value));
             }
+        }
+
+        private static int ManualIndexOf(string name)
+        {
+            if (name == "manual") return 1;
+            // "manual2"~"manual9"만 수동 번호다. "manual1"·"manual10"처럼 SlotName이 만들지 않는 이름은 0으로 본다.
+            return name != null && name.Length == 7 && name.StartsWith("manual", StringComparison.Ordinal) &&
+                name[6] >= '2' && name[6] <= '9' ? name[6] - '0' : 0;
         }
     }
 }

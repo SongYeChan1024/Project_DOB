@@ -4,6 +4,9 @@
 // (홍준우 2026-11-24) 화면을 다른 화면과 같은 나무 창 · 이름표 단추(PauseMenuView)로 바꾸고,
 //   설정은 해상도 · 화면 모드 · 수직 동기화 · 음량 3종 창(SettingsView · GameSettings)으로 바꿨다. 흐름 · 단추 이름은 그대로.
 // (홍준우 2026-11-25) 메뉴 겉모습을 코드 생성에서 PF_PauseMenu 프리팹(PauseMenuSkin.menuPrefab)으로 옮겼다.
+// (김언호 2026-11-29) 수동 슬롯 여러 개(SO_Save, 3칸). 저장은 슬롯을 고르고, 저장이 있는 슬롯이면 덮어쓰기를 한 번 더 확인한다.
+//   불러오기 목록은 자동 1 + 수동 N. 단추 이름: 저장 SaveSlot{n}, 덮어쓰기 ConfirmOverwrite·CancelOverwrite, 불러오기 Auto·Manual·Manual{n}(n ≥ 2).
+//   슬롯 목록·덮어쓰기 창의 모양과 문구는 백엔드가 먼저 정했다. 홍준우 확인 뒤 고칠 점이 있으면 반영한다.
 using System;
 using System.IO;
 using DOB.Systems;
@@ -21,7 +24,7 @@ namespace DOB.Manager
         [Tooltip("비워 두면 Resources/UI/PauseMenuSkin을 쓴다")]
         [SerializeField] private PauseMenuSkin skin;
         // ESC 메뉴는 BasementComposition.Current를 읽지 않는다. 저장소·일차·저장 요청은 GameManager가 Initialize·이벤트로 잇는다.
-        private enum Page { Main, Save, Load, ConfirmLoad, Settings, Exit }
+        private enum Page { Main, Save, Overwrite, Load, ConfirmLoad, Settings, Exit }
         private Page page;
         private PauseMenuView view;
         private GameObject previousFocus;
@@ -30,8 +33,8 @@ namespace DOB.Manager
         private FirstServiceSaveStore saves;
         private int day;
         public static bool IsPaused => openMenu;
-        /// <summary>수동 저장 확인을 눌렀을 때. 파일 오류는 이 호출로 그대로 올라와 메뉴에 안내된다.</summary>
-        public event Action SaveRequested;
+        /// <summary>수동 슬롯(번호, 1부터)에 저장하기로 했을 때. 파일 오류는 이 호출로 그대로 올라와 메뉴에 안내된다.</summary>
+        public event Action<int> SaveRequested;
 
         /// <summary>영업이 시작될 때 GameManager가 저장소와 현재 일차를 넘긴다. 그 전에는 ESC를 무시한다.</summary>
         public void Initialize(FirstServiceSaveStore store, int currentDay)
@@ -74,6 +77,7 @@ namespace DOB.Manager
             {
                 if (page == Page.Main) Close();
                 else if (page == Page.ConfirmLoad) LoadSlots();
+                else if (page == Page.Overwrite) ConfirmSave();
                 else Main();
             }
         }
@@ -116,40 +120,70 @@ namespace DOB.Manager
             view.Focus();
         }
 
+        // 저장할 수동 슬롯을 고른다. 빈 슬롯은 바로 저장하고, 저장이 있는 슬롯은 덮어쓰기를 확인한다.
         private void ConfirmSave()
         {
             page = Page.Save;
             view.Begin("수동 저장");
-            view.Label($"불러오면 {day}일차 시작 시점부터 다시 시작합니다. 저장하시겠습니까?", 24, 76);
-            view.Action("ConfirmSave", "저장", () => TryIo(() =>
+            view.Label($"불러오면 {day}일차 시작 시점부터 다시 시작합니다. 저장할 칸을 고르세요.", 24, 76);
+            for (int index = 1; index <= saves.ManualSlotCount; index++)
             {
-                SaveRequested?.Invoke();
-                Main("수동 저장했습니다. 현재 영업을 계속할 수 있어요.");
-            }, Main));
+                int slot = index;
+                var saved = ReadSlot(FirstServiceSaveSlot.Manual, slot, out string details);
+                view.Action("SaveSlot" + slot, $"수동 저장 {slot}\n{details}",
+                    () => { if (saved != null) ConfirmOverwrite(slot, saved); else Save(slot); });
+            }
             view.Action("CancelSave", "취소", () => Main());
             view.Focus();
         }
+
+        private void ConfirmOverwrite(int slot, FirstServiceSaveData saved)
+        {
+            page = Page.Overwrite;
+            view.Begin("덮어쓰기");
+            view.Label($"수동 저장 {slot}에 있는 {Format(saved)} 기록을 지우고 지금 진행을 저장합니까?", 23, 80);
+            view.Action("ConfirmOverwrite", "덮어쓰기", () => Save(slot));
+            view.Action("CancelOverwrite", "취소", ConfirmSave);
+            view.Focus();
+        }
+
+        private void Save(int slot) => TryIo(() =>
+        {
+            SaveRequested?.Invoke(slot);
+            Main($"수동 저장 {slot}에 저장했습니다. 현재 영업을 계속할 수 있어요.");
+        }, Main);
 
         private void LoadSlots()
         {
             page = Page.Load;
             view.Begin("불러오기");
-            AddSlot(FirstServiceSaveSlot.Auto, "자동 저장");
-            AddSlot(FirstServiceSaveSlot.Manual, "수동 저장");
+            AddSlot(FirstServiceSaveSlot.Auto, 1, "자동 저장");
+            for (int index = 1; index <= saves.ManualSlotCount; index++)
+                AddSlot(FirstServiceSaveSlot.Manual, index, "수동 저장 " + index);
             view.Action("Back", "뒤로", () => Main());
             view.Focus();
         }
 
-        private void AddSlot(FirstServiceSaveSlot slot, string title)
+        // 단추 이름은 Auto·Manual(1번, 이전 이름 그대로)·Manual2… 이다.
+        private void AddSlot(FirstServiceSaveSlot slot, int manualIndex, string title)
+        {
+            var saved = ReadSlot(slot, manualIndex, out string details);
+            string name = slot == FirstServiceSaveSlot.Manual && manualIndex > 1 ? "Manual" + manualIndex : slot.ToString();
+            view.Action(name, title + "\n" + details, () => ConfirmLoad(saved), saved != null);
+        }
+
+        // 슬롯을 읽어 요약 문구를 낸다. 비었거나 읽을 수 없으면 null.
+        private FirstServiceSaveData ReadSlot(FirstServiceSaveSlot slot, int manualIndex, out string details)
         {
             FirstServiceSaveData saved = null;
-            string details = "비어 있음";
+            string text = "비어 있음";
             TryIo(() =>
             {
-                if (saves.TryLoad(slot, out saved))
-                    details = Format(saved);
-            }, error => details = error);
-            view.Action(slot.ToString(), title + "\n" + details, () => ConfirmLoad(saved), saved != null);
+                if (saves.TryLoad(slot, out saved, manualIndex))
+                    text = Format(saved);
+            }, error => text = error);
+            details = text;
+            return saved;
         }
 
         private void ConfirmLoad(FirstServiceSaveData saved)
