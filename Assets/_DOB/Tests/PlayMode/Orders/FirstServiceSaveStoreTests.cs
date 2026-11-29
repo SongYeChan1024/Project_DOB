@@ -54,7 +54,7 @@ namespace DOB.Tests
         [Test]
         public void ManualSlotsAreSeparateFilesAndAutosaveLeavesThemAlone()
         {
-            // manual-save-slots 명세: 자동 1 + 수동 N(SO_Save 💡 3). 자동 저장·정산은 수동 슬롯을 바꾸지 않는다.
+            // manual-save-slots 명세: 자동 1 + 수동 N(SO_Save 3칸). 자동 저장·정산은 수동 슬롯을 바꾸지 않는다.
             Assert.That(store.ManualSlotCount, Is.EqualTo(SaveRules.Load().ManualSlotCount));
             Assert.That(store.ManualSlotCount, Is.GreaterThanOrEqualTo(2), "이 테스트는 수동 슬롯 2개 이상을 전제로 한다");
             store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), manualIndex: 2);

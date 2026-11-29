@@ -4,9 +4,9 @@
 // (홍준우 2026-11-24) 화면을 다른 화면과 같은 나무 창 · 이름표 단추(PauseMenuView)로 바꾸고,
 //   설정은 해상도 · 화면 모드 · 수직 동기화 · 음량 3종 창(SettingsView · GameSettings)으로 바꿨다. 흐름 · 단추 이름은 그대로.
 // (홍준우 2026-11-25) 메뉴 겉모습을 코드 생성에서 PF_PauseMenu 프리팹(PauseMenuSkin.menuPrefab)으로 옮겼다.
-// (김언호 2026-11-29) 수동 슬롯 여러 개(SO_Save, 💡 3). 저장은 슬롯을 고르고, 저장이 있는 슬롯이면 덮어쓰기를 한 번 더 확인한다.
+// (김언호 2026-11-29) 수동 슬롯 여러 개(SO_Save, 3칸). 저장은 슬롯을 고르고, 저장이 있는 슬롯이면 덮어쓰기를 한 번 더 확인한다.
 //   불러오기 목록은 자동 1 + 수동 N. 단추 이름: 저장 SaveSlot{n}, 덮어쓰기 ConfirmOverwrite·CancelOverwrite, 불러오기 Auto·Manual·Manual{n}(n ≥ 2).
-//   💡 슬롯 목록·덮어쓰기 창의 모양과 문구는 홍준우 확인 전.
+//   슬롯 목록·덮어쓰기 창의 모양과 문구는 백엔드가 먼저 정했다. 홍준우 확인 뒤 고칠 점이 있으면 반영한다.
 using System;
 using System.IO;
 using DOB.Systems;
