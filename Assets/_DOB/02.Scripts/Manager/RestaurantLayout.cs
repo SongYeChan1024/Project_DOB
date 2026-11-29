@@ -3,7 +3,12 @@
 // 플레이어 위치에서 상호작용 반경 안에 있는 가장 가까운 좌석을 반환한다. 점유 여부는 별도로 확인한다.
 // (김언호 2026-11-29, 이슈 #64 2번) 준비 물건(문패·주문 장부·방명록) 기준점을 낸다. 칸이 비어 있으면 Awake에서
 //   같은 씬의 이름(NoticeBoard·OrderLedger·Guestbook)으로 한 번 찾는다. 못 찾으면 null이고 그 물건의 E만 없다.
+// (김언호 2026-11-29, 이슈 #64 3번) 화구·좌석 외형을 낸다. 덮어쓰기 칸이 비어 있으면 Awake에서 이름으로 한 번 찾는다:
+//   화구는 Stove_01부터 이어지는 번호, 좌석 묶음은 Dining 아래 Seat01부터 이어지는 번호. 하나도 못 찾으면 경고 한 번.
+//   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(seats에 든 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
+//   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
 using System;
+using System.Collections.Generic;
 using DOB.Systems;
 using UnityEngine;
 
@@ -25,8 +30,23 @@ namespace DOB.Manager
         [SerializeField] private Transform orderLedger;
         /// <summary>방명록 화면을 여는 물건. 비우면 이름 Guestbook으로 찾는다.</summary>
         [SerializeField] private Transform guestbook;
+        /// <summary>화구 번호 순서의 화구 외형. 비우면 이름 Stove_01·Stove_02…로 찾는다.</summary>
+        [Header("외형 (비우면 이름으로 찾음)"), SerializeField] private Transform[] burnerVisuals = Array.Empty<Transform>();
+        /// <summary>좌석 순서의 좌석 묶음(Furniture·EffectProp_* 의 부모). 비우면 Dining 아래 Seat01·Seat02…로 찾는다.</summary>
+        [SerializeField] private Transform[] seatGroups = Array.Empty<Transform>();
 
+        private const string PropPrefix = "EffectProp_";
+        private const string SofaProp = "Sofa";
         private RestaurantSeating seating;
+
+        /// <summary>찾은 화구 외형 수.</summary>
+        public int BurnerVisualCount => burnerVisuals.Length;
+        /// <summary>화구 i의 외형. 없으면 null.</summary>
+        public Transform BurnerVisual(int index) => index >= 0 && index < burnerVisuals.Length ? burnerVisuals[index] : null;
+        /// <summary>찾은 좌석 묶음 수.</summary>
+        public int SeatGroupCount => seatGroups.Length;
+        /// <summary>영업 좌석 수(인스펙터 좌석 순서의 길이).</summary>
+        public int SeatCount => seats.Length;
 
         /// <summary>입구 문패. 없으면 null.</summary>
         public Transform NoticeBoard => noticeBoard;
@@ -56,6 +76,54 @@ namespace DOB.Manager
             if (!noticeBoard) noticeBoard = Named("NoticeBoard");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
+            if (burnerVisuals.Length == 0) burnerVisuals = Numbered(null, "Stove_0");
+            if (seatGroups.Length == 0)
+            {
+                var dining = Named("Dining");
+                seatGroups = dining ? Numbered(dining, "Seat0") : Array.Empty<Transform>();
+            }
+            if (burnerVisuals.Length == 0 || seatGroups.Length == 0)
+                Debug.LogWarning($"[DOB] 식당 외형을 찾지 못했습니다 (화구 {burnerVisuals.Length}·좌석 {seatGroups.Length}). 이름 Stove_0N·Dining/Seat0N 또는 RestaurantLayout 외형 칸을 확인하세요.", this);
+        }
+
+        // prefix + 1, 2, … 이 끊길 때까지. parent가 있으면 그 직속 자식, 없으면 씬 전체에서 찾는다.
+        // shortcut: 한 자리 번호(1~9)만 찾는다. 열 자리 이상이 생기면 외형 칸을 직접 연결한다.
+        private Transform[] Numbered(Transform parent, string prefix)
+        {
+            var found = new List<Transform>();
+            for (int n = 1; n <= 9; n++)
+            {
+                var next = parent ? parent.Find(prefix + n) : Named(prefix + n);
+                if (!next) break;
+                found.Add(next);
+            }
+            return found.ToArray();
+        }
+
+        /// <summary>영업 좌석의 가구와 소유한 효과 소품만 보인다. 소파가 보이는 자리는 의자를 숨긴다.</summary>
+        public void ApplySeats(ICollection<string> ownedProps)
+        {
+            for (int i = 0; i < seatGroups.Length; i++)
+            {
+                var group = seatGroups[i];
+                if (!group) continue;
+                bool active = i < seats.Length && seats[i];
+                bool sofa = false;
+                Transform furniture = null;
+                foreach (Transform child in group)
+                {
+                    if (child.name == "Furniture") { furniture = child; continue; }
+                    if (!child.name.StartsWith(PropPrefix)) continue;
+                    string id = child.name.Substring(PropPrefix.Length);
+                    bool shown = active && ownedProps != null && ownedProps.Contains(id);
+                    child.gameObject.SetActive(shown);
+                    sofa |= shown && id == SofaProp;
+                }
+                if (!furniture) continue;
+                furniture.gameObject.SetActive(active);
+                var chair = furniture.Find("Chair");
+                if (chair) chair.gameObject.SetActive(!sofa);
+            }
         }
 
         // 같은 씬에서 그 이름의 첫 오브젝트(부모가 자식보다 먼저).

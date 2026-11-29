@@ -375,6 +375,8 @@ namespace DOB.Tests
             var order = s.Kitchen.Orders.Single(o => o.VisitId == visits[1]);
             Assert.That(order.State, Is.EqualTo(FirstGuestOrderState.Cooking));
             Assert.That(order.RemainingSeconds, Is.LessThanOrEqualTo(remaining).And.GreaterThan(remaining - 1f), "조리 남은 시간 이어짐");
+            yield return null;
+            Assert.That(Object.FindAnyObjectByType<KitchenManager>().ShownCooking(0).State, Is.EqualTo(BurnerState.Cooking), "불러온 조리는 화구 연출도 조리 중");
             Assert.That((s.Kitchen.Gold, s.Kitchen.GarlicStock), Is.EqualTo((gold, garlic)));
 
             // 이어서 서빙하고 마감하면 앞서 파견한 방문은 한 번만 정산된다.
@@ -722,7 +724,10 @@ namespace DOB.Tests
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.MarketClosed), "아침 보고 중에는 살 수 없다");
             yield return ConfirmMorningReport();
             Assert.That(game.Phase, Is.EqualTo(DayPhase.Preparation));
+            var layout = Object.FindAnyObjectByType<RestaurantLayout>();
+            Assert.That(layout.BurnerVisual(1).gameObject.activeSelf, Is.False, "사기 전 두 번째 화구 외형은 숨김");
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.Purchased));
+            Assert.That(layout.BurnerVisual(1).gameObject.activeSelf, Is.True, "사면 바로 보인다");
             Assert.That((game.OwnedBurners, economy.Gold, game.NextBurnerPrice), Is.EqualTo((2, 10, (int?)null)));
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.NotForSale), "최대 화구");
             Assert.That(economy.Gold, Is.EqualTo(10));
@@ -733,10 +738,13 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(2), "수동 저장 이어하기");
             game = BasementComposition.Current.Game;
             Assert.That((game.Phase, game.OwnedBurners), Is.EqualTo((DayPhase.Preparation, 2)), "산 화구는 불러와도 남는다");
+            layout = Object.FindAnyObjectByType<RestaurantLayout>();
+            Assert.That(Enumerable.Range(0, 2).All(i => layout.BurnerVisual(i).gameObject.activeSelf), Is.True, "불러오면 두 화구 외형이 보인다");
             yield return OpenDoorAndStartService();
             yield return Until(() => UIManager.KitchenBurners != null, "영업 화구 표시 연결");
             Assert.That(UIManager.KitchenBurners.Count, Is.EqualTo(2));
-            Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.Not.EqualTo(UIManager.KitchenBurners.BurnerAt(0)), "두 칸의 표시 위치가 겹치지 않는다");
+            Assert.That(UIManager.KitchenBurners.BurnerAt(1).position, Is.Not.EqualTo(UIManager.KitchenBurners.BurnerAt(0).position), "두 칸의 표시 위치가 겹치지 않는다");
+            Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.SameAs(layout.BurnerVisual(1)), "두 번째 화구 배지는 두 번째 화구 외형 위치");
         }
 
         // sound-playback: 성공 결과에만 한 번씩 울리고, 씬마다 곡은 하나이며, ESC 일시 정지 중 BGM은 💡 0.4배로 줄어든다.

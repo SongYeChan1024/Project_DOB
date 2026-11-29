@@ -9,11 +9,20 @@
 //   Identify — 재료 조합·도구를 열린 레시피 기준으로 판정한다(RecipeJudge).
 //   화구 수 — 하루를 열 때 저장값(없으면 시작 수)을 시작~최대로 맞춘다. TryBuyBurner는 최대 미만일 때 경제에 대금을 요청하고
 //             성공하면 하나 늘린다(준비 단계에서만, 시장 닫힘·금화 부족이면 그대로). 💡 시작 1칸·최대 2칸·금화 60.
-//   BurnerAt(i, 대체) — 화구 기준점이 연결돼 있으면 그 위치. 없으면 대체 위치(주방 기준점)의 자식 「Burner{i}」,
+//   BurnerAt(i, 대체) — (이슈 #64 3번) 화구 외형이 있으면 그 위치를 먼저 쓴다. 다음은 화구 기준점이 연결돼 있으면 그 위치,
+//             없으면 대체 위치(주방 기준점)의 자식 「Burner{i}」,
 //             그것도 없으면 0번은 주방 기준점, 나머지는 💡 옆으로 벌린 임시 자식을 만든다(배지가 겹치지 않게).
+//   (김언호 2026-11-29, 이슈 #64 3·4번) ConnectRestaurant(식당 배치) — 화구 외형과 그 아래 불(StoveFire)·냄비(CookingPotRattle)를 한 번 찾는다.
+//             가진 화구 수가 바뀔 때(하루 열기·연결·구매·불러오기)마다 그 수만큼만 외형을 켠다. 외형이 모자라면 경고 한 번, 진행은 그대로.
+//   ShowCooking(i, 상태, 진행도) — 주방이 조리 시계를 흘릴 때마다 화구마다 부른다. 지난 상태와 비교해
+//             빈 → 조리 중: 불 켜기·냄비 시작, 조리 중: 진행도 전달, → 완성: 완성 연출 한 번, → 빈(접시 들기·취소): 불 끄기·냄비 멈춤.
+//             불러오기로 복원된 칸은 첫 호출이 빈 → 조리 중(또는 완성)이 되어 지금 진행도부터 보인다.
+//             shortcut: 연출 컴포넌트(이기혁)의 driveWithGameTime은 켠 채 둔다. 흔들림·불빛은 게임 시간(ESC에서 0)으로 흐르고
+//             진행도는 조리 시계 값을 매번 넣으므로 ESC에서 함께 멈춘다. 전환 중 정지까지 맞춰야 하면 공개 설정을 받아 Tick으로 바꾼다.
 using System.Collections.Generic;
 using DOB.Define;
 using DOB.Systems;
+using DOB.UI;
 using UnityEngine;
 
 namespace DOB.Manager
@@ -27,6 +36,13 @@ namespace DOB.Manager
         [SerializeField, Min(0f)] private float fallbackSpacing = 0.8f;
 
         private RecipeBook book;
+        private RestaurantLayout restaurant;
+        private StoveFire[] fires = new StoveFire[0];
+        private CookingPotRattle[] pots = new CookingPotRattle[0];
+        // 화구마다 마지막으로 연출에 넣은 상태·진행도. 상태가 바뀔 때만 시작·완성·정지를 부른다.
+        private BurnerState[] shownStates = new BurnerState[0];
+        private float[] shownProgress = new float[0];
+        private bool warnedMissingBurner;
         /// <summary>지금 가진 화구 수(시작~최대).</summary>
         public int OwnedBurners { get; private set; } = 1;
         /// <summary>다음 화구 값. 다 샀거나 기준이 없으면 null.</summary>
@@ -48,7 +64,81 @@ namespace DOB.Manager
             OwnedBurners = ClampBurners(savedBurners ?? Rules.StartBurners);
             book = new RecipeBook(Rules, saved);
             book.RefreshFrom(materials);
+            ShowBurners();
         }
+
+        /// <summary>식당 배치의 화구 외형과 연출을 잇고 가진 화구 수만큼 보인다. null이면 연결을 푼다.</summary>
+        public void ConnectRestaurant(RestaurantLayout layout)
+        {
+            restaurant = layout;
+            int count = layout ? layout.BurnerVisualCount : 0;
+            fires = new StoveFire[count];
+            pots = new CookingPotRattle[count];
+            shownStates = new BurnerState[count];
+            shownProgress = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                var visual = layout.BurnerVisual(i);
+                fires[i] = visual ? visual.GetComponentInChildren<StoveFire>(true) : null;
+                pots[i] = visual ? visual.GetComponentInChildren<CookingPotRattle>(true) : null;
+            }
+            warnedMissingBurner = false;
+            ShowBurners();
+        }
+
+        // 가진 화구 수만큼 외형을 켜고 나머지는 끈다.
+        private void ShowBurners()
+        {
+            if (!restaurant || !Rules)
+                return;
+            for (int i = 0; i < restaurant.BurnerVisualCount; i++)
+                if (restaurant.BurnerVisual(i))
+                    restaurant.BurnerVisual(i).gameObject.SetActive(i < OwnedBurners);
+            if (OwnedBurners > restaurant.BurnerVisualCount && !warnedMissingBurner)
+            {
+                warnedMissingBurner = true;
+                Debug.LogWarning($"[DOB] 가진 화구 {OwnedBurners}개보다 식당 화구 외형이 적습니다({restaurant.BurnerVisualCount}개). 표시만 빠지고 조리는 그대로입니다.", restaurant);
+            }
+        }
+
+        /// <summary>화구 i의 조리 상태를 불·냄비 연출에 옮긴다. progress는 조리 진행도(0~1). 연출이 없는 화구는 건너뛴다.</summary>
+        public void ShowCooking(int index, BurnerState state, float progress)
+        {
+            if (index < 0 || index >= shownStates.Length)
+                return;
+            var fire = fires[index];
+            var pot = pots[index];
+            var before = shownStates[index];
+            if (state != before)
+            {
+                if (state == BurnerState.Cooking || (state == BurnerState.Done && before == BurnerState.Empty))
+                {
+                    if (fire) fire.Ignite();
+                    if (pot) pot.StartCooking();
+                }
+                if (state == BurnerState.Done)
+                {
+                    if (fire) fire.Flare();
+                    if (pot) pot.Finish();
+                }
+                else if (state == BurnerState.Empty)
+                {
+                    if (fire) fire.Extinguish();
+                    if (pot) pot.Stop();
+                }
+                shownStates[index] = state;
+            }
+            float shown = state == BurnerState.Cooking ? Mathf.Clamp01(progress) : state == BurnerState.Done ? 1f : 0f;
+            shownProgress[index] = shown;
+            if (state != BurnerState.Cooking)
+                return;
+            if (fire) fire.SetProgress(shown);
+            if (pot) pot.SetProgress(shown);
+        }
+
+        /// <summary>화구 i에 마지막으로 보인 연출 상태와 진행도(시험·화면 확인용).</summary>
+        internal (BurnerState State, float Progress) ShownCooking(int index) =>
+            index >= 0 && index < shownStates.Length ? (shownStates[index], shownProgress[index]) : (BurnerState.Empty, 0f);
 
         /// <summary>재료가 새로 들어온 뒤 열 수 있는 레시피를 연다. 새로 연 id.</summary>
         public IReadOnlyList<string> Refresh(MaterialStock materials) => book != null ? book.RefreshFrom(materials) : new string[0];
@@ -67,6 +157,7 @@ namespace DOB.Manager
         {
             if (Rules && count.HasValue)
                 OwnedBurners = ClampBurners(count.Value);
+            ShowBurners();
         }
 
         /// <summary>화구 하나를 산다. 다 샀으면 NotForSale, 그 밖의 거절은 경제의 결과(시장 닫힘·금화 부족)이고 아무것도 바꾸지 않는다.</summary>
@@ -78,13 +169,18 @@ namespace DOB.Manager
                 return PurchaseResult.NotForSale;
             var result = economy.Spend(price);
             if (result == PurchaseResult.Purchased)
+            {
                 OwnedBurners++;
+                ShowBurners();
+            }
             return result;
         }
 
-        /// <summary>화구의 월드 위치. 기준점이 없으면 fallback의 자식 「Burner{i}」 또는 임시 위치.</summary>
+        /// <summary>화구의 월드 위치. 식당의 화구 외형이 먼저이고, 기준점이 없으면 fallback의 자식 「Burner{i}」 또는 임시 위치.</summary>
         public Transform BurnerAt(int index, Transform fallback)
         {
+            if (restaurant && restaurant.BurnerVisual(index) is Transform visual && visual)
+                return visual;
             if (index >= 0 && index < burnerAnchors.Length && burnerAnchors[index])
                 return burnerAnchors[index];
             if (!fallback || index < 0)

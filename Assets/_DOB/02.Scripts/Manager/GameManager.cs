@@ -13,6 +13,7 @@
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
 //              스냅샷의 금화·양념·던전 재료로 경제를(새 게임은 시장 기준의 시작 값), 미처리 귀환 보고·층 진행으로 오늘 아침 보고를 연다.
 //              시장은 준비 단계에서만 열리게 연결한다.
+//              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 영업 좌석에 맞추고(💡 소유 소품 없음), 주방 기준에 이어 화구 외형·연출을 맞춘다.
 //              귀환 보고 화면의 Presenter가 있으면 보고 조회와 신규 재료 판별을 넘겨 준다.
 //              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부를 관계 총괄에 넘긴다.
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
@@ -167,6 +168,10 @@ namespace DOB.Manager
                 Debug.LogError("[DOB] 주방 기준을 확인하세요. " + kitchenError, kitchenManager);
                 return false;
             }
+            // 식당 외형을 가진 화구 수·영업 좌석에 맞춘다(이슈 #64 3번). 💡 소품 구매가 아직 없어 소유 소품은 없다.
+            var restaurant = RestaurantLayoutInScene();
+            if (restaurant) restaurant.ApplySeats(Array.Empty<string>());
+            kitchenManager.ConnectRestaurant(restaurant);
             dayStartRecipes = kitchenManager.Unlocked;
             dayStartBurners = kitchenManager.OwnedBurners;
             saveManager = GetComponent<SaveManager>();
@@ -218,6 +223,18 @@ namespace DOB.Manager
             UIManager.ConnectEconomy(economy, kitchenManager);
             UIManager.ConnectDay(settlement, relationship, guests);
             return true;
+        }
+
+        // 영업 조합의 Restaurant 씬 루트에 있는 배치. 씬이 없으면(씬만 따로 실행) null.
+        private static RestaurantLayout RestaurantLayoutInScene()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByName(BasementComposition.RestaurantScene);
+            if (!scene.IsValid() || !scene.isLoaded)
+                return null;
+            foreach (var root in scene.GetRootGameObjects())
+                if (root.TryGetComponent<RestaurantLayout>(out var layout))
+                    return layout;
+            return null;
         }
 
         /// <summary>로딩 화면이 닫힌 뒤 하루를 시작한다.</summary>

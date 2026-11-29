@@ -9,6 +9,7 @@
 //   요리 화면은 재료·양념·도구 조합을 보내고, KitchenManager가 열린 레시피 중 재료가 정확히 같은 것을 고른다(kitchen-recipes).
 //   옛 레시피 패널(요리 화면이 없을 때)은 구운 빵만 굽고, 마늘이 있으면 넣는다(첫 플레이 E11).
 //   조리 시간은 GameManager가 넘기는 조리 Δ로만 흐른다(응대·재료 선택 중에도 흐르고, 일시 정지·전환에 멈춘다).
+//   (김언호 2026-11-29, 이슈 #64 4번) 같은 Tick에서 화구마다 상태(빈·조리 중·완성)와 진행도(1 − 남은 / 조리 시간)를 KitchenManager 연출에 넘긴다.
 //   E(접시를 든 채 손님 자리 근처): 가장 가까운 착석 손님에게 서빙을 요청한다. 접시 주인이 아니면 장부가 거절한다.
 //   서빙이 성공하면 대금 = PriceJudge(레시피 기본가, 손님 입맛과 접시 맛의 맛 점수, 넣은 양념 수)을 경제에 한 번 더한다.
 //   판정의 보호 칸 = 레시피 효과 + 양념 효과 1칸(RecipeJudge.Protection). 미리보기와 같은 함수다.
@@ -317,8 +318,20 @@ namespace DOB.Manager
         /// 금화·양념은 경제가 따로 되살린다.</summary>
         public bool RestoreProgress(IEnumerable<OrderProgress> orders) => book != null && book.Restore(orders);
 
-        /// <summary>조리 시계가 허용한 경과 시간을 조리 중인 주문에 넘긴다. GameManager가 영업 중에만 부른다.</summary>
-        public void Tick(float cookingDeltaSeconds) => book?.Advance(cookingDeltaSeconds);
+        /// <summary>조리 시계가 허용한 경과 시간을 조리 중인 주문에 넘기고 화구 연출을 갱신한다. GameManager가 영업 중에만 부른다.</summary>
+        public void Tick(float cookingDeltaSeconds)
+        {
+            book?.Advance(cookingDeltaSeconds);
+            // 화구 연출은 같은 조리 시계로 갱신한다(ESC에서 Δ가 0이면 진행도도 멈춘다). 이슈 #64 4번
+            if (!HasRoster || !kitchenManager)
+                return;
+            for (int i = 0; i < book.BurnerCount; i++)
+            {
+                var order = book.AtBurner(i);
+                float progress = order == null || Rules.CookSeconds <= 0f ? 0f : 1f - order.RemainingSeconds / Rules.CookSeconds;
+                kitchenManager.ShowCooking(i, BurnerStateAt(i), progress);
+            }
+        }
 
         private void OnEnable()
         {
