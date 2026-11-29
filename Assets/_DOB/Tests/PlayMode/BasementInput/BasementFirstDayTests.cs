@@ -478,6 +478,35 @@ namespace DOB.Tests
         }
 
         [UnityTest]
+        public IEnumerator ASeedlessOldAutosaveOpensTheSameDayEveryTimeAndAManualSaveKeepsThatSeed()
+        {
+            // persist-legacy-day-seed (PR #48): 시드가 없는 옛 저장(스키마 1)을 두 번 이어해도 같은 시드·같은 명단, 파일은 그대로.
+            SeedAutosave(2, 59, 1);
+            string autosave = Path.Combine(directory, "autosave.json");
+            byte[] original = File.ReadAllBytes(autosave);
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var saved), Is.True);
+            int expected = saved.DaySeed.Value;
+            var seedField = typeof(GameManager).GetField("daySeed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+            var seeds = new List<int>();
+            var rosters = new List<string>();
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                yield return LoadTitle();
+                yield return Click("ContinueButton");
+                yield return Until(() => ReadyDay(2), "옛 저장으로 2일차");
+                seeds.Add((int)seedField.GetValue(BasementComposition.Current.Game));
+                rosters.Add(string.Join(",", UnityEngine.Object.FindAnyObjectByType<GuestManager>().TodaysGuests.Select(g => g.GuestId)));
+            }
+            Assert.That(seeds, Is.EqualTo(new[] { expected, expected }), "두 번 모두 저장에서 계산한 시드");
+            Assert.That(rosters[1], Is.EqualTo(rosters[0]), "같은 손님 명단");
+            Assert.That(File.ReadAllBytes(autosave), Is.EqualTo(original), "옛 자동 저장은 다시 쓰지 않는다");
+
+            BasementComposition.Current.Game.SaveManual();
+            Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Does.Contain("\"daySeed\":" + expected), "수동 저장에는 그날 쓴 시드가 남는다");
+        }
+
+        [UnityTest]
         public IEnumerator NewGameWithExistingSaveRequiresConfirmationAndPreservesTheCheckpoint()
         {
             SeedAutosave(2, 59, 1);

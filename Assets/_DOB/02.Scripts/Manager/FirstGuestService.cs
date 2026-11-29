@@ -13,6 +13,8 @@
 //   응대가 안내·돌려보냄 없이 닫히면 그 손님을 입구 대기로 되돌리고 전경으로 줌아웃한다. 줌·응대·전환 동안 이동과 E를 잠근다.
 //   (홍준우 2026-11-28 입력 검수) 준비·요리·방명록 화면(UIManager.IsScreenOpen)이 덮고 있어도 이동과 E를 잠근다.
 //   E 안내가 숨은 채 뒤에서 응대·서빙이 실행되지 않게 한다. 손님 걸음·대기 시간은 그대로 흐른다.
+//   (김언호 2026-11-29, PR #58) 서빙 기쁨 표정 시간은 일시 정지·로딩 검사 바로 뒤에서 줄인다(TickServedMood).
+//   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
@@ -22,7 +24,8 @@
 // 화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제):
 //   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
 //                        응대·줌·관찰·요리 화면·일시 정지·로딩 중이면 대상이 없다.
-//   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림, 파견 직후 기준 시간 동안은 서빙 받음,
+//   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
+//                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
 //                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음. 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
 //                        떠날 때 표정은 그 방문의 입맛 점수(+ 좋음, 0·없음 보통, − 싫음), 돌려보냄·대기 이탈은 싫음(💡).
 using System;
@@ -262,6 +265,8 @@ namespace DOB.Manager
         {
             if (!layout || Time.timeScale <= 0f || SceneLoadService.IsLoading)
                 return;
+            // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
+            TickServedMood(Time.deltaTime);
             if (zoomTimer > 0f)
             {
                 zoomTimer -= Time.deltaTime;
@@ -312,11 +317,15 @@ namespace DOB.Manager
             layout && !SceneLoadService.IsLoading && zoomTimer <= 0f && !observing && !dialogue.BlocksWorldInput
             && KitchenIsOpen?.Invoke() != true && !UIManager.IsScreenOpen;
 
-        private void AdvanceGuests(float dt)
+        private void TickServedMood(float dt)
         {
             if (servedMood.Count > 0)
                 foreach (string id in new System.Collections.Generic.List<string>(servedMood.Keys))
                     if ((servedMood[id] -= dt) <= 0f) servedMood.Remove(id);
+        }
+
+        private void AdvanceGuests(float dt)
+        {
             int queueIndex = 0;
             foreach (var agent in guests.Agents)
             {
