@@ -1,4 +1,5 @@
 // 수동 저장에 일차 시작 스냅샷과 함께 넣는 「누른 시점」의 진행 상태 (F13, 2026-11-25 결정). 스키마 7부터 주문에 레시피·양념·화구를 담는다.
+// 스키마 8부터 방문의 대기를 앞·뒤 두 구간과 「따라오세요」 여부로 담는다. 그 전의 대기 시간 하나는 착석·서빙 단계면 뒤 구간, 아니면 앞 구간으로 읽는다.
 // 저장(FirstServiceSaveData 스키마 5)이 담고, 불러올 때 GameManager가 일차 시작으로 하루를 연 뒤 각 System에 복원을 요청한다.
 // 재고는 따로 저장하지 않는다. 「시작 재고 + 확정한 보고의 전리품」으로 다시 계산되므로 같은 보고를 두 번 받지 않는다(FeatureManagerMap A·B 사례).
 // 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘 ≥ 0, 확정 보고 ID 중복 없음.
@@ -19,7 +20,11 @@ namespace DOB.Systems
         // Mono JSON 직렬화기에서 enum 표현이 달라지지 않도록 숫자로 저장한다.
         [DataMember(Name = "stage")] private int stage;
         [DataMember(Name = "end")] private int end;
-        [DataMember(Name = "waitSeconds")] public float WaitSeconds { get; private set; }
+        // 스키마 7까지의 대기 시간 하나. 스키마 8은 쓰지 않는다.
+        [DataMember(Name = "waitSeconds", EmitDefaultValue = false)] private float legacyWaitSeconds;
+        [DataMember(Name = "frontWaitSeconds")] private float? frontWaitSeconds;
+        [DataMember(Name = "backWaitSeconds")] private float? backWaitSeconds;
+        [DataMember(Name = "followed")] private bool? followed;
         [DataMember(Name = "waitScore")] public int? WaitScore { get; private set; }
         [DataMember(Name = "tasteScore")] public int? TasteScore { get; private set; }
         /// <summary>앉은 좌석 번호. 앉지 않았으면 -1.</summary>
@@ -27,15 +32,25 @@ namespace DOB.Systems
 
         public ServiceVisitStage Stage => (ServiceVisitStage)stage;
         public ServiceVisitEnd End => (ServiceVisitEnd)end;
+        // 이전 스키마는 「따라오세요」를 몰랐으므로 착석·서빙 단계였던 방문만 뒤 구간을 센 것으로 본다.
+        private bool LegacyFollowed => Stage == ServiceVisitStage.Seated || Stage == ServiceVisitStage.Served;
+        /// <summary>「따라오세요」를 해서 뒤 구간을 세던 방문인지.</summary>
+        public bool Followed => followed ?? LegacyFollowed;
+        /// <summary>앞 구간 대기 시간(초).</summary>
+        public float FrontWaitSeconds => frontWaitSeconds ?? (LegacyFollowed ? 0f : legacyWaitSeconds);
+        /// <summary>뒤 구간 대기 시간(초).</summary>
+        public float BackWaitSeconds => backWaitSeconds ?? (LegacyFollowed ? legacyWaitSeconds : 0f);
 
-        public VisitProgress(string visitId, string guestId, ServiceVisitStage stage, ServiceVisitEnd end, float waitSeconds,
-            int? waitScore, int? tasteScore, int seat)
+        public VisitProgress(string visitId, string guestId, ServiceVisitStage stage, ServiceVisitEnd end,
+            float frontWaitSeconds, float backWaitSeconds, bool followed, int? waitScore, int? tasteScore, int seat)
         {
             VisitId = visitId;
             GuestId = guestId;
             this.stage = (int)stage;
             this.end = (int)end;
-            WaitSeconds = waitSeconds;
+            this.frontWaitSeconds = frontWaitSeconds;
+            this.backWaitSeconds = backWaitSeconds;
+            this.followed = followed;
             WaitScore = waitScore;
             TasteScore = tasteScore;
             Seat = seat;
@@ -177,7 +192,7 @@ namespace DOB.Systems
             var visitIds = new HashSet<string>();
             foreach (var visit in Roster.Visits)
                 if (visit == null || string.IsNullOrEmpty(visit.VisitId) || string.IsNullOrEmpty(visit.GuestId) || !visitIds.Add(visit.VisitId)
-                    || visit.WaitSeconds < 0f || !Enum.IsDefined(typeof(ServiceVisitStage), visit.Stage)
+                    || visit.FrontWaitSeconds < 0f || visit.BackWaitSeconds < 0f || !Enum.IsDefined(typeof(ServiceVisitStage), visit.Stage)
                     || !Enum.IsDefined(typeof(ServiceVisitEnd), visit.End) || (visit.Stage == ServiceVisitStage.Ended) != (visit.End != ServiceVisitEnd.None))
                     return false;
             var orderIds = new HashSet<string>();

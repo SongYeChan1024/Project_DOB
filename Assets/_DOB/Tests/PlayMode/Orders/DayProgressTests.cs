@@ -35,7 +35,7 @@ namespace DOB.Tests
         }
 
         private static RosterProgress Snapshot(ServiceRoster roster) => new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue,
-            roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.WaitSeconds, v.WaitScore, v.TasteScore, -1)));
+            roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore, v.TasteScore, -1)));
 
         [Test]
         public void ARestoredRosterMatchesTheSavedOneAndKeepsTheArrivalSchedule()
@@ -71,6 +71,24 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void AVisitSavedWhileGuidedResumesItsFrontSegmentAtTheEntrance()
+        {
+            var played = Open(7);
+            played.Admit("v1", "g1");
+            played.Tick(18f);
+            played.TryBeginGreeting("v1");
+            played.TryGuide("v1");
+            played.Tick(4f);
+            var saved = Snapshot(played);
+
+            var restored = Open(7);
+            Assert.That(restored.AdmitRestored("v1", "g1") && restored.Restore(saved), Is.True);
+            var visit = restored.Find("v1");
+            Assert.That((visit.Stage, visit.Followed, visit.FrontWaitSeconds, visit.BackWaitSeconds),
+                Is.EqualTo((ServiceVisitStage.AtEntrance, false, 18f, 0f)), "안내 중이던 방문은 뒤 구간을 버리고 앞 구간을 잇는다");
+        }
+
+                [Test]
         public void ARosterRefusesASaveWhoseVisitsDoNotMatch()
         {
             var played = Open(7);
@@ -136,12 +154,12 @@ namespace DOB.Tests
         [Test]
         public void AServiceProgressMustPointOnlyAtItsOwnVisits()
         {
-            var roster = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.None, 2f, null, null, 0) });
+            var roster = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.None, 0f, 2f, true, null, null, 0) });
             Assert.That(Valid(new DayProgress(DayPhase.Service, null, 0, Garlic(0), roster,
                 new[] { new OrderProgress("v1", FirstGuestOrderState.Waiting, 6f, null, null, -1) })), Is.True);
             Assert.That(Valid(new DayProgress(DayPhase.Service, null, 0, Garlic(0), roster,
                 new[] { new OrderProgress("v9", FirstGuestOrderState.Waiting, 6f, null, null, -1) })), Is.False);
-            var ended = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.Dispatched, 2f, 2, 0, 0) });
+            var ended = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.Dispatched, 0f, 2f, true, 2, 0, 0) });
             Assert.That(Valid(new DayProgress(DayPhase.Service, null, 0, Garlic(0), ended)), Is.False, "끝나지 않은 단계에 종료 방식");
         }
 

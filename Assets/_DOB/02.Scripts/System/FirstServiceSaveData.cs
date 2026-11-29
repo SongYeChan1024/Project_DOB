@@ -24,7 +24,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 7;
+        public const int CurrentSchemaVersion = 8;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.

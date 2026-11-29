@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DOB.Define;
 using DOB.Systems;
@@ -405,7 +406,7 @@ namespace DOB.Tests
         [Test]
         public void AServiceProgressSurvivesTheFileAndAMismatchedOneFallsBackToTheBackup()
         {
-            var roster = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.None, 2f, null, null, 1) });
+            var roster = new RosterProgress(3f, false, new[] { new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.None, 12f, 9f, true, null, null, 1) });
             var progress = new DayProgress(DayPhase.Service, null, 60, Garlic(1), roster, new[] { new OrderProgress("v1", FirstGuestOrderState.Cooking, 4f, "Bread", "garlic", 0) });
             store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), progress: progress);
             // 두 번째 쓰기에서 첫 파일이 백업이 된다.
@@ -415,6 +416,8 @@ namespace DOB.Tests
             Assert.That(loaded.Progress.Phase, Is.EqualTo(DayPhase.Service));
             Assert.That(loaded.Progress.Orders.Single().RemainingSeconds, Is.EqualTo(4f));
             Assert.That(loaded.Progress.Roster.Visits.Single().Seat, Is.EqualTo(1));
+            var waited = loaded.Progress.Roster.Visits.Single();
+            Assert.That((waited.FrontWaitSeconds, waited.BackWaitSeconds, waited.Followed), Is.EqualTo((12f, 9f, true)), "두 구간과 따라오세요 여부를 그대로 잇는다");
 
             string path = Path.Combine(directory, "manual.json");
             string text = File.ReadAllText(path);
@@ -429,10 +432,34 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void AnOlderVisitWaitIsReadAsTheBackSegmentOnlyWhenSeated()
+        {
+            var roster = new RosterProgress(3f, false, new[]
+            {
+                new VisitProgress("v1", "g1", ServiceVisitStage.Seated, ServiceVisitEnd.None, 1f, 2f, true, null, null, 0),
+                new VisitProgress("v2", "g2", ServiceVisitStage.AtEntrance, ServiceVisitEnd.None, 3f, 0f, false, null, null, -1),
+            });
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 1, 50, Garlic(2), progress: new DayProgress(DayPhase.Service, null, 60, Garlic(1), roster));
+            string path = Path.Combine(directory, "manual.json");
+            // 스키마 7 방문에는 두 구간 대신 대기 시간 하나만 있었다.
+            string text = File.ReadAllText(path).Replace("\"schemaVersion\":" + FirstServiceSaveData.CurrentSchemaVersion, "\"schemaVersion\":7");
+            foreach (string name in new[] { "frontWaitSeconds", "backWaitSeconds", "followed" })
+                text = Regex.Replace(text, "\"" + name + "\":[^,}]*,?", "");
+            text = text.Replace("\"guestId\":\"g1\"", "\"guestId\":\"g1\",\"waitSeconds\":11").Replace("\"guestId\":\"g2\"", "\"guestId\":\"g2\",\"waitSeconds\":11");
+            File.WriteAllText(path, text);
+
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var legacy), Is.True);
+            var seated = legacy.Progress.Roster.Visits.Single(v => v.VisitId == "v1");
+            var entrance = legacy.Progress.Roster.Visits.Single(v => v.VisitId == "v2");
+            Assert.That((seated.FrontWaitSeconds, seated.BackWaitSeconds, seated.Followed), Is.EqualTo((0f, 11f, true)), "착석 손님은 뒤 구간");
+            Assert.That((entrance.FrontWaitSeconds, entrance.BackWaitSeconds, entrance.Followed), Is.EqualTo((11f, 0f, false)), "입구 손님은 앞 구간");
+        }
+
+        [Test]
         public void UnlockedRecipesRoundTripAndOlderSavesHaveNone()
         {
             var saved = store.SavePreparation(FirstServiceSaveSlot.Auto, 3, 40, Garlic(1), unlockedRecipes: new[] { "Bread", "MushroomSoup" });
-            Assert.That(saved.SchemaVersion, Is.EqualTo(7));
+            Assert.That(saved.SchemaVersion, Is.EqualTo(FirstServiceSaveData.CurrentSchemaVersion));
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var loaded), Is.True);
             Assert.That(loaded.UnlockedRecipes, Is.EqualTo(new[] { "Bread", "MushroomSoup" }));
 
@@ -442,7 +469,7 @@ namespace DOB.Tests
             // 스키마 6 파일에는 열린 레시피가 없다. 불러오는 쪽이 시작 레시피 + 재고로 다시 연다.
             store.SavePreparation(FirstServiceSaveSlot.Manual, 3, 40, Garlic(1));
             string path = Path.Combine(directory, "manual.json");
-            File.WriteAllText(path, File.ReadAllText(path).Replace("\"schemaVersion\":7", "\"schemaVersion\":6"));
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"schemaVersion\":" + FirstServiceSaveData.CurrentSchemaVersion, "\"schemaVersion\":6"));
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var legacy), Is.True);
             Assert.That(legacy.UnlockedRecipes, Is.Null);
             Assert.That(legacy.Burners, Is.Null, "이전 저장은 시작 화구 수로 연다");

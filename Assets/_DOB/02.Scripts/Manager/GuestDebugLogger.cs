@@ -71,7 +71,7 @@ namespace DOB.Manager
             {
                 if (visit.Stage == ServiceVisitStage.Ended)
                     continue;
-                text.Append($"\n  {NameOf(visit.VisitId)} {visit.Stage} 대기 {visit.WaitSeconds:0.0}초 · 인내심 {roster.PatienceLeft(visit):0.0}초 남음" +
+                text.Append($"\n  {NameOf(visit.VisitId)} {visit.Stage} 대기 앞 {visit.FrontWaitSeconds:0.0}초 · 뒤 {(visit.Followed ? visit.BackWaitSeconds.ToString("0.0") + "초" : "-")} · 인내심 {roster.PatienceLeft(visit):0.0}초 남음" +
                     $" · 대기 점수 {roster.WaitScoreNow(visit)} · 입맛 {visit.TasteScore?.ToString() ?? "-"}");
             }
             Debug.Log(text.ToString(), this);
@@ -98,7 +98,7 @@ namespace DOB.Manager
             Debug.Log(affinity == null
                 ? $"[DOB 디버그] {NameOf(visitId)} {end} — 탐험 결과가 아직 없어 호감을 계산하지 못했습니다."
                 : $"[DOB 디버그] {NameOf(visitId)} {end} — 호감 대기 {affinity.Wait} + 입맛 {affinity.Taste} + 탐험 {affinity.Expedition} = {affinity.Total}" +
-                  $" (대기 {visit.WaitSeconds:0.0}초)", this);
+                  $" (대기 앞 {visit.FrontWaitSeconds:0.0}초 · 뒤 {visit.BackWaitSeconds:0.0}초)", this);
         }
 
         private string NameOf(string visitId)

@@ -6,19 +6,23 @@
 //   생성 — 기준값을 검사하고(잘못되면 예외) 호출자가 정한 예정 수를 받는다(음수면 예외). 생략하면 기준값의 1일차 인원이다.
 //          누가 몇 명 오는지는 DailyRoster가 정하고 여기서는 계산하지 않는다. 예정 수가 0이면 열자마자 모든 방문이 끝난 상태다.
 //          첫 방문은 입장 시계가 기준값의 첫 입장 대기만큼 흐른 뒤 입장할 수 있다.
-//   Tick(Δ) — 입구 대기·착석 상태 방문의 대기 시간을 Δ만큼 늘리고, 한도에 이른 방문을 대기 이탈로 끝낸다.
+//   Tick(Δ) — 서빙 전(입구 대기·맞이·안내·착석) 방문의 지금 구간 대기 시간을 Δ만큼 늘리고, 지금 구간이 한도에 이른 방문을
+//             대기 이탈로 끝낸다. 앞 구간 = 입장 → 「따라오세요」, 뒤 구간 = 「따라오세요」 → 서빙 (2026-11-27 팀 결정).
 //             아직 입장할 방문이 남았고 미뤄 둔 입장이 없으면 간격을 Δ만큼 줄이고, 0 이하가 되면 입장을 하나 미뤄 둔다.
 //   CanAdmit/Admit — 미뤄 둔 입장이 있고 입구 줄에 자리가 있을 때만 새 방문 ID를 등록한다. 등록하면 다음 간격을
 //             주입받은 난수로 최소~최대 사이에서 뽑는다. 줄이 차 있으면 자리가 날 때까지 기다린다.
-//   단계 요청 — 방문 ID로 입구 대기 → 응대 → 안내 → 착석 → 서빙됨 순서만 허용한다. 응대를 닫으면 입구 대기로 돌아간다.
-//             서빙할 때 대기 점수 = max(0, 시작 − floor(대기/간격))와 호출자가 정한 입맛 점수를 한 번 기록한다(WaitScoreNow와 같은 계산).
-//   조회 — WaitScoreNow: 지금 서빙하면 받을 대기 점수. PatienceLeft: 대기 이탈까지 남은 시간 max(0, 한도 − 대기). 상태를 바꾸지 않는다.
-//   TryEnd — 파견은 서빙된 방문, 돌려보냄은 응대 중인 방문, 대기 이탈은 입구 대기·착석 방문만 한 번 끝낸다.
+//   단계 요청 — 방문 ID로 입구 대기 → 응대 → 안내 → 착석 → 서빙됨 순서만 허용한다. 응대를 닫으면 입구 대기로 돌아가고 앞 구간은 이어진다.
+//             안내(「따라오세요」)가 받아들여지면 앞 구간을 그 값으로 고정하고 뒤 구간을 0부터 센다.
+//             서빙할 때 대기 점수와 호출자가 정한 입맛 점수를 한 번 기록한다(WaitScoreNow와 같은 계산).
+//   조회 — WaitScoreNow: 지금 서빙하면 받을 대기 점수 = 반올림((앞 구간 점수 + 뒤 구간 점수) ÷ 2), 구간 점수 = max(0, 시작 − floor(구간/간격)).
+//          앞 구간 중이면 뒤 구간은 0초로 본다. PatienceLeft: 대기 이탈까지 남은 시간 max(0, 한도 − 지금 구간). 상태를 바꾸지 않는다.
+//   TryEnd — 파견은 서빙된 방문, 돌려보냄은 응대 중인 방문, 대기 이탈은 서빙 전(입구 대기·맞이·안내·착석) 방문만 한 번 끝낸다.
 //             없는 ID·이미 끝난 방문은 거절하고 아무것도 바꾸지 않는다. 파견이면 손님 ID를 서빙 인원 집합에 넣는다.
 //   AllEnded — 예정 방문이 모두 입장했고 모두 끝났을 때만 true.
 //   복원(수동 저장 불러오기) — GuestManager가 같은 시드로 저장된 입장 수만큼 AdmitRestored로 다시 등록한 뒤(입장 간격 난수도 같은 순서로 쓴다)
 //             Restore로 방문별 단계·대기·점수·종료와 입장 시계를 덮어쓴다. 종료 알림은 보내지 않는다.
 //             응대 중·안내 중이던 방문은 응대를 닫은 것과 같게 입구 대기로 되돌린다(💡 대화·동행은 저장하지 않는다).
+//             이때 앞 구간은 저장값을 잇고 뒤 구간은 버린다(💡 다시 「따라오세요」하면 0부터).
 using System;
 using System.Collections.Generic;
 using DOB.Define;
@@ -38,9 +42,15 @@ namespace DOB.Systems
         public string GuestId { get; }
         public ServiceVisitStage Stage { get; internal set; } = ServiceVisitStage.AtEntrance;
         public ServiceVisitEnd End { get; internal set; } = ServiceVisitEnd.None;
-        /// <summary>입구 대기와 착석 후 서빙 전 시간을 합한 대기 시간(초).</summary>
-        public float WaitSeconds { get; internal set; }
-        /// <summary>서빙 시점에 확정한 대기 점수. 서빙 전에는 null.</summary>
+        /// <summary>앞 구간 대기 시간(초): 입장부터 「따라오세요」까지. 맞이 대화 시간을 포함한다.</summary>
+        public float FrontWaitSeconds { get; internal set; }
+        /// <summary>뒤 구간 대기 시간(초): 「따라오세요」부터 서빙까지. 안내·착석 대기 시간을 포함한다.</summary>
+        public float BackWaitSeconds { get; internal set; }
+        /// <summary>「따라오세요」가 받아들여져 뒤 구간을 세는 중인지.</summary>
+        public bool Followed { get; internal set; }
+        /// <summary>지금 구간의 대기 시간(초). 떠나는 판정에 쓴다.</summary>
+        public float WaitSeconds => Followed ? BackWaitSeconds : FrontWaitSeconds;
+        /// <summary>서빙 시점에 확정한 대기 점수(두 구간 점수의 반올림 평균). 서빙 전에는 null.</summary>
         public int? WaitScore { get; internal set; }
         /// <summary>서빙 시점에 확정한 입맛 점수(−2·0·+2). 서빙 전·서빙 없이 끝난 방문은 null.</summary>
         public int? TasteScore { get; internal set; }
@@ -101,9 +111,10 @@ namespace DOB.Systems
             for (int i = 0; i < visits.Count; i++)
             {
                 var visit = visits[i];
-                if (visit.Stage != ServiceVisitStage.AtEntrance && visit.Stage != ServiceVisitStage.Seated)
+                if (!IsWaiting(visit.Stage))
                     continue;
-                visit.WaitSeconds += delta;
+                if (visit.Followed) visit.BackWaitSeconds += delta;
+                else visit.FrontWaitSeconds += delta;
                 if (visit.WaitSeconds >= settings.LeaveAfterSeconds)
                     Finish(visit, ServiceVisitEnd.WaitedOut);
             }
@@ -156,7 +167,10 @@ namespace DOB.Systems
                 visit.Stage = saved.Stage == ServiceVisitStage.Greeting || saved.Stage == ServiceVisitStage.Guided
                     ? ServiceVisitStage.AtEntrance : saved.Stage;
                 visit.End = saved.End;
-                visit.WaitSeconds = saved.WaitSeconds;
+                bool interrupted = saved.Stage == ServiceVisitStage.Greeting || saved.Stage == ServiceVisitStage.Guided;
+                visit.FrontWaitSeconds = saved.FrontWaitSeconds;
+                visit.BackWaitSeconds = interrupted ? 0f : saved.BackWaitSeconds;
+                visit.Followed = !interrupted && saved.Followed;
                 visit.WaitScore = saved.WaitScore;
                 visit.TasteScore = saved.TasteScore;
                 if (saved.End == ServiceVisitEnd.Dispatched)
@@ -167,16 +181,24 @@ namespace DOB.Systems
             return true;
         }
 
-        /// <summary>입구에서 기다리던 방문의 응대를 연다. 응대 중에는 대기 시간이 늘지 않는다.</summary>
+        /// <summary>입구에서 기다리던 방문의 응대를 연다. 응대 중에도 앞 구간 대기 시간은 흐른다.</summary>
         public bool TryBeginGreeting(string visitId) => Move(visitId, ServiceVisitStage.AtEntrance, ServiceVisitStage.Greeting);
 
         /// <summary>안내·돌려보냄 없이 응대를 닫으면 입구 대기로 돌아간다.</summary>
         public bool TryCancelGreeting(string visitId) => Move(visitId, ServiceVisitStage.Greeting, ServiceVisitStage.AtEntrance);
 
-        /// <summary>응대에서 동행을 수락했다. 자리로 안내하는 동안 대기 시간이 늘지 않는다.</summary>
-        public bool TryGuide(string visitId) => Move(visitId, ServiceVisitStage.Greeting, ServiceVisitStage.Guided);
+        /// <summary>응대에서 동행(「따라오세요」)을 수락했다. 앞 구간을 고정하고 뒤 구간을 0부터 센다.</summary>
+        public bool TryGuide(string visitId)
+        {
+            if (!Move(visitId, ServiceVisitStage.Greeting, ServiceVisitStage.Guided))
+                return false;
+            var visit = Find(visitId);
+            visit.Followed = true;
+            visit.BackWaitSeconds = 0f;
+            return true;
+        }
 
-        /// <summary>안내한 방문이 의자에 앉았다. 이때부터 서빙 전 대기 시간을 다시 센다.</summary>
+        /// <summary>안내한 방문이 의자에 앉았다. 뒤 구간은 그대로 이어진다.</summary>
         public bool TrySeat(string visitId) => Move(visitId, ServiceVisitStage.Guided, ServiceVisitStage.Seated);
 
         /// <summary>착석한 방문에 서빙했다. 대기 시간을 멈추고 그 시점의 대기 점수와 입맛 점수를 기록한다.</summary>
@@ -195,10 +217,20 @@ namespace DOB.Systems
         public int WaitScoreNow(ServiceVisit visit)
         {
             if (visit == null) throw new ArgumentNullException(nameof(visit));
-            return Math.Max(0, settings.WaitStartScore - (int)Math.Floor(visit.WaitSeconds / settings.ScoreStepSeconds));
+            int front = SegmentScore(visit.FrontWaitSeconds);
+            int back = SegmentScore(visit.Followed ? visit.BackWaitSeconds : 0f);
+            // 두 구간 점수의 평균을 반올림한다(0.5는 올림, 2026-11-27 결정). 둘 다 0 이상이라 정수 산술로 충분하다.
+            return (front + back + 1) / 2;
         }
 
-        /// <summary>대기 이탈까지 남은 대기 시간(초). 0 이상. 응대·안내·서빙 뒤에는 대기 시간이 늘지 않는다.</summary>
+        private int SegmentScore(float seconds) =>
+            Math.Max(0, settings.WaitStartScore - (int)Math.Floor(seconds / settings.ScoreStepSeconds));
+
+        private static bool IsWaiting(ServiceVisitStage stage) =>
+            stage == ServiceVisitStage.AtEntrance || stage == ServiceVisitStage.Greeting
+            || stage == ServiceVisitStage.Guided || stage == ServiceVisitStage.Seated;
+
+        /// <summary>대기 이탈까지 지금 구간에서 남은 대기 시간(초). 0 이상. 서빙 뒤에는 대기 시간이 늘지 않는다.</summary>
         public float PatienceLeft(ServiceVisit visit)
         {
             if (visit == null) throw new ArgumentNullException(nameof(visit));
@@ -216,9 +248,7 @@ namespace DOB.Systems
             {
                 case ServiceVisitEnd.Dispatched: allowed = visit.Stage == ServiceVisitStage.Served; break;
                 case ServiceVisitEnd.SentHome: allowed = visit.Stage == ServiceVisitStage.Greeting; break;
-                case ServiceVisitEnd.WaitedOut:
-                    allowed = visit.Stage == ServiceVisitStage.AtEntrance || visit.Stage == ServiceVisitStage.Seated;
-                    break;
+                case ServiceVisitEnd.WaitedOut: allowed = IsWaiting(visit.Stage); break;
                 default: allowed = false; break;
             }
             if (allowed)
