@@ -490,12 +490,61 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(1), "데모 완료 슬롯으로 1일차");
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(50));
             Assert.Throws<System.IO.IOException>(() => BasementComposition.Current.Game.SaveManual());
+            // ESC 저장을 고르면 칸 목록 대신 데모 다시 하기 전용 안내가 나온다 (manual-save-notice).
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("데모 다시 하기에서는 저장할 수 없어요"));
+            Assert.That(FindActiveButton("SaveSlot1"), Is.Null, "칸을 고르지 않는다");
+            yield return Press(Key.Escape);
+            Assert.That(BasementPauseMenu.IsPaused, Is.False);
             yield return ServeTheOnlyGuestAndSettle();
             yield return Until(() => BasementComposition.Current.Game.Phase == DayPhase.DemoEnding, "다시 플레이한 하루도 엔딩");
             CollectionAssert.AreEqual(autoBytes, System.IO.File.ReadAllBytes(autosave), "자동 슬롯 그대로");
             Assert.That(System.IO.File.Exists(System.IO.Path.Combine(directory, "manual.json")), Is.False);
             Assert.That(BasementComposition.Current.Game.Day, Is.EqualTo(1));
         }
+
+        [UnityTest]
+        public IEnumerator TheSaveMenuSaysWhenTheSaveIsFromAndTheSlotsSayWhatTheyHold()
+        {
+            // manual-save-notice 명세 (이슈 #64 10번): 영업 중은 지금 진행, 마감은 다음 일차 시작. 슬롯·불러오기·타이틀 복귀도 저장 시점을 말한다.
+            TestGuestRoster.Use(guests: 1);
+            yield return StartFromTitle();
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("지금 진행(1일차 영업 중)을 저장합니다"));
+            Assert.That(PauseMenuText(), Does.Not.Contain("일차 시작 시점부터"));
+            yield return Click("SaveSlot1");
+
+            yield return Click("Load");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 영업 중"), "수동 칸은 누른 시점의 단계");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 시작"), "자동 칸은 일차 시작");
+            yield return Click("Manual");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 영업 중(으)로 돌아갑니까"));
+            yield return Click("CancelLoad");
+            yield return Click("Back");
+            yield return Click("Exit");
+            Assert.That(PauseMenuText(), Does.Contain("가장 최근 저장인 1일차 영업 중부터"));
+            yield return Click("CancelExit");
+            yield return Press(Key.Escape);
+            Assert.That(BasementPauseMenu.IsPaused, Is.False);
+
+            var s = FindScene();
+            yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
+            yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
+            yield return CookAndServe(s, s.Guests.Agents[0]);
+            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Closing));
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("오늘 영업을 정산하고 2일차 시작을 저장합니다"));
+            yield return Press(Key.Escape);
+            yield return Press(Key.Escape);
+        }
+
+        // ESC 메뉴에 지금 보이는 글(제목·안내·단추)을 모은다.
+        private static string PauseMenuText() => string.Join("\n", Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None)
+            .Where(t => t.isActiveAndEnabled && t.GetComponentInParent<PauseMenuView>()).Select(t => t.text));
 
         private IEnumerator ServeTheOnlyGuestAndSettle()
         {

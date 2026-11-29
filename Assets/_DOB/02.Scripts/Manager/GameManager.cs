@@ -223,7 +223,7 @@ namespace DOB.Manager
             cycle.Begin(startDay);
             if (pendingProgress != null)
                 ResumePhase(pendingProgress);
-            pauseMenu.Initialize(saves, Day);
+            pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo);
             pauseMenu.SaveRequested += SaveManual;
             IsReady = true;
         }
