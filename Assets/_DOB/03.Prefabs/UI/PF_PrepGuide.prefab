@@ -119,6 +119,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.UI::DOB.UI.PrepGuideBannerView
   banner: {fileID: 7272382482719786418}
   label: {fileID: 7597770451585119987}
+  dropFrom: 30
+  dropSeconds: 0.35
 --- !u!114 &363262165157608490
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -132,6 +134,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: DOB.Manager::DOB.Manager.PrepGuideView
   banner: {fileID: 3444759258319337609}
+  standDistance: 0.15
 --- !u!1 &3990984827226779883
 GameObject:
   m_ObjectHideFlags: 0

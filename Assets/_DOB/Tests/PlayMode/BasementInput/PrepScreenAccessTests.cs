@@ -45,8 +45,14 @@ namespace DOB.Tests
             yield return ConfirmMorningReport();
             Assert.That(game.Phase, Is.EqualTo(DayPhase.Preparation));
             yield return Until(() => s.Service.isActiveAndEnabled && UIManager.InteractionPrompt != null, "준비 단계에 식당 입장");
-            Assert.That(Object.FindAnyObjectByType<PrepGuideBannerView>().GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains("2일차 준비")),
-                "준비 안내 띠 표시");
+            // 준비 안내 (홍준우 2026-11-30): 위 띠 대신 다음 갈 곳의 바닥에 고리. 고리 위에 서면 그 물건의 [E]가 뜬다
+            Assert.That(Object.FindAnyObjectByType<PrepGuideBannerView>().GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains("준비")), Is.False,
+                "준비 안내 띠는 보이지 않는다");
+            var ring = Object.FindAnyObjectByType<FloorRingView>();
+            Assert.That(ring && ring.isActiveAndEnabled, Is.True, "준비 단계에 바닥 고리");
+            Place(s.Player, new Vector3(ring.transform.position.x, s.Player.transform.position.y, ring.transform.position.z));
+            yield return null;
+            Assert.That(UIManager.InteractionPrompt.Target, Is.EqualTo(s.Layout.OrderLedger), "고리 위 = 장부 [E] 자리");
             Assert.That(UIManager.IsPrepScreenOpen, Is.False, "준비 단계에 들어와도 문패를 저절로 열지 않는다");
             Assert.That((s.Guests.Roster, s.Guests.Agents.Count), Is.EqualTo(((ServiceRoster)null, 0)), "명단은 영업 단계에서 열어 첫 입장 대기가 0이어도 손님이 미리 들어오지 않는다");
 
@@ -83,6 +89,10 @@ namespace DOB.Tests
             yield return Press(Key.E);
             Assert.That(shop.Current, Is.EqualTo(PrepScreen.Market), "장부 E로 시장");
             UIManager.ClosePrepScreen();
+            // 장부를 본 뒤 고리는 문패 앞으로 옮겨 가고, 그 위에 서면 문패 [E]
+            Place(s.Player, new Vector3(ring.transform.position.x, s.Player.transform.position.y, ring.transform.position.z));
+            yield return null;
+            Assert.That(UIManager.InteractionPrompt.Target, Is.EqualTo(s.Layout.NoticeBoard), "장부를 본 뒤 고리 = 문패 [E] 자리");
 
             StandBeside(s, s.Layout.Guestbook);
             yield return Press(Key.E);
@@ -130,7 +140,10 @@ namespace DOB.Tests
                 yield return null;
             Assert.That(book.IsOpen, Is.False, "방명록이 저절로 열리지 않는다");
 
-            StandBeside(s, s.Layout.Guestbook);
+            // 마감 단계 안내 (홍준우 2026-11-30): 방명록 앞 바닥 고리. 그 위에 서면 방명록 [E]
+            var ring = Object.FindAnyObjectByType<FloorRingView>();
+            Assert.That(ring && ring.isActiveAndEnabled, Is.True, "마감 단계에 바닥 고리");
+            Place(s.Player, new Vector3(ring.transform.position.x, s.Player.transform.position.y, ring.transform.position.z));
             yield return null;
             Assert.That((UIManager.InteractionPrompt.Target, UIManager.InteractionPrompt.Action), Is.EqualTo((s.Layout.Guestbook, "방명록 보기")));
             yield return Press(Key.E);
@@ -138,6 +151,7 @@ namespace DOB.Tests
             Assert.That(Time.timeScale, Is.EqualTo(1f));
             Assert.That(ClosingReached(), Is.True, "방명록을 열어도 하루 시계는 정지 사유가 없다");
         }
+
 
         private static PrepScreenPresenter PrepScreens(PrepScreen screen) =>
             Object.FindObjectsByType<PrepScreenPresenter>().Single(presenter => presenter.Has(screen));

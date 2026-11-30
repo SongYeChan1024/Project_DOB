@@ -1,42 +1,120 @@
 // =====================================================================
 // PrepGuideView — 준비 단계 안내 (PreparationView의 실제 구현, 계약 초안 2-2)
-// 역할   : 준비 단계에 들어오면 안내 띠(PrepGuideBannerView)에 "N일차 준비" 문구를 보이고, 끝나면 띠와 열린 준비 화면을 닫는다.
-// 호출자 : DayFlowPresenter (Show · Hide). 단계 판단은 하지 않는다.
-// 호출   : UIManager.OpenPrepScreen · ClosePrepScreen — 그래서 Presenter 폴더(DOB.Manager)에 둔다 (김언호 합의)
+// 역할   : 준비 · 마감 단계에 「다음에 갈 곳」 하나의 바닥(카엘이 서서 E를 누르는 자리)에 물결 고리를 보인다.
+//          화면 위 안내 띠는 쓰지 않는다 (홍준우 2026-11-30, 시안 바닥원 ②). 끝나면 고리를 끄고 열린 준비 화면을 닫는다.
+// 호출자 : DayFlowPresenter (Show · ShowClosing · Hide). 단계 판단은 하지 않는다.
+// 호출   : UIManager.OpenPrepScreen · ClosePrepScreen · PrepScreenOpened, RestaurantLayout(물건 위치), FloorRingView
+//          — 그래서 Presenter 폴더(DOB.Manager)에 둔다 (김언호 합의)
 // 영업 시작: 입구 문패 [문 열기](OpenButton) → UIManager.StartBusinessRequested 한 경로만 쓴다. 이 화면에는 시작 버튼이 없다.
 //
 // 의사코드
-// [Show] 일차를 넣은 안내 문구를 띠에 보인다. 준비 화면은 식당 물건 E·Tab으로 연다 (김언호 2026-11-29, 이슈 #64 2번)
-// [ShowClosing] 마감 단계에 「방명록을 확인하면 하루가 마무리돼요」를 같은 띠에 보인다 (PR #79 인계)
-// [Hide] 띠를 끄고 열린 준비 화면을 닫는다. 이미 숨었거나 씬 종료 중(띠 파괴됨)이어도 오류 없이 지나간다
+// [Show]        준비 단계: 장부를 아직 안 열었으면 주문 장부 앞, 열었으면 입구 문패 앞에 고리 (💡 순서 가안)
+// [시장 열림]   UIManager.PrepScreenOpened(Market) → 장부를 본 것으로 치고 고리를 문패 앞으로 옮긴다
+// [ShowClosing] 마감 단계: 방명록 앞에 고리
+// [Hide]        고리를 끄고 띠도 끈 채로 두며 열린 준비 화면을 닫는다. 이미 숨었거나 씬 종료 중이어도 오류 없이 지나간다
+// [서는 자리]   물건 겉모양 가장자리에서 standDistance만큼 나온 바닥. 장부는 책이 바라보는 쪽(-forward), 나머지는 방 안쪽(플레이어 시작점 쪽). 판정 거리 안이라 원 위에서 [E]가 뜬다
 // =====================================================================
 using DOB.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace DOB.Manager
 {
-    /// <summary>준비 단계 진입·종료를 안내 띠와 준비 화면에 옮긴다.</summary>
+    /// <summary>준비 · 마감 단계에 다음 갈 곳의 바닥에 고리를 보인다.</summary>
     public sealed class PrepGuideView : PreparationView
     {
-        /// <summary>화면 위 안내 띠.</summary>
+        /// <summary>예전 화면 위 안내 띠. 이제 보이지 않게 끄기만 한다.</summary>
         [SerializeField] private PrepGuideBannerView banner;
+        /// <summary>물건 겉모양 가장자리에서 고리 중심까지 거리 (m). 가장자리 + 이 거리가 상호작용 판정 거리보다 짧아야 한다.</summary>
+        [SerializeField, Min(0f)] private float standDistance = 0.15f;
+
+        private enum Goal { None, Ledger, NoticeBoard, Guestbook }
+
+        private Goal goal;
+        private bool ledgerSeen;
+        private FloorRingView ring;
+
+        private void OnEnable() => UIManager.PrepScreenOpened += OnPrepScreenOpened;
+        private void OnDisable() => UIManager.PrepScreenOpened -= OnPrepScreenOpened;
+
+        private void OnDestroy()
+        {
+            if (ring) Destroy(ring.gameObject);
+        }
 
         public override void Show(PreparationData data)
         {
-            // 💡 문구 가안 (계약 초안 2-2)
-            if (banner) banner.Show($"{data.Day}일차 준비 — 시장·레시피 책을 둘러보고 문패에서 문을 여세요");
+            if (banner) banner.Hide();
+            ledgerSeen = false;
+            Point(Goal.Ledger);
         }
 
         public override void ShowClosing(int day)
         {
-            // 💡 문구 가안
-            if (banner) banner.Show($"{day}일차 영업 끝 — 방명록을 확인하면 하루가 마무리돼요");
+            if (banner) banner.Hide();
+            Point(Goal.Guestbook);
         }
 
         public override void Hide()
         {
             if (banner) banner.Hide();
+            Point(Goal.None);
             UIManager.ClosePrepScreen();
+        }
+
+        private void OnPrepScreenOpened(PrepScreen screen)
+        {
+            if (screen != PrepScreen.Market || goal != Goal.Ledger) return;
+            ledgerSeen = true;
+            Point(Goal.NoticeBoard);
+        }
+
+        private void Point(Goal next)
+        {
+            goal = next == Goal.Ledger && ledgerSeen ? Goal.NoticeBoard : next;
+            var target = Target(goal, out var room);
+            if (!target)
+            {
+                if (ring) ring.Hide();
+                return;
+            }
+            if (!ring) ring = new GameObject("PrepFloorRing").AddComponent<FloorRingView>();
+            // 장부는 펼친 책이 바라보는 쪽(책상 앞 = -forward, 고리 후보 A 2026-11-30), 나머지는 방 안쪽
+            ring.ShowAt(StandPoint(target, room, goal == Goal.Ledger ? -target.forward : (Vector3?)null));
+        }
+
+        // 물건 겉모양(렌더러 범위)에서 방 안쪽을 향한 가장자리를 찾아 standDistance만큼 바깥 바닥에 선다.
+        // 중심에서 재면 책상처럼 넓은 물건은 고리가 물건 밑으로 들어가므로 겉 범위를 쓴다. 렌더러가 없으면 중심에서 잰다
+        private Vector3 StandPoint(Transform target, Vector3 room, Vector3? facing)
+        {
+            var renderers = target.GetComponentsInChildren<Renderer>();
+            var bounds = new Bounds(target.position, Vector3.zero);
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            var center = new Vector3(bounds.center.x, room.y, bounds.center.z);
+            var toRoom = facing.HasValue ? new Vector3(facing.Value.x, 0f, facing.Value.z) : new Vector3(room.x - center.x, 0f, room.z - center.z);
+            if (toRoom.sqrMagnitude < 0.0001f) return center;
+            var dir = toRoom.normalized;
+            // 방향 dir로 나가며 범위(가로·세로 반폭) 밖으로 나오는 거리
+            float ex = Mathf.Abs(dir.x) > 0.0001f ? bounds.extents.x / Mathf.Abs(dir.x) : float.MaxValue;
+            float ez = Mathf.Abs(dir.z) > 0.0001f ? bounds.extents.z / Mathf.Abs(dir.z) : float.MaxValue;
+            return center + dir * (Mathf.Min(ex, ez) + standDistance);
+        }
+
+        // 식당 씬의 배치 계약에서 물건을 찾는다 (씬을 가로지르는 참조는 직렬화할 수 없어 루트만 훑는다)
+        private static Transform Target(Goal goal, out Vector3 room)
+        {
+            room = Vector3.zero;
+            if (goal == Goal.None) return null;
+            var scene = SceneManager.GetSceneByName(SceneComposition.Restaurant);
+            if (!scene.IsValid() || !scene.isLoaded) return null;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var layout = root.GetComponentInChildren<RestaurantLayout>(true);
+                if (!layout) continue;
+                room = layout.PlayerSpawn ? layout.PlayerSpawn.position : Vector3.zero;
+                return goal == Goal.Ledger ? layout.OrderLedger : goal == Goal.NoticeBoard ? layout.NoticeBoard : layout.Guestbook;
+            }
+            return null;
         }
     }
 }
