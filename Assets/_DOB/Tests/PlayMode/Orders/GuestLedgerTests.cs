@@ -139,5 +139,44 @@ namespace DOB.Tests
             var stayed = ledger.Find("stayed");
             Assert.That((stayed.Affinity, stayed.ReturnDay), Is.EqualTo((4, 2)));
         }
+
+        // ── 방문 수 (스키마 11, guest-visit-count) ──
+
+        [Test]
+        public void SettlementCountsEachGuestsVisitsOncePerDay()
+        {
+            var ledger = new GuestLedger();
+            Assert.That(SettleOne(ledger, 1, "g1", 3).Visits, Is.EqualTo(1), "처음 온 손님");
+            Assert.That(SettleOne(ledger, 2, "g1", 2).Visits, Is.EqualTo(2), "다시 온 손님");
+            Assert.That(ledger.SettleDay(rules, 2, new[] { Guest("g1") }, new[] { Visit("g1", 2) }, null), Is.False);
+            Assert.That(ledger.Find("g1").Visits, Is.EqualTo(2), "같은 일차 정산 재요청은 그대로");
+            // 💡 돌려보낸 방문도 센다(백엔드 가안).
+            Assert.That(SettleOne(new GuestLedger(), 1, "g2", -4, ServiceVisitEnd.SentHome).Visits, Is.EqualTo(1), "돌려보낸 처음 방문");
+            Assert.That(SettleOne(new GuestLedger(), 1, "g3", -4, ServiceVisitEnd.WaitedOut).Visits, Is.EqualTo(1), "기다리다 떠난 처음 방문");
+        }
+
+        [Test]
+        public void DuringServiceTheVisitCountIsYesterdaysAndItSurvivesTheSave()
+        {
+            var ledger = new GuestLedger(new[] { new GuestRecord("g1", "하루", "수인", "사제", null, 5, false, 1, null, 2) });
+            // 영업 중(정산 전)에는 어제까지의 값. 오늘 처음 온 손님은 명부에 없다.
+            Assert.That(ledger.Find("g1").Visits, Is.EqualTo(2));
+            Assert.That(ledger.Find("new"), Is.Null);
+            Assert.That(ledger.SettleDay(rules, 3, new[] { Guest("g1"), Guest("new") }, new[] { Visit("g1", 1), Visit("new", 1) }, null), Is.True);
+
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DOB-VisitTest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new FirstServiceSaveStore(directory);
+                store.SavePreparation(FirstServiceSaveSlot.Auto, 4, 50, null, guests: ledger.Records);
+                Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var loaded), Is.True);
+                var reopened = new GuestLedger(loaded.Guests);
+                Assert.That((reopened.Find("g1").Visits, reopened.Find("new").Visits), Is.EqualTo((3, 1)), "저장 왕복 뒤 같은 값");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(directory)) System.IO.Directory.Delete(directory, true);
+            }
+        }
     }
 }

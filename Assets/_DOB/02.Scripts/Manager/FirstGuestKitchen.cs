@@ -1,14 +1,12 @@
-// FirstGuestKitchen — 주문 장부(OrderBook)를 요리 화면·옛 레시피 패널, 식당 상호작용, 경제(금화·재료·양념), 주방 기준(레시피·화구)에 연결한다.
+// FirstGuestKitchen — 주문 장부(OrderBook)를 요리 화면, 식당 상호작용, 경제(금화·재료·양념), 주방 기준(레시피·화구)에 연결한다.
 // 호출자: FirstGuestService(E 입력·안내 위임, 착석 알림), GameManager(StartDay·ConnectHud·조리 Δ Tick, Served·CookFinished 구독).
 // 호출  : OrderBook, KitchenManager(레시피 판정·화구 위치), EconomyManager(재고·서빙 대금), RecipeJudge, PriceJudge,
 //         GuestManager(방문 원고·입맛 조회, VisitEnded), ExpeditionJudge.
-// 상태  : 하루 주문 장부, 옛 레시피 패널이 가리키는 방문. 금화·재고는 경제, 레시피 기준·열린 레시피는 KitchenManager가 소유한다.
+// 상태  : 하루 주문 장부. 금화·재고는 경제, 레시피 기준·열린 레시피는 KitchenManager가 소유한다.
 // 의사코드:
 //   착석 알림마다 그 방문의 주문을 연다. 서빙 전에 방문이 끝나면(돌려보냄·대기 이탈) 그 주문을 취소한다.
 //   E(주방 근처): 완성된 접시가 있으면 먼저 연 완성 주문을 든다. 아니면 빈 화구가 있을 때 먼저 연 대기 주문으로 요리 화면을 연다.
 //   요리 화면은 재료·양념·도구 조합을 보내고, KitchenManager가 열린 레시피 중 재료가 정확히 같은 것을 고른다(kitchen-recipes).
-//   옛 레시피 패널(요리 화면이 없을 때)은 구운 빵만 굽고, 마늘이 있으면 넣는다(첫 플레이 E11).
-//     (김언호 2026-11-30) 확인은 요리 화면과 같은 조리 시작 요청(재료 사전 = 밀가루 레시피 수, 양념 = 마늘 또는 없음, 도구 검사 없음)이다.
 //   조리 시간은 GameManager가 넘기는 조리 Δ로만 흐른다(응대·재료 선택 중에도 흐르고, 일시 정지·전환에 멈춘다).
 //   (김언호 2026-11-29, 이슈 #64 4번) 같은 Tick에서 화구마다 상태(빈·조리 중·완성)와 진행도(1 − 남은 / 조리 시간)를 KitchenManager 연출에 넘긴다.
 //   E(접시를 든 채 손님 자리 근처): 가장 가까운 착석 손님에게 서빙을 요청한다. 접시 주인이 아니면 장부가 거절한다.
@@ -22,7 +20,7 @@
 //     조리 시작 요청은 주문 없음 → 착석 안 함 → 주방에서 멂 → 일시 정지 → 화구 사용 중 → 재료 틀림 → 잠긴 레시피 → 도구 틀림
 //     → 재고 부족 순으로 거절하고, 통과하면 OrderBook에 맡긴다. 미리보기는 같은 검사를 상태를 바꾸지 않고 한다.
 //     접시 들기 요청은 이미 들고 있음 → 주방에서 멂 → 안 익음 순으로 거절한다. 거절이면 상태를 바꾸지 않는다.
-//   E(주방, 재료 확인): 요리 화면이 등록돼 있으면 그 화면을 열고, 없으면 옛 재료 패널을 연다. 어느 쪽이든 열린 동안 이동·E를 막는다.
+//   E(주방, 재료 확인): 요리 화면을 연다(열린 동안 이동·E를 막는다). 화면이 등록되지 않았으면 열지 않는다 (옛 패널은 홍준우 2026-11-30 삭제, PR #87 인계).
 //   MealPrompt — E 처리(Interact)와 같은 조건으로 지금 E의 대상과 동작 이름을 돌려준다([E] 표시용).
 //   (김언호 2026-11-29, 이슈 #64 6·7번) "주방 근처"는 주방 기준점·가진 화구 외형·픽업대 중 상호작용 지점(InteractPoint)이
 //     반경 안인 가장 가까운 것이고, [E] 대상도 그 기구다(KitchenSpot). 완성 접시 자리는 픽업대 PlatePoint_0{i+1}, 없으면 화구 위치.
@@ -39,15 +37,10 @@ namespace DOB.Manager
     public sealed class FirstGuestKitchen : MonoBehaviour, IServiceStatus, IKitchenBurners, IKitchenOrders
     {
         [SerializeField] private FirstGuestService service;
-        private GameObject recipePanel;
-        private Text ingredients;
         private Text receipt;
-        private Button confirm;
-        private Button cancel;
 
         private OrderBook book;
         private readonly List<Transform> spots = new List<Transform>();
-        private string panelVisit;
         private EconomyManager economy;
         private KitchenManager kitchenManager;
         private KitchenRules Rules => kitchenManager.Rules;
@@ -98,23 +91,18 @@ namespace DOB.Manager
             }
         }
 
-        // 옛 레시피 패널과 구운 빵 맛 소감 원고가 다루는 레시피와 양념.
+        // 구운 빵 맛 소감 원고가 다루는 레시피와 양념.
         private const string BreadId = "Bread";
         private const string GarlicId = "garlic";
-        private const string Flour = "밀가루";
-        private RecipeEntry Bread => Rules.TryGet(BreadId, out var bread) ? bread : default;
-        private int BreadFlour => Bread.ingredients != null && Bread.ingredients.Length > 0 ? Bread.ingredients[0].count : 0;
         /// <summary>서빙이 성공할 때 한 번 알린다 (방명록 등록·방문 결과 확정·파견 종료용).</summary>
         public event System.Action<ServedMeal> Served;
         /// <summary>조리가 끝나 접시가 완성될 때 한 번 알린다 (효과음). 불러오기 복원에서는 알리지 않는다.</summary>
         public event System.Action<string> CookFinished;
-        // 양념이 부족하면 무료 기본 재료로 굽는다 (첫 플레이 E11). 양념 칸은 하나라 마늘은 한 개다.
-        private int GarlicForBread => GarlicStock >= 1 ? 1 : 0;
         // 입맛 기준(SO_TasteRules)의 양념 이름은 시장 표의 이름과 같다.
         private string SpiceName(string spiceId) => spiceId != null && economy.Rules.TryGet(spiceId, out var spice) ? spice.name : spiceId;
         private string RecipeName(string recipeId) => recipeId != null && Rules.TryGet(recipeId, out var recipe) ? recipe.name : "요리";
 
-        private bool ScreenOpen => recipePanel.activeSelf || UIManager.IsKitchenOpen;
+        private bool ScreenOpen => UIManager.IsKitchenOpen;
         private bool HasRoster => book != null && service.Guests && service.Guests.Roster != null;
 
         // ---- IServiceStatus: 영업 HUD ----
@@ -209,7 +197,7 @@ namespace DOB.Manager
                 return check;
             switch (book.TryStart(orderId, recipe, spiceId))
             {
-                case OrderStartResult.Started: ClosePanel(); return CookStartResult.Started;
+                case OrderStartResult.Started: return CookStartResult.Started;
                 case OrderStartResult.BurnerBusy: return CookStartResult.BurnerBusy;
                 case OrderStartResult.NotEnoughStock: return CookStartResult.NotEnoughStock;
                 default: return CookStartResult.NoOrder;
@@ -319,11 +307,7 @@ namespace DOB.Manager
         // Additive UI가 로드되면 해당 씬이 소유한 버튼과 표시창을 한 번 연결한다.
         public void ConnectHud(BasementHud hud)
         {
-            recipePanel = hud.RecipePanel;
-            ingredients = hud.Ingredients;
             receipt = hud.Receipt;
-            confirm = hud.Confirm;
-            cancel = hud.Cancel;
         }
 
         /// <summary>연 순서의 주문(취소·서빙 포함). 주방이 꺼져 있으면 빈 목록.</summary>
@@ -350,7 +334,6 @@ namespace DOB.Manager
 
         private void OnEnable()
         {
-            recipePanel.SetActive(false);
             receipt.text = string.Empty;
             book = new OrderBook(Rules, economy.Materials, economy.Spices, () => kitchenManager.OwnedBurners);
             book.Finished += OnFinished;
@@ -362,8 +345,6 @@ namespace DOB.Manager
             service.MealPrompt = MealPrompt;
             UIManager.ConnectKitchenBurners(this);
             UIManager.ConnectKitchenOrders(this);
-            confirm.onClick.AddListener(Confirm);
-            cancel.onClick.AddListener(ClosePanel);
         }
 
         // 준비 단계에만 열고 끝난 하루(켜진 적 없어 OnDisable이 안 불림)도 HUD 연결을 푼다
@@ -381,9 +362,6 @@ namespace DOB.Manager
             UIManager.DisconnectKitchenBurners(this);
             UIManager.DisconnectKitchenOrders(this);
             UIManager.CloseKitchen();
-            if (confirm) confirm.onClick.RemoveListener(Confirm);
-            if (cancel) cancel.onClick.RemoveListener(ClosePanel);
-            if (recipePanel) ClosePanel();
         }
 
         private void OpenOrder(string visitId, Transform seat) => book.TryOpen(visitId);
@@ -434,13 +412,7 @@ namespace DOB.Manager
             var next = book.NextWaiting;
             if (next == null || book.FreeBurner < 0)
                 return false;
-            if (UIManager.HasKitchenScreen)
-                return UIManager.OpenKitchen(0);
-            panelVisit = next.VisitId;
-            string seasoning = GarlicForBread > 0 ? $"  +  {SpiceName(GarlicId)} {GarlicForBread}개" : "  ·  양념 없이 굽기";
-            ingredients.text = $"{NameOf(panelVisit)}의 {Bread.name}\n{Flour} {BreadFlour}개{seasoning}\n{SpiceName(GarlicId)} 재고 {GarlicStock}개    ·    조리 {Rules.CookSeconds:0.#}초";
-            recipePanel.SetActive(true);
-            return true;
+            return UIManager.OpenKitchen(0);
         }
 
         private void Serve(FirstGuestOrder order)
@@ -477,14 +449,5 @@ namespace DOB.Manager
                 return visit.TasteLine(spice == GarlicId);
             return spice != null ? $"{SpiceName(spice)} 넣은 {recipe.name}, 잘 먹었어." : $"{recipe.name}, 잘 먹었어.";
         }
-
-        private void Confirm()
-        {
-            // 도구는 넘기지 않는다(옛 패널은 오븐 검사 없이 굽는다).
-            if (recipePanel.activeSelf)
-                TryStartCooking(panelVisit, new Dictionary<string, int> { [Flour] = BreadFlour }, GarlicForBread > 0 ? GarlicId : null, null);
-        }
-
-        private void ClosePanel() => recipePanel.SetActive(false);
     }
 }

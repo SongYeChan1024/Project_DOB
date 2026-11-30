@@ -1,7 +1,8 @@
-// 손님 명부의 한 줄. 손님 ID에 고정된 신원과 날을 넘겨 보관하는 누적 호감·영구 거절·복귀 일차를 담는다.
+// 손님 명부의 한 줄. 손님 ID에 고정된 신원과 날을 넘겨 보관하는 누적 호감·영구 거절·복귀 일차·방문 수를 담는다.
 // GuestLedger가 마감 정산에서 만들고 바꾸며, 저장(FirstServiceSaveData)과 그날 명단 구성(DailyRoster)이 같은 데이터를 읽는다.
 // 만든 뒤에는 값을 바꾸지 않는다. 바뀌면 GuestLedger가 새 줄로 갈아 끼운다.
 // 입맛 태그는 신원과 함께 한 번 정해 고정한다(TasteDraw). 스키마 4 이전 저장에는 없어서 GuestLedger가 처음 읽을 때 채운다.
+// 방문 수는 스키마 11에서 더했다 (김언호 2026-11-30). 마감 정산이 그날 온 손님마다 1을 더한다. 스키마 10 이하 저장에는 없어서 1번 방문으로 읽는다.
 using System.Collections.Generic;
 using System.Runtime.Serialization;
 
@@ -27,12 +28,16 @@ namespace DOB.Define
         [DataMember(Name = "returnDay")] public int ReturnDay { get; private set; }
         // 이전 스키마 저장에는 없어서 null로 읽힌다.
         [DataMember(Name = "tastes")] private string[] tastes;
+        // 스키마 10 이하 저장에는 없어서 null로 읽힌다.
+        [DataMember(Name = "visits")] private int? visits;
 
         /// <summary>입맛 태그 두 개(맛 표현). 아직 정하지 않았으면 빈 목록.</summary>
         public IReadOnlyList<string> Tastes => tastes ?? System.Array.Empty<string>();
+        /// <summary>마지막 마감 정산까지의 방문 수(회). 오늘 방문은 마감 정산 전까지 들어가지 않는다. 스키마 10 이하 저장이면 1.</summary>
+        public int Visits => visits ?? 1;
 
         public GuestRecord(string guestId, string name, string race, string job, string weakness,
-            int affinity = 0, bool rejected = false, int returnDay = 1, string[] tastes = null)
+            int affinity = 0, bool rejected = false, int returnDay = 1, string[] tastes = null, int? visits = null)
         {
             GuestId = guestId;
             Name = name;
@@ -43,15 +48,16 @@ namespace DOB.Define
             Rejected = rejected;
             ReturnDay = returnDay;
             this.tastes = tastes;
+            this.visits = visits;
         }
 
-        /// <summary>장기 상태만 바꾼 사본. 신원과 입맛은 그대로 둔다.</summary>
-        public GuestRecord WithState(int affinity, bool rejected, int returnDay) =>
-            new GuestRecord(GuestId, Name, Race, Job, Weakness, affinity, rejected, returnDay, tastes);
+        /// <summary>장기 상태를 바꾼 사본. 신원과 입맛은 그대로 두고, 방문 수는 주면 바꾸고 생략하면 그대로 둔다.</summary>
+        public GuestRecord WithState(int affinity, bool rejected, int returnDay, int? visitCount = null) =>
+            new GuestRecord(GuestId, Name, Race, Job, Weakness, affinity, rejected, returnDay, tastes, visitCount ?? visits);
 
         /// <summary>입맛 태그만 바꾼 사본.</summary>
         public GuestRecord WithTastes(string[] newTastes) =>
-            new GuestRecord(GuestId, Name, Race, Job, Weakness, Affinity, Rejected, ReturnDay, newTastes);
+            new GuestRecord(GuestId, Name, Race, Job, Weakness, Affinity, Rejected, ReturnDay, newTastes, visits);
 
         /// <summary>그 일차에 올 수 있는지. 영구 거절이 아니고 복귀 일차가 됐으면 참.</summary>
         public bool CanVisitOn(int day) => !Rejected && ReturnDay <= day;

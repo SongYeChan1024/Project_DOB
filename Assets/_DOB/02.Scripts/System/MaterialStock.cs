@@ -6,7 +6,7 @@
 // 의사코드:
 //   생성   — 저장된 시작 재고를 받아 채운다. 이름이 비었거나 수량이 음수인 항목은 예외.
 //   Count  — 가진 적 없는 재료는 0.
-//   TryAdd — 이름이 비었거나 수량이 1보다 작으면 아무것도 바꾸지 않고 false.
+//   TryAdd — 이름이 비었거나 수량이 1보다 작으면 아무것도 바꾸지 않고 false. 더했으면 Added로 알린다(얻은 적 있는 재료 기록용, 스키마 11).
 //   TryConsume — 음수이거나 보유 수보다 많으면 아무것도 바꾸지 않고 false. 0개는 바꾸지 않고 true.
 // 던전 재료를 쓰는 경로(던전 재료 요리)는 후속이다. 양념은 조리 시작 때 쓴다.
 // =====================================================================
@@ -47,6 +47,9 @@ namespace DOB.Systems
             }
         }
 
+        /// <summary>TryAdd로 재료가 더해진 뒤 그 이름으로 알린다. 생성 때의 시작 재고는 알리지 않는다.</summary>
+        public event Action<string> Added;
+
         /// <summary>재료의 보유 수. 가진 적 없으면 0.</summary>
         public int Count(string id) => id != null && counts.TryGetValue(id, out int n) ? n : 0;
 
@@ -65,6 +68,7 @@ namespace DOB.Systems
             if (string.IsNullOrEmpty(id) || amount < 1)
                 return false;
             counts[id] = checked(Count(id) + amount);
+            Added?.Invoke(id);
             return true;
         }
 

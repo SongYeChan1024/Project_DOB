@@ -80,6 +80,9 @@ namespace DOB.Tests
             public CharacterController Player;
         }
 
+        private static ClueRecord TestClue(string key) =>
+            new ClueRecord("clue-guest", "인간", "전사", "1층", key, "젖은 장화", "냉기", 1, "wet", 0, 0);
+
         private static Dining FindScene() => new Dining
         {
             Service = Object.FindAnyObjectByType<FirstGuestService>(),
@@ -465,53 +468,8 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
         }
 
-        // 옛 요리 패널과 같은 규칙: 마늘이 있으면 하나 넣고, 없으면 양념 없이 굽는다.
+        // 마늘이 있으면 하나 넣고, 없으면 양념 없이 굽는다.
         private static string GarlicIfStocked(IKitchenOrders orders) => orders.StockOf("garlic") > 0 ? "garlic" : null;
-
-        // kitchen-order-contract: 요리 화면이 등록되지 않은 구성이면 주방 E는 옛 패널을 열고, 확인은 대기 주문의 구운 빵을 굽는다.
-        // 마늘이 있으면 넣고, 마늘이 없는 날은 양념 없이 굽는다.
-        [UnityTest]
-        public IEnumerator WithoutTheKitchenScreenTheFallbackPanelBakesBreadWithGarlicOrPlain()
-        {
-            TestGuestRoster.Use(guests: 2);
-            yield return StartFromTitle();
-            var s = FindScene();
-            Object.FindAnyObjectByType<KitchenPresenter>().enabled = false;
-            Assert.That(UIManager.HasKitchenScreen, Is.False, "요리 화면 등록 해제");
-            yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
-            var first = s.Guests.Agents[0];
-            var second = s.Guests.Agents[1];
-            yield return GreetAndSeat(s, first, 0);
-            yield return GreetAndSeat(s, second, 2);
-
-            int garlic = s.Kitchen.GarlicStock;
-            Assert.That(garlic, Is.GreaterThan(0));
-            yield return BakeWithFallbackPanel(s);
-            var firstOrder = s.Kitchen.Orders.Single(o => o.VisitId == first.VisitId);
-            Assert.That((firstOrder.State, firstOrder.RecipeId, firstOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", "garlic")));
-            Assert.That(s.Kitchen.GarlicStock, Is.EqualTo(garlic - 1));
-
-            // 화구가 하나라 첫 접시를 서빙해 비운 뒤, 남은 마늘을 모두 써 버린 날로 만든다.
-            yield return Until(() => s.Service.MealGuidance().Contains("접시 들기"), "조리 완료");
-            Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
-            Place(s.Player, s.Service.SeatOf(first.VisitId).position);
-            Assert.That(s.Service.TryInteract(), Is.True, "서빙");
-            Object.FindAnyObjectByType<EconomyManager>().Spices.TryConsume("garlic", s.Kitchen.GarlicStock);
-            Assert.That(s.Kitchen.GarlicStock, Is.Zero);
-            yield return BakeWithFallbackPanel(s);
-            var secondOrder = s.Kitchen.Orders.Single(o => o.VisitId == second.VisitId);
-            Assert.That((secondOrder.State, secondOrder.RecipeId, secondOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", (string)null)));
-        }
-
-        // 주방 E로 옛 패널을 열고 확인을 누른다. 조리가 시작되면 패널이 닫힌다.
-        private IEnumerator BakeWithFallbackPanel(Dining s)
-        {
-            Place(s.Player, s.Layout.Kitchen.position);
-            yield return Retry(s.Service.TryInteract, "주방 E");
-            Assert.That(s.Hud.RecipePanel.activeSelf, Is.True, "요리 화면이 없으면 옛 패널");
-            s.Hud.Confirm.onClick.Invoke();
-            Assert.That(s.Hud.RecipePanel.activeSelf, Is.False, "조리 시작 후 패널 닫힘");
-        }
 
         [UnityTest]
         public IEnumerator AManualSaveDuringServiceResumesTheSameVisitsSeatAndCooking()
@@ -527,8 +485,16 @@ namespace DOB.Tests
             yield return GreetAndSeat(s, second, 2);
             yield return StartCooking(s);
 
+            // found-clues·daily-income: 수동 저장은 그날 찾은 단서와 그때까지의 그날 수입을 진행에 담는다. 저장 뒤에 찾은 단서는 불러오면 없다.
+            var relationship = Object.FindAnyObjectByType<RelationshipManager>();
+            var economy = Object.FindAnyObjectByType<EconomyManager>();
+            Assert.That(relationship.RecordClue(TestClue("line:saved")), Is.True);
+            int income = economy.TodayIncome;
+            Assert.That(income, Is.GreaterThan(0), "첫 손님 서빙 대금");
+
             // 같은 프레임에서 저장하고 값을 적어 둔다(시계가 흐르기 전).
             BasementComposition.Current.Game.SaveManual();
+            Assert.That(relationship.RecordClue(TestClue("line:unsaved")), Is.True);
             var cooking = s.Kitchen.Orders.Single(o => o.State == FirstGuestOrderState.Cooking);
             Assert.That(cooking.VisitId, Is.EqualTo(second.VisitId));
             float remaining = cooking.RemainingSeconds;
@@ -550,6 +516,12 @@ namespace DOB.Tests
             yield return null;
             Assert.That(Object.FindAnyObjectByType<KitchenManager>().ShownCooking(0).State, Is.EqualTo(BurnerState.Cooking), "불러온 조리는 화구 연출도 조리 중");
             Assert.That((s.Kitchen.Gold, s.Kitchen.GarlicStock), Is.EqualTo((gold, garlic)));
+            relationship = Object.FindAnyObjectByType<RelationshipManager>();
+            economy = Object.FindAnyObjectByType<EconomyManager>();
+            CollectionAssert.AreEqual(new[] { "line:saved" }, relationship.TodaysClues.Select(c => c.Key).ToArray(), "저장 뒤에 찾은 단서는 없다");
+            Assert.That(NotebookRecord.Session.Has("clue-guest", "line:saved"), Is.True, "불러온 하루의 수첩에 그날 단서가 다시 적힌다");
+            Assert.That(NotebookRecord.Session.Has("clue-guest", "line:unsaved"), Is.False);
+            Assert.That(economy.TodayIncome, Is.EqualTo(income), "그날 수입은 저장 시점 값에서 잇는다(복원은 수입 아님)");
 
             // 이어서 서빙하고 마감하면 앞서 파견한 방문은 한 번만 정산된다.
             Place(s.Player, s.Layout.Kitchen.position);
@@ -557,6 +529,7 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
             Place(s.Player, s.Service.SeatOf(visits[1]).position);
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
+            Assert.That(economy.TodayIncome - income, Is.EqualTo(s.Kitchen.Gold - gold).And.GreaterThan(0), "불러와 이어 번 대금만 더한다");
             yield return Until(() => ClosingReached(), "마감");
             CollectionAssert.AreEquivalent(visits, Object.FindAnyObjectByType<SettlementManager>().TodayResults.Select(r => r.VisitId));
             Assert.That(s.Guests.Roster.ServedGuestCount, Is.EqualTo(2));
@@ -587,7 +560,11 @@ namespace DOB.Tests
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.MorningReport));
             Assert.That((settlement.IsReportConfirmed("visit-a"), settlement.IsReportConfirmed("visit-b")), Is.EqualTo((true, false)));
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 0)), "A만 받은 재고");
+            // seen-materials(설계 1 확인): 아침에 확정해 얻은 새 재료는 진행 칸 없이도 불러올 때 보고 재확정으로 기록에 다시 남는다.
+            CollectionAssert.AreEqual(new[] { "들풀" }, economy.SeenMaterials.ToArray());
+            Assert.That(settlement.IsNewMaterial("들풀"), Is.True, "판별은 일차 시작 기록 기준이라 불러와도 처음 얻는 재료");
             yield return ConfirmMorningReport();
+            CollectionAssert.AreEqual(new[] { "들풀", "숲버섯" }, economy.SeenMaterials.ToArray());
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 1)), "B는 한 번만 더해진다");
             // 층 진행도 보고마다 한 번씩: 1층 성공 A·B 두 번으로 2층이 열리고, A가 1층의 미확인 축(독·체력)을 공개했다.
             Assert.That(settlement.OpenFloors, Is.EqualTo(2), "다시 불러와도 A를 두 번 세지 않는다");
@@ -850,6 +827,10 @@ namespace DOB.Tests
             yield return Click("YesButton");
             var moods = UIManager.GuestMoods;
             Assert.That((moods.StateAt(1), moods.ReactionAt(1)), Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike)));
+            Assert.That(moods.EndAt(1), Is.EqualTo(ServiceVisitEnd.SentHome));
+            // 떠난 이유별 한마디 (홍준우 2026-11-30, #85 EndAt): 돌려보낸 손님은 맛 소감 대신 돌려보냄 문장
+            yield return Until(() => Object.FindObjectsByType<GuestBubbleView>()
+                .Any(b => b.GetComponentsInChildren<TMPro.TMP_Text>().Any(t => t.text.Contains("오늘은 그냥 갈게요"))), "돌려보냄 한마디");
         }
 
         // guest-waiting: 맞이 대화 중에도 앞 구간이 흐르고, 한도에 닿으면 입력 없이 응대가 닫히고 식당 시점으로 돌아간 뒤 손님이 기분 나쁘게 떠난다.

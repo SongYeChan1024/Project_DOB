@@ -303,8 +303,17 @@ namespace DOB.Manager
         private float AffinityRatio(int? points) =>
             points.HasValue && affinityRules && affinityRules.AffinityCap > 0 ? Mathf.Clamp01(points.Value / (float)affinityRules.AffinityCap) : -1f;
 
-        private Sprite Portrait(string id) =>
-            string.IsNullOrEmpty(id) ? null : portraits.FirstOrDefault(sp => sp && sp.name == "T_UI_Portrait_" + id);
+        private GuestPortraitCatalog portraitCatalog;
+
+        // 인스펙터 목록(하루 · 보리 · 솔)에 없으면 손님 외형 목록의 기본 초상을 쓴다 (무작위 손님 27종, 주문표와 같은 방식)
+        private Sprite Portrait(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            var listed = portraits.FirstOrDefault(sp => sp && sp.name == "T_UI_Portrait_" + id);
+            if (listed) return listed;
+            if (!portraitCatalog) portraitCatalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            return portraitCatalog && portraitCatalog.EntryOfPortrait(id, out var entry) ? entry.basePortrait : null;
+        }
 
         // 위험이 있었거나 모자랐던 축만 줄로 만든다. 위험·효과 칸이 없는 예전 기록은 모자랐던 축만 칸 없이 보인다.
         private static AxisResultData[] ToAxes(VisitResult visit)

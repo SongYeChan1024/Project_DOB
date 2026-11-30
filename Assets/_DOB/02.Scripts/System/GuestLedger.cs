@@ -1,7 +1,7 @@
 // =====================================================================
 // GuestLedger — 손님 명부의 유일한 소유자 (순수 C#)
 // 호출자 : RelationshipManager (일차 시작 때 저장된 명부로 생성, 마감 정산 때 SettleDay, 조회 전달)
-// 상태   : 등록 순서의 손님 기록(신원·누적 호감·영구 거절·복귀 일차), 마지막으로 정산한 일차
+// 상태   : 등록 순서의 손님 기록(신원·누적 호감·영구 거절·복귀 일차·방문 수), 마지막으로 정산한 일차
 // 의사코드:
 //   생성       — 저장된 기록을 받는다. 손님 ID가 비었거나 겹치면 예외. 입맛 기준이 있으면 입맛이 없는 기록을 TasteDraw로 채운다.
 //   Find       — 손님 ID로 기록을 찾는다. 없으면 null. 상태를 바꾸지 않는다.
@@ -13,7 +13,10 @@
 //                ③ 더한 값이 0 미만이면 영구 거절한다(0으로 맞추기 전의 값으로 판정, 한 번 거절되면 유지).
 //                ④ 누적을 0 이상 상한 이하로 맞춘다.
 //                ⑤ 복귀 일차 = 일차 + 1. 그 방문의 탐험이 대실패면 휴식 일수를 더한다.
+//                ⑥ 방문 수에 1을 더한다. 이번에 등록한 손님은 1로 시작한다 (스키마 11, 김언호 2026-11-30).
 //                그날 오지 않은 손님과 호감 기록이 없는 방문(결과 없는 파견)은 그대로 둔다.
+// 💡 돌려보낸·기다리다 떠난 방문도 호감 기록(−4)이 있어 같은 반복문을 지나므로 방문 수에 센다 (백엔드 가안, 송예찬 확인 전).
+// 방문 수는 정산에서만 바뀐다. 영업 중 조회(Find)는 마지막 정산까지의 값이고, 오늘 처음 온 손님은 명부에 없다.
 // 누적 0인 손님도 다음 날 다시 온다 (0 미만만 거절). 2026-11-25 사용자 검토 답변으로 확정 (FeatureManagerMap 「다음 영업에 오는 손님」).
 // 영구 거절된 손님도 명부에 남긴다. 방문 호감 기록·귀환 보고의 손님 ID가 가리키는 대상을 유지한다.
 // =====================================================================
@@ -91,7 +94,9 @@ namespace DOB.Systems
                     bool rejected = known.Rejected || sum < 0;
                     int affinity = Math.Min(Math.Max(sum, 0), rules.AffinityCap);
                     int returnDay = day + 1 + (injuredVisits.Contains(visit.VisitId) ? rules.InjuryRestDays : 0);
-                    var updated = known.WithState(affinity, rejected, returnDay);
+                    // 💡 돌려보낸·기다리다 떠난 방문도 센다(가안). 세지 않기로 하면 visit.End로 거르는 한 줄이다.
+                    int visits = index >= 0 ? known.Visits + 1 : 1;
+                    var updated = known.WithState(affinity, rejected, returnDay, visits);
                     if (index >= 0) records[index] = updated;
                     else records.Add(updated);
                 }
