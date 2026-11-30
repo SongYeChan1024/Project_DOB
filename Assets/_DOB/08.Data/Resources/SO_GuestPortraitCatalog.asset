@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.Define::DOB.Define.GuestPortraitCatalog
   entries:
   - guestName: "\uD558\uB8E8"
+    race: "\uC778\uAC04"
+    job: "\uB9C8\uBC95\uC0AC"
     portraitId: Haru
     basePortrait: {fileID: 21300000, guid: b2e0acd3683433d408ca9194646f17be, type: 3}
     conditions:
@@ -29,7 +31,10 @@ MonoBehaviour:
       sprite: {fileID: 21300000, guid: fce6defd4bebbdd4c8fc1628194a02fd, type: 3}
     - condition: "\uC9C0\uCE68"
       sprite: {fileID: 21300000, guid: d2868039bb867644ca74562b1436ab1f, type: 3}
+    model: {fileID: 4017499909724505313, guid: d9768f353fe44eb499d5d2dc0cfe3fee, type: 3}
   - guestName: "\uBCF4\uB9AC"
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uC0AC\uC81C"
     portraitId: Bori
     basePortrait: {fileID: 21300000, guid: a93abe9278c9b814590dc3c584d10353, type: 3}
     conditions:
@@ -45,7 +50,10 @@ MonoBehaviour:
       sprite: {fileID: 21300000, guid: 7a53cba59f0f1794db2c952e2d15b482, type: 3}
     - condition: "\uC9C0\uCE68"
       sprite: {fileID: 21300000, guid: 8c186fc2e6e5cf5449723a03708365c5, type: 3}
+    model: {fileID: 8021990235965770666, guid: 5c060eba184ca924f85df7c959a8ee41, type: 3}
   - guestName: "\uC194"
+    race: "\uC778\uAC04"
+    job: "\uC804\uC0AC"
     portraitId: Sol
     basePortrait: {fileID: 21300000, guid: 722f4eb569f620b4191eaa774741e8e1, type: 3}
     conditions:
@@ -61,3 +69,517 @@ MonoBehaviour:
       sprite: {fileID: 21300000, guid: 9bb89262fd4fc8e46b6caf6bbbbfe6f7, type: 3}
     - condition: "\uC9C0\uCE68"
       sprite: {fileID: 21300000, guid: 1b540feb6a20ce744936e273d83ed285, type: 3}
+    model: {fileID: 2182148091878468080, guid: 8f6eb763ec829a7468533ac4c8ff9f38, type: 3}
+  - guestName: 
+    race: "\uC778\uAC04"
+    job: "\uB3C4\uC801"
+    portraitId: Human_Rogue
+    basePortrait: {fileID: 21300000, guid: 7479a93fb95218e4b9e47b286298b9a2, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 15c81d5d8b2914645a0e3b0c1a87d364, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: d4605cbb9dfe409489087b27938bf49f, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 8f4b24ecb22f4a345997a87bd3fe7c1a, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 95e0682b203713344a1ae24a348a3e2f, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 67e2f355ae985fe489c2c3693bf4f135, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 6c08f4862342d1d4398082c02a1362e3, type: 3}
+    model: {fileID: 7774481081554090594, guid: 4bace5266b7d37a4e9cb475f227fd197, type: 3}
+  - guestName: 
+    race: "\uC778\uAC04"
+    job: "\uC0AC\uC81C"
+    portraitId: Human_Priest
+    basePortrait: {fileID: 21300000, guid: d8cc16318add3d84eb85e4ab40f6a9f0, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: e8805fc77983e08428ffd280b69b1286, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: cc94aada48d4bca4fb1a4d1aeddac47a, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 984e39bf2acb074469eb097be845d20e, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: d2476a86feed88a42bd9df3f201e4ea5, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 7aa38dbaf07b1f141961936c03f82259, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 06e1cd93a85e13c4b95812e400c4bf5c, type: 3}
+    model: {fileID: 6686062871489786620, guid: 3a61cd72eb750df40843001d8d927a20, type: 3}
+  - guestName: 
+    race: "\uC778\uAC04"
+    job: "\uAD11\uBD80"
+    portraitId: Human_Miner
+    basePortrait: {fileID: 21300000, guid: 7e6e2245e9f288c4aa27649c0504b3a1, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 1de1cd4cd8a1e334c888b807bac4de46, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 28079f428f5d3d1459f2c5e7331ad2e6, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 19139d73d99c08643a4dfab43558346b, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: f0d673ee0539dcc44bda9fef448d9495, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: c461632faddf6f2489487c8838aa9b95, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: b0f7ea284244a114a99019e00e649a84, type: 3}
+    model: {fileID: 2127975080891636843, guid: 539250c4dbb56464cbd7effc0758c658, type: 3}
+  - guestName: 
+    race: "\uC778\uAC04"
+    job: "\uAD81\uC218"
+    portraitId: Human_Archer
+    basePortrait: {fileID: 21300000, guid: 8280d45847ff4fa4c836e6bf3a9e07fd, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 9c940ecb1e697d945a3750f0a98eaf3d, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 7069e72726c56a24882fb6cab1b9f674, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: e1d1b049f33c41f43a48a18b37780b6b, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 4864f64c9160bd64a9267abca7a45690, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: be939880e538cfe469950a9b4ecc50de, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: bfafc8e8e47b5fc41b46a22c0b5ab440, type: 3}
+    model: {fileID: 2595013331572112034, guid: 3f337b9368c0b58429b5ce7506cf8e50, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uC804\uC0AC"
+    portraitId: Beastkin_Warrior
+    basePortrait: {fileID: 21300000, guid: 9bc2ea87665f8464aad7260ff6b3dccb, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: c5e063cf962a01d4d90f08778522db45, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 14ffc3e24f1cbfd46a12962cbe08abaf, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 1bde41cfdfeff15458a75ff50c0431b2, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 22466e1be59a466498c0176e9c7afb75, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: cced9649bdaac394caf4e49af0de12e3, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 7313e0f1787c24440875b28199748f53, type: 3}
+    model: {fileID: 8380427676580419979, guid: 860d046ef815c6c43ae7883bf64763a6, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uB9C8\uBC95\uC0AC"
+    portraitId: Beastkin_Mage
+    basePortrait: {fileID: 21300000, guid: 79b749010a83ff54493c24346933bb81, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 5d43094ecf5dcc94ab45d43f6f853b34, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: b222178e0ce807747a1cd755eb7fd3a6, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 9b0f30074d54a4c4ea84ccb76698f514, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 6eafdd53ea7b7a040b7bda1c3d7753ad, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 0364210b9a60da544913806ab31bd949, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 12b1b7f81eee2434483ef941d281c8d4, type: 3}
+    model: {fileID: 8070370021251522278, guid: 12f7f5caf6bc1ec4bbcbb398d80eb2bb, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uB3C4\uC801"
+    portraitId: Beastkin_Rogue
+    basePortrait: {fileID: 21300000, guid: 66378731fbd358d428b9620375dd7e81, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: acb864407aaf0de42a955abbc0da4d4f, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: ab5274bdf2fda7f4fb96a28ff4bac078, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 4c93fe1e2c4511a4f9a2eb5e0d8f20f2, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: f75aaacae53951c4fb5a2de33dcee3d5, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 4642e8f498a056342b25dd66a074de94, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 3a7787de5a66bc04bab684ba4a13c3ed, type: 3}
+    model: {fileID: 7061805869439475538, guid: 43dc9b29c21c7394980c5b62d7d7a137, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uC0AC\uC81C"
+    portraitId: Beastkin_Priest
+    basePortrait: {fileID: 21300000, guid: 570896eb7c44e254f957d82f5a109ace, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: b096a101bc2ecc94f8505a65eb309ad0, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 072183d78dd7bd349ac0f65011a049dc, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 3961cf28101664b459ef45543293232f, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 15b44a8fa1168384687907e246fdb2d0, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: b106b4221c7f7434090801aa0536f033, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 288cd4bd753e29647bf6e19a1e6e1693, type: 3}
+    model: {fileID: 4525516720976307524, guid: 9953c6ac6ee833841a7d6b604db08f77, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uAD11\uBD80"
+    portraitId: Beastkin_Miner
+    basePortrait: {fileID: 21300000, guid: ead50b5f99196544cb1d2e9743b6a877, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 04c61d9fe1bd21e41a4757c9a3bbf01e, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: f1bd887cab8052441a349a2560eef058, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 9a9241e59433c6849af22194e71444cc, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 9c56dd3cf77abd84bad6a905ab0b80e1, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 776c3c3d8aab97143ac3066b8c74e6ef, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 724bdb63a3759c3448842abb3d9c61c0, type: 3}
+    model: {fileID: 8530486033445741371, guid: 4817acbb1f8bb974fa31e40988cefee5, type: 3}
+  - guestName: 
+    race: "\uC218\uC778"
+    job: "\uAD81\uC218"
+    portraitId: Beastkin_Archer
+    basePortrait: {fileID: 21300000, guid: bd0f603a87679ce42bd2e7c64edad161, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 0de179a5cfefed24d87590e161ec4460, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: ebe8cba2f6df1c949a5485356d531a01, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 9e1aa705ccb870a4f8ee9df5443eb18e, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 06d0d79a4edcb5f409774a26f87560d4, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: cdf318d36c956ba4eaa043653e5e0000, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: c256801cb0d9e31449d28cb14ee2a5c4, type: 3}
+    model: {fileID: 6187004057057424233, guid: 92420993659e37c458350948a6b41592, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uC804\uC0AC"
+    portraitId: Elf_Warrior
+    basePortrait: {fileID: 21300000, guid: ad63d310456624d438a4ec1d4112f66a, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 47d8db2a648903c40be33777ed9ca71f, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 107f503dfb5d76240b9abe6072270f33, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 99dc1ccaac5a7d84cac10555b8f6246c, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 2b7c29038151d494b99b25999b92c6d2, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 11f2cc0954ea10145884287d7e622395, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: dbe4610b34e02bf4fbda1639aa548190, type: 3}
+    model: {fileID: 6734493000876882530, guid: 64ba773abea5d214d9a9fd0a13a1c575, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uB9C8\uBC95\uC0AC"
+    portraitId: Elf_Mage
+    basePortrait: {fileID: 21300000, guid: 95bdf13b5e0713444a8a39c962b8930c, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 950fccdd52ca7ab4a8f2e8f190611938, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: b62ed6100f11745448126102ea75a44d, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 410291da21b341444b3cbca86a78d6db, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 80753a4bbbbacf54cae55ea9c65393cb, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 8de7f3ce99256d74eb7c75b0ff84c263, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 02c6b55f8efbd764a943d2bcc06f6e2d, type: 3}
+    model: {fileID: 5090426114199372970, guid: 5b68bfb8147afe54d9a2f6d102ac50f8, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uB3C4\uC801"
+    portraitId: Elf_Rogue
+    basePortrait: {fileID: 21300000, guid: 0fc9dca66bc4f4146af73512bfecc41f, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 07e391c56bc80824dbcc54e2bd0a6269, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: c069311fc8a11ec4e88fcc4adb1d3117, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 2a1d08ccd731ee941930cc7a8290c301, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: d4f05f8e67d531748935ba5a8c8ef5a4, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: da6e84e127fd33c49b723e5ee3335a5e, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 5444a66dd3dff62438f8b9c15eb3ede8, type: 3}
+    model: {fileID: 78655103082183282, guid: 57f76804079475943b6cc672b2223e41, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uC0AC\uC81C"
+    portraitId: Elf_Priest
+    basePortrait: {fileID: 21300000, guid: 67e9612808b8b18419ec6cae0517fca2, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: a8a8bc90768a7d343b7e97502496143a, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: cee0e4dc7ee59574da24219ca76f68b1, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: b79619485dbe06447a860f63a9351dd5, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 084b516fd1ea00d4f9aff53b3dc483c1, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 28effbd467923224987fd2fba9d6b037, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 9b2a6d9cedafe1e4f93a1323ec1a5e33, type: 3}
+    model: {fileID: 192070279535261562, guid: 8c09565c04f76f749a67870110abe23f, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uAD11\uBD80"
+    portraitId: Elf_Miner
+    basePortrait: {fileID: 21300000, guid: c5d6e3b45af00d2468469bfadf0ce882, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 697aba0e443df924ba8e59bd59c3240d, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: d0755dd480fbad543be287666f03fca3, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: a1d7c1d46ec2c9244a0d7a02060e004e, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: deb914eaf231da4419b2908ba9e3c2fa, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: ca1645345f3850a46b3675504b0c13e8, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: a64bc019c14686b40a1f1a34f37cfa48, type: 3}
+    model: {fileID: 1542601316680045411, guid: 5b44b1c54fa519a4f9c2730345ca5821, type: 3}
+  - guestName: 
+    race: "\uC5D8\uD504"
+    job: "\uAD81\uC218"
+    portraitId: Elf_Archer
+    basePortrait: {fileID: 21300000, guid: 67b6c33a540333c4b8ba95072100d067, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: c40a71518664c384da3d7940b75d8c12, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 35d8e6524519f384e9094cc282609703, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: f8ad899f20ce9a74a9b8fbbc9fd462e9, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 53c2c217e16acf64da276275bb202a98, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 640c4d40f14bccd468303d286a583969, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 63066001540229e46bd626e67601510a, type: 3}
+    model: {fileID: 6740874237266269527, guid: 8f2e667f9c329b34796a72721c3fb8ba, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uC804\uC0AC"
+    portraitId: Dwarf_Warrior
+    basePortrait: {fileID: 21300000, guid: d21f6d69733abfe4c930832188ed700c, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 781684b73b598554faacbe4e3a9380c4, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: c7e9822d3a76bbe45a2af7b96cd9f191, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 293163cd48ef2cc4586f0ec49cbc44e0, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 1736dd10f0ff8094d8ef4f252ee2e254, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 267c81d3998a725419c4e6d5d5244b08, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 93ebbe1d2f1196d4986b4990a14cc479, type: 3}
+    model: {fileID: 3163066571446730344, guid: 9184c013e1174f14ea310202e18c2af9, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uB9C8\uBC95\uC0AC"
+    portraitId: Dwarf_Mage
+    basePortrait: {fileID: 21300000, guid: f5161eede4af4f64f827def33babafb8, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 4f66a9b4e1878434d9d40779ce27d1eb, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 5feaf683c6bc3cb4ea3cee2ff91b2e23, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 62d447ccf7ba92d47a670089dd457100, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: f7adb7c801a0c924683ae9259a9e05b5, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 86c0ea23779e5ad48a5517348b9c71bf, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 7f2a7ea99ead0014ea6c501371fb35e1, type: 3}
+    model: {fileID: 5358413068929288954, guid: 5412726559f77cc4a8144dbf294ff2d6, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uB3C4\uC801"
+    portraitId: Dwarf_Rogue
+    basePortrait: {fileID: 21300000, guid: 20f68b004c5428d4f9f5867524803425, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: c762d03e18ebaea4f98d31df2e164c57, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: dd4144e91a9ce1e45a28376fb506d358, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 02e0a2363e4d08f44b0f337c2e3ca20f, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 0e2a331a2a1a9164bb968fd08c526db4, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 050c6e1f46a20b347a55eec9b3df8880, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: eeedce7a2519c4a4ba3e27d462606f2c, type: 3}
+    model: {fileID: 5832118286213100267, guid: 70d7004acd4e45d409b16df3d7ffad1c, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uC0AC\uC81C"
+    portraitId: Dwarf_Priest
+    basePortrait: {fileID: 21300000, guid: f5c3661a37cf6b94e95dcae38bee89e2, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 4d40c28d145f83d438e94220aa54100e, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 05001c546f9dc09469736fff98d1037d, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 8cdd05ca9b3cc4b49bc30b5bc5b531b5, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 6b4f302bafd616d4bb3134ecbd1831f5, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 28667aa0ad99fc147931650ec0c319a5, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 9575d705a5f32a84a92ca931a23a2250, type: 3}
+    model: {fileID: 989329076620048593, guid: 9733c73da4c2b1a4299fa8487b218733, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uAD11\uBD80"
+    portraitId: Dwarf_Miner
+    basePortrait: {fileID: 21300000, guid: 2b92f984479e5b34585cc89d490f7fed, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 169a85d023cd14a48924345bd823767c, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: bcde86d9ee16d51439921cfa66288993, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 654c9294c662d65409324c845173febf, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: b2856afc762c5274d964799fb3cc9391, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 9dadaaf3dbb2ba94795b0b76ff112e9f, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 646d26f310452934ea1b4685530f49ce, type: 3}
+    model: {fileID: 3401707569887947874, guid: 31915f5e0631a804d8d55ba421687bb4, type: 3}
+  - guestName: 
+    race: "\uB4DC\uC6CC\uD504"
+    job: "\uAD81\uC218"
+    portraitId: Dwarf_Archer
+    basePortrait: {fileID: 21300000, guid: ca5c9dd176ca8fb4e9b5bec3c415a710, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 026aeeaf568969d469e2d5b834f9df5c, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 7aed92d4886e66045a458a811d22e51f, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: f592690435e55b64095386a979a55486, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: e8459b7153f3ad44c874c295af13ea24, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 5861dbcbf13e3cf428f21977c06cb66a, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: e024e7fa88efc5141939ef411bceadaa, type: 3}
+    model: {fileID: 5261854651567008355, guid: a0479de35a74e8f4a9b368ee8493a41e, type: 3}
+  - guestName: 
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uC804\uC0AC"
+    portraitId: Halfling_Warrior
+    basePortrait: {fileID: 21300000, guid: bfca318bc3f1a2a4d887d9bf344964b2, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 74517c01ead0b34459219ed746da74fe, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: ab7b7799210224f43ae585a528d14fed, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: a6c8f0f1e1c4ad646bec7ae2341295e1, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 959e7c4906dae3a4b8b343b391e38c10, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 2522b91ce10e3494f83877c1e894ec7f, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 020ab7f449b480c4e97e2897d3252d66, type: 3}
+    model: {fileID: 7683439751740771928, guid: 5299e9801184b2944ae16b7576054209, type: 3}
+  - guestName: 
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uB9C8\uBC95\uC0AC"
+    portraitId: Halfling_Mage
+    basePortrait: {fileID: 21300000, guid: d90ada874cb2de1408641561d5856c88, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: a46c3ccc3c6fc7e4a833e108683dc645, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 60a0f6fdf2262414e8042b9aad6a7a7c, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 305fd9a185b57664db3b5c2cf6f9ae0c, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 8ff76892a5e499f45923680e6cd493da, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 290ae15c826c14e48b7ad648929fed7e, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 32a3e0a0c3a04874b9e14f3c55c9ff54, type: 3}
+    model: {fileID: 3385618576453612206, guid: d40d2afb9b3bbf24bb34f0f8d054d07d, type: 3}
+  - guestName: 
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uB3C4\uC801"
+    portraitId: Halfling_Rogue
+    basePortrait: {fileID: 21300000, guid: c9d6062a501d01a45abb4abcdacada07, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 7ac2c58b68c127c4ea13ffa483fc2581, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: cfb58e366977a0d48b2e67bca831907d, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 296bb4012ab194e40979a4144fa7e407, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: 0614314190a1813478beaed4fc9e2835, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: ccf778f79ff10cd4cb14187a527058cd, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: 74ed590eeac0d7749bedc2d565d49a4a, type: 3}
+    model: {fileID: 4816895093021469911, guid: 8f0433b83cfe2e943adc3777b9170962, type: 3}
+  - guestName: 
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uAD11\uBD80"
+    portraitId: Halfling_Miner
+    basePortrait: {fileID: 21300000, guid: 385552751411cc7438a44cbf11d18331, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: bb834135400c7204da080352eca13f4f, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: bc795181fa9637e41981b076a827b04b, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: b47d04351a8cea94ba8fa1a2db497efb, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: c7ee2f6880295224b9d2e683c3d3d30f, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 464db18fc5e726d428ae48d792909d82, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: e22d0113e045d3444a23e2bf18fede1e, type: 3}
+    model: {fileID: 652583358469831949, guid: 49b6062e2a7af3041a06488086ad5227, type: 3}
+  - guestName: 
+    race: "\uD558\uD50C\uB9C1"
+    job: "\uAD81\uC218"
+    portraitId: Halfling_Archer
+    basePortrait: {fileID: 21300000, guid: 6234ac85e2c5a6b48839948c070d6f5b, type: 3}
+    conditions:
+    - condition: "\uB3C5"
+      sprite: {fileID: 21300000, guid: 0381b39e01fe0244b8a63d210d399a99, type: 3}
+    - condition: "\uC5F4"
+      sprite: {fileID: 21300000, guid: 245841fb23c87eb42ad8a2b2652a3b40, type: 3}
+    - condition: "\uB0C9\uAE30"
+      sprite: {fileID: 21300000, guid: 42def40a4b4aa6c47a40ce8da5472802, type: 3}
+    - condition: "\uC5B4\uB460"
+      sprite: {fileID: 21300000, guid: fbca96fe9ed92244bb01d3fdda26cad1, type: 3}
+    - condition: "\uD568\uC815"
+      sprite: {fileID: 21300000, guid: 5c7a2ab052509754082bf05a96753691, type: 3}
+    - condition: "\uC9C0\uCE68"
+      sprite: {fileID: 21300000, guid: ca8d7fede9c6e8e4eab7ae8c0ba3ad11, type: 3}
+    model: {fileID: 8384944761774206358, guid: 7327f864d35b3214fbb3f0be5d0ab3dd, type: 3}

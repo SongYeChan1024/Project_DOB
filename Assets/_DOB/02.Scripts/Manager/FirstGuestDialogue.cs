@@ -1,6 +1,7 @@
 // 손님 원고를 찾으면 응대 프리팹을 열고 수첩 메모를 복원한다. 버튼은 현재 방문 담당자에게 요청한다.
 // 거절 사유는 대사창에 표시한다. 수락 또는 닫기 후 마지막 페이드가 끝나면 화면 인스턴스를 정리한다.
-// 초상: 초상 목록(SO_GuestPortraitCatalog)에서 손님 이름이 같은 항목을 찾는다. 없으면 그림 없이 연다.
+// 초상: 초상 목록(SO_GuestPortraitCatalog)에서 손님 이름이 같은 항목, 없으면 종족·직업이 같은 항목을 찾는다
+//       (이기혁 2026-11-30, 무작위 손님). 둘 다 없으면 그림 없이 연다.
 //       기본 초상 위에 컨디션 레이어를 겹친다. 💡 지침 레이어를 아래, 개인 취약점 레이어를 위에 둔다 (2026-11-27 추가, 기획 확인 전).
 // 화면 데이터 (김언호 2026-11-29, 이슈 #64 8번):
 //   방문 단서마다 → 대사면 키워드, 관찰이면 초상 단서로 옮긴다.
@@ -54,7 +55,7 @@ namespace DOB.Manager
 
             var data = BuildDisplayData(legacyGuest);
             // 튜토리얼 원고에는 취약점 · 지침 정보가 없어 기본 초상만 쓴다.
-            SetPortrait(data, legacyGuest.GuestName, null, false);
+            SetPortrait(data, legacyGuest.GuestName, null, null, null, false);
             return Open(data);
         }
 
@@ -64,30 +65,24 @@ namespace DOB.Manager
                 return false;
             var data = BuildDisplayData(visit);
             data.canSendHome = canSendHome;
-            SetPortrait(data, visit.GuestName, visit.PersonalWeakness, visit.IsTired);
+            SetPortrait(data, visit.GuestName, visit.Race, visit.Job, visit.PersonalWeakness, visit.IsTired);
             return Open(data);
         }
 
-        /// <summary>손님 이름에 맞는 기본 초상과 겹칠 컨디션 레이어를 채운다. 목록에 없는 손님이면 그림 없이 둔다.</summary>
-        private void SetPortrait(GuestDialogueData data, string guestName, string weakness, bool isTired)
+        /// <summary>손님 이름, 없으면 종족·직업에 맞는 기본 초상과 겹칠 컨디션 레이어를 채운다. 목록에 없는 손님이면 그림 없이 둔다.</summary>
+        private void SetPortrait(GuestDialogueData data, string guestName, string race, string job, string weakness, bool isTired)
         {
             if (!portraitCatalog)
                 portraitCatalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
-            if (!portraitCatalog || string.IsNullOrEmpty(guestName))
+            // 레이어는 기본 초상 위에서만 의미가 있으므로 기본 초상이 없으면 그림 없이 연다.
+            if (!portraitCatalog || !portraitCatalog.Find(guestName, race, job, out var entry) || !entry.basePortrait)
                 return;
-            foreach (var entry in portraitCatalog.Entries)
-            {
-                // 레이어는 기본 초상 위에서만 의미가 있으므로 기본 초상이 없으면 그림 없이 연다.
-                if (entry.guestName != guestName || !entry.basePortrait)
-                    continue;
-                data.portrait = entry.basePortrait;
-                var layers = new List<Sprite>();
-                // 💡 지침을 아래, 개인 취약점을 위에 겹친다 (기획 확인 전).
-                if (isTired) AddLayer(layers, entry, GuestPortraitCatalog.TiredCondition);
-                AddLayer(layers, entry, weakness);
-                data.portraitLayers = layers.ToArray();
-                return;
-            }
+            data.portrait = entry.basePortrait;
+            var layers = new List<Sprite>();
+            // 💡 지침을 아래, 개인 취약점을 위에 겹친다 (기획 확인 전).
+            if (isTired) AddLayer(layers, entry, GuestPortraitCatalog.TiredCondition);
+            AddLayer(layers, entry, weakness);
+            data.portraitLayers = layers.ToArray();
         }
 
         private static void AddLayer(List<Sprite> layers, GuestPortraitCatalog.Entry entry, string condition)

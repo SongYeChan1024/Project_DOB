@@ -28,6 +28,9 @@ namespace DOB.Tests
                 $"{{\"firstArrivalSeconds\":0,\"baseGuests\":{guests},\"arrivalMinSeconds\":{arrivalSeconds},\"arrivalMaxSeconds\":{arrivalSeconds}," +
                 $"\"queueCapacity\":{queue},\"waitStartScore\":2,\"scoreStepSeconds\":{scoreStep},\"leaveAfterSeconds\":{leaveAfter}}}", settings);
             GuestManager.SettingsOverride = settings;
+            // 손님 흐름 테스트는 씬의 기본 템플릿(첫 손님 = PF_Guest, 착석 보정 0)을 전제로 한다.
+            // 외형 모델 연결은 RandomGuestStandsAsTheCatalogModelForItsRaceAndJob이 따로 확인한다.
+            GuestManager.TemplateOnlyOverride = true;
         }
 
         /// <summary>씬의 호감·입소문 기준 대신 JSON으로 덮어쓴 기준을 쓴다. 적지 않은 값은 💡 시험값(기본값)이다.</summary>
@@ -55,6 +58,7 @@ namespace DOB.Tests
             if (GuestManager.SettingsOverride)
                 Object.DestroyImmediate(GuestManager.SettingsOverride);
             GuestManager.SettingsOverride = null;
+            GuestManager.TemplateOnlyOverride = false;
             if (RelationshipManager.RulesOverride)
                 Object.DestroyImmediate(RelationshipManager.RulesOverride);
             RelationshipManager.RulesOverride = null;
@@ -149,6 +153,29 @@ namespace DOB.Tests
             var reports = Object.FindAnyObjectByType<SettlementManager>().Reports;
             CollectionAssert.AreEquivalent(new[] { first.VisitId, second.VisitId }, reports.Select(r => r.VisitId).ToArray(),
                 "파견한 방문 수만큼 아침 보고");
+        }
+
+        // 무작위 손님은 종족·직업에 맞는 외형 프리팹으로 서고, 초상 id와 애니메이터(앉기)가 그 외형을 따른다 (이기혁 2026-11-30).
+        [UnityTest]
+        public IEnumerator RandomGuestStandsAsTheCatalogModelForItsRaceAndJob()
+        {
+            TestGuestRoster.Use(guests: 1);
+            GuestManager.TemplateOnlyOverride = false;
+            yield return StartFromTitle();
+            var s = FindScene();
+            yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
+            var guest = s.Guests.Agents[0];
+            var catalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            Assert.That(catalog.Find(guest.Visit.GuestName, guest.Visit.Race, guest.Visit.Job, out var entry), Is.True,
+                $"{guest.Visit.Race} {guest.Visit.Job} 외형이 목록에 있다");
+            Assert.That(entry.model, Is.Not.Null);
+            Assert.That(guest.name, Does.StartWith(entry.model.name), "목록의 외형 프리팹으로 세운다");
+            Assert.That(guest.Animator, Is.Not.Null, "외형 모델의 애니메이터를 쓴다");
+            Assert.That(guest.Visit.PortraitId, Is.EqualTo(entry.portraitId), "주문표·보고 얼굴도 같은 외형");
+            yield return GreetAndSeat(s, guest, 0);
+            yield return Until(() => guest.Move == GuestAgent.Movement.Seated, "자리에 앉음");
+            yield return null; // 애니메이터 값은 다음 프레임 갱신에서 들어간다
+            Assert.That(guest.Animator.GetBool("Seated"), Is.True, "앉으면 앉은 자세");
         }
 
         [UnityTest]
