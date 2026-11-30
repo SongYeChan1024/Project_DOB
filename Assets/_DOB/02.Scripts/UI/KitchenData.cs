@@ -69,6 +69,8 @@ namespace DOB.UI
         /// <summary>예: 1번 자리</summary>
         public string seatLabel;
         public OrderStatus status;
+        /// <summary>전에 온 적 있는 손님 (왼쪽 위 「재방문」 꼬리표).</summary>
+        public bool returning;
     }
 
     /// <summary>재료 · 양념 상자 하나.</summary>

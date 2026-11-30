@@ -201,8 +201,6 @@ namespace DOB.Manager
             hud.Guidance.transform.parent.gameObject.SetActive(startDay <= 0);
             dayHud = hud;
             kitchen.ConnectHud(hud);
-            // shortcut: BasementUI 씬의 마감 확인 버튼 오브젝트는 남아 있어 숨긴다. 씬을 정리할 때 지운다.
-            if (hud.Settle) hud.Settle.gameObject.SetActive(false);
             hud.Guestbook.Closed += Settle;
             kitchen.StartDay(economy, kitchenManager);
             kitchen.Served += RecordMeal;

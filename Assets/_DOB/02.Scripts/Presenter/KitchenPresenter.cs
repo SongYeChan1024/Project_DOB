@@ -524,7 +524,7 @@ namespace DOB.Manager
                 cookSeconds = real.CookSeconds,
                 remainingSeconds = real.RemainingSeconds,
                 orders = hasOrder
-                    ? new[] { new OrderTicketData { id = real.OrderId, guestName = real.GuestName, seatLabel = "주문", status = Status(real.State) } }
+                    ? new[] { new OrderTicketData { id = real.OrderId, guestName = real.GuestName, seatLabel = "주문", status = Status(real.State), returning = UIManager.ReturningGuest(real.OrderId) != null } }
                     : Array.Empty<OrderTicketData>(),
                 selectedOrderId = hasOrder ? real.OrderId : null,
                 ingredients = pantry.ToArray(),

@@ -51,6 +51,8 @@ namespace DOB.UI
         [SerializeField] private GameObject readyGlow;
         /// <summary>든 접시의 주인일 때 들어 올린 정도만큼 보이는 금빛.</summary>
         [SerializeField] private Graphic heldGlow;
+        /// <summary>왼쪽 위 「재방문」 꼬리표 (시안 31 ①). 처음 온 손님은 숨긴다.</summary>
+        [SerializeField] private GameObject returningTag;
 
         [Header("상태별 (대기 · 조리 중 · 완성 순서) 💡 문구 가안")]
         [SerializeField] private string[] stateWords = { "주문 대기", "조리 중", "완성!" };
@@ -121,8 +123,9 @@ namespace DOB.UI
         }
 
         /// <summary>주문서를 그린다. dishIcon이 없으면 "?"를 보인다. held면 금빛으로 들어 올린다.</summary>
-        public void Show(Sprite portrait, string guestName, Sprite dishIcon, OrderTicketState state, bool held)
+        public void Show(Sprite portrait, string guestName, Sprite dishIcon, OrderTicketState state, bool held, bool returning = false)
         {
+            if (returningTag && returningTag.activeSelf != returning) returningTag.SetActive(returning);
             face.sprite = portrait;
             face.enabled = portrait;
             if (nameText.text != guestName) nameText.text = guestName;

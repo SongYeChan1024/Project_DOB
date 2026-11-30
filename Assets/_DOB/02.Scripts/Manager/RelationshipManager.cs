@@ -43,6 +43,8 @@ namespace DOB.Manager
         private int day = 1;
 
         private AffinityRules Rules => RulesOverride ? RulesOverride : rules;
+        /// <summary>호감 기준 (화면이 누적 호감 막대 끝을 정할 때 읽는다).</summary>
+        public AffinityRules AffinityRules => Rules;
 
         /// <summary>오늘의 방명록. BeginDay 전에는 null.</summary>
         public GuestbookLog Guestbook { get; private set; }

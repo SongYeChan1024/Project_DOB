@@ -162,7 +162,7 @@ namespace DOB.UI
         }
 
         /// <summary>주문서 하나를 그린다. 처음 보는 식별자면 새로 건다. 먼저 온 순서대로 부른다.</summary>
-        public void ShowTicket(string orderId, Sprite portrait, string guestName, Sprite dishIcon, OrderTicketState state, bool held)
+        public void ShowTicket(string orderId, Sprite portrait, string guestName, Sprite dishIcon, OrderTicketState state, bool held, bool returning = false)
         {
             if (string.IsNullOrEmpty(orderId) || !ticketTemplate || !seen.Add(orderId)) return;
             if (!hung.TryGetValue(orderId, out var ticket))
@@ -172,7 +172,7 @@ namespace DOB.UI
                 hung[orderId] = ticket;
             }
             ticket.transform.SetSiblingIndex(order++ + 1); // 0번은 견본
-            ticket.Show(portrait, guestName, dishIcon, state, held);
+            ticket.Show(portrait, guestName, dishIcon, state, held, returning);
         }
 
         /// <summary>이번에 안 불린 주문서를 떼어 내고, 줄 길이에 맞춰 간격(겹침)을 정한다.</summary>

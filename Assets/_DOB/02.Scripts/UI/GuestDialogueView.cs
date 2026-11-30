@@ -78,6 +78,12 @@ namespace DOB.UI
 
         [Header("손님 정보"), SerializeField] private TMP_Text nameText;
         [SerializeField] private GameObject regularTag;
+        /// <summary>이름판 왼쪽 위 「다시 왔어요」 꼬리표 (시안 31 ②).</summary>
+        [SerializeField] private GameObject returningTag;
+        /// <summary>이름판 옆 누적 호감 줄 (귀환 보고의 호감 막대와 같은 모양). 처음 온 손님은 숨긴다.</summary>
+        [SerializeField] private GameObject affinityRow;
+        [SerializeField] private TMP_Text affinityText;
+        [SerializeField] private RectTransform affinityFill;
         [SerializeField] private TMP_Text destinationText;
         [SerializeField] private TMP_Text dialogueText;
         [SerializeField] private TextLinkClick dialogueLinks;
@@ -300,6 +306,13 @@ namespace DOB.UI
             // (단서를 찾으면 도감에만 적힌다).
             nameText.text = data.guestName;
             regularTag.SetActive(data.isRegular);
+            if (returningTag) returningTag.SetActive(data.returning);
+            if (affinityRow)
+            {
+                affinityRow.SetActive(data.affinity >= 0);
+                if (affinityText) affinityText.text = data.affinity.ToString();
+                if (affinityFill) affinityFill.anchorMax = new Vector2(Mathf.Clamp01(data.affinityRatio), affinityFill.anchorMax.y);
+            }
             destinationText.text = data.destinationLabel;
             ShowPortrait(data.portrait, data.portraitLayers);
             RefreshDialogueText(keepPage: false);

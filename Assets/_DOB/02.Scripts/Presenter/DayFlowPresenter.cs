@@ -60,6 +60,8 @@ namespace DOB.Manager
             else report.Hide();
             if (phase == DayPhase.Preparation) preparation.Show(new PreparationData(cycle.Day, gold, garlic));
             else preparation.Hide();
+            // 마감: 방명록을 E로 열어 보고 닫으면 하루가 끝난다(#79). 그 방법을 안내 띠로 알린다 (홍준우 2026-11-30)
+            if (phase == DayPhase.Closing) preparation.ShowClosing(cycle.Day);
         }
 
         // 중복 클릭·다른 단계의 요청은 DayCycle이 거절하므로 결과를 따로 처리하지 않는다.
