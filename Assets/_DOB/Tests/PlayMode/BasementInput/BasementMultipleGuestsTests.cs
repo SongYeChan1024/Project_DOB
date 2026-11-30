@@ -150,6 +150,7 @@ namespace DOB.Tests
             Assert.That(roster.Find(served.VisitId).End, Is.EqualTo(ServiceVisitEnd.Dispatched));
             Assert.That(roster.Find(served.VisitId).WaitScore, Is.Not.Null);
             Assert.That(roster.ServedGuestCount, Is.EqualTo(1));
+            CollectionAssert.AreEqual(new[] { served.VisitId }, TodaysGuestbook().Entries.Select(e => e.VisitId).ToArray(), "돌려보낸·기다리다 떠난 손님은 방명록에 글이 없다");
             Assert.That(Object.FindAnyObjectByType<SettlementManager>().TodayResults.Single().VisitId, Is.EqualTo(served.VisitId));
         }
 

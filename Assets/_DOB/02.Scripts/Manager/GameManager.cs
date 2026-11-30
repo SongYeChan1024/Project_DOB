@@ -39,6 +39,9 @@
 //              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
 //              손님 입맛과 접시(요리·양념)로 입맛 점수를 정해 명단에 서빙(대기·입맛 점수 기록)과 파견 종료를 요청한다.
 //              손님은 명단의 종료 알림으로 계단을 향한다.
+//              (김언호 2026-12-01, 이슈 #82 PR 5) 글 등록 → 방문 종료 순서를 지켜 파견 알림 때 글이 이미 있게 한다. 손님은 방명록 차례를 거쳐 계단으로 간다.
+//   방명록 작성 연결 — 하루를 열 때 응대의 작성 시작 요청을 그날 방명록의 StartWriting에, 방명록의 완성 알림을 응대의 FinishWriting에 잇는다.
+//              꺼질 때 응대를 끈 뒤 같은 방명록에서 푼다(끄는 동안 남은 손님의 작성 시작 요청이 닿도록).
 //   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
 //              같은 Δ(사유가 하나라도 있으면 0)로 방명록 작성·조리 시간과, 영업 중이면 명단의 입장·대기를 흘린다.
 //              💡 영업 시간 제한은 없다.
@@ -125,6 +128,8 @@ namespace DOB.Manager
         private FirstServiceSaveData dayStart;
         private DayCycle cycle;
         private DayFlowPresenter dayFlow;
+        // 완성 알림을 구독한 그날 방명록. 하루를 내릴 때 같은 객체에서 푼다.
+        private GuestbookLog writingLog;
         // 귀환 보고 화면의 Presenter. 임시 보고 화면이 연결돼 있으면 null이다.
         private ReturnReportPresenter returnReport;
         private int startDay = 1;
@@ -245,6 +250,7 @@ namespace DOB.Manager
                 () => (kitchen.Gold, kitchen.GarlicStock));
             service.CurrentPhase = () => Phase;
             service.OpenGuestbook = dayFlow.ShowGuestbook;
+            ConnectGuestbookWriting(relationship.Guestbook);
             try
             {
                 if (!replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
@@ -507,6 +513,26 @@ namespace DOB.Manager
             if (settlement) settlement.ReportConfirmed -= OnReportConfirmed;
         }
 
+        // 손님이 방명록 앞에 도착하면 서비스가 그 글을 시작하고, 글이 완성되면 서비스가 그 손님을 계단으로 보낸다(이슈 #82 PR 5).
+        // 서비스는 관계 총괄을 모르므로 여기서 잇는다. 하루를 열 때 그날 방명록에, 내릴 때(null) 끊는다.
+        // 이전 방명록의 구독을 먼저 풀어 다시 열려도 완성 알림이 두 번 처리되지 않게 한다.
+        private void ConnectGuestbookWriting(GuestbookLog log)
+        {
+            if (writingLog != null)
+                writingLog.EntryCompleted -= OnGuestbookLineCompleted;
+            writingLog = log;
+            if (writingLog != null)
+                writingLog.EntryCompleted += OnGuestbookLineCompleted;
+            if (service)
+                service.StartWriting = log != null ? log.StartWriting : (Func<string, bool>)null;
+        }
+
+        private void OnGuestbookLineCompleted(GuestbookEntry entry)
+        {
+            if (service)
+                service.FinishWriting(entry.VisitId);
+        }
+
         private void OnGuestEntered(string visitId) => SoundManager.Play(SoundCue.GuestEntered);
         private void OnCookFinished(string visitId) => SoundManager.Play(SoundCue.CookFinished);
         private void OnServedSound(FirstGuestKitchen.ServedMeal meal) => SoundManager.Play(SoundCue.Served);
@@ -605,6 +631,8 @@ namespace DOB.Manager
                 service.CurrentPhase = null;
                 service.OpenGuestbook = null;
             }
+            // 서비스를 끈 뒤에 끊는다. 끄는 동안 남은 손님의 글 작성 시작 요청이 방명록에 닿아야 한다.
+            ConnectGuestbookWriting(null);
         }
     }
 }

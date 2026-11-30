@@ -1,6 +1,6 @@
 // GuestAgent — 식당 안 손님 오브젝트 하나. 방문 ID와 생성된 방문 원고, 지금의 이동 목표와 배정 좌석만 가진다.
 // 호출자: GuestManager(입장 시 생성·초기화), FirstGuestService(매 프레임 목표 결정과 이동, 착석, 애니메이터 값).
-// 상태  : 방문·손님 ID, 방문 원고, 이동 단계, 좌석 번호, 외형별 착석 보정, 지난 이동의 걷기 비율, 좌석을 떠날 때의 일어나기 대기. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
+// 상태  : 방문·손님 ID, 방문 원고, 이동 단계(방명록으로·쓰는 중 포함), 좌석 번호, 외형별 착석 보정, 지난 이동의 걷기 비율, 좌석을 떠날 때의 일어나기 대기. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
 // 의사코드: 입장하면 입구에 놓고 Entering. WalkTo는 수평으로 목표를 바라보며 직선으로 걷고 도착 여부를 돌려준다.
 // (김언호 2026-11-29, 이슈 #64 6번)
 //   SitAt(좌석) — 의자 반대 방향(카메라 쪽)을 보게 돌리고, 좌석 위치에서 외형별 보정만큼 위·앞(바라보는 쪽)으로 옮긴 뒤 Seated.
@@ -22,6 +22,9 @@
 //     StandUp을 이미 봤는데 지금 아니면(또는 StandUp에서 걷기로 넘어가기 시작하면) 끝낸다.
 //     아직 StandUp에 들어가지 않았으면(Seated를 끈 다음 프레임 전) 남은 시간이 있는 동안 기다린다. 남은 시간이 다 되면 무조건 끝낸다.
 //   호출자(FirstGuestService)는 일어나는 중이면 WalkTo를 부르지 않는다. 그동안 Speed는 0이라 걷기 모션이 섞이지 않는다.
+// (김언호 2026-12-01, 이슈 #82 PR 5) 방명록: 이동 단계에 ToGuestbook(좌석 → 방명록 앞)·Writing(방명록 앞에 서서 쓰는 중)을 Seated 뒤, ToExit 앞에 둔다.
+//   좌석에서 방명록으로 떠날 때도 Leave(ToGuestbook)로 일어나기를 기다린다. Writing에서는 WalkTo를 부르지 않아 Speed가 0(서 있는 자세)이다.
+//   다 쓴 손님은 Leave(ToStairs)로 계단에 간다(앉아 있지 않으므로 일어나기 대기는 없다).
 using DOB.Systems;
 using UnityEngine;
 
@@ -30,8 +33,9 @@ namespace DOB.Manager
     /// <summary>손님 한 명의 그레이박스 직선 이동. 길찾기·충돌 회피는 하지 않는다.</summary>
     public sealed class GuestAgent : MonoBehaviour
     {
-        /// <summary>지금 걷고 있는 목표. 출구·계단에 도착하면 Gone이 되고 오브젝트를 끈다.</summary>
-        public enum Movement { Entering, Queued, Following, ToSeat, Seated, ToExit, ToStairs, Gone }
+        /// <summary>지금 걷고 있는 목표. ToGuestbook은 방명록 앞으로 걷는 중, Writing은 방명록 앞에 서서 쓰는 중. 출구·계단에 도착하면 Gone이 되고 오브젝트를 끈다.
+        /// 순서 비교(≥ ToExit = 떠나는 중)를 쓰는 곳이 있으므로 새 값은 그 뜻에 맞는 자리에 넣는다.</summary>
+        public enum Movement { Entering, Queued, Following, ToSeat, Seated, ToGuestbook, Writing, ToExit, ToStairs, Gone }
 
         /// <summary>앉을 때 좌석 위치에서 올리는 높이(m). 외형(모델)마다 다르다. 💡 하루 0.095·보리 0.205·솔 0.065 (이기혁 확인 전).</summary>
         [SerializeField] private float seatHeight;
@@ -108,7 +112,7 @@ namespace DOB.Manager
             Move = Movement.Seated;
         }
 
-        /// <summary>이동 단계를 퇴장(출구·계단)으로 바꾼다. 앉아 있었으면 일어나기를 먼저 기다린다(IsStandingUp).</summary>
+        /// <summary>이동 단계를 좌석을 떠남(출구·계단·방명록)으로 바꾼다. 앉아 있었으면 일어나기를 먼저 기다린다(IsStandingUp).</summary>
         internal void Leave(Movement to)
         {
             if (Move == Movement.Seated)

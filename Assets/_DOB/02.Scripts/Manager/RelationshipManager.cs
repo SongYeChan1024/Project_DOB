@@ -16,7 +16,8 @@
 //     스냅샷의 단서로 ClueLog를 새로 열고, 수동 저장의 진행에 그날 찾은 단서가 있으면 오늘 찾은 단서로 다시 넣는다.
 //   RecordClue — 응대 화면에서 찾은 단서를 보관한다. 같은 손님의 같은 단서는 한 번만 남는다(false).
 //   RecordMeal — 서빙이 끝난 방문의 글을 등록한다. 방명록이 열리지 않았거나 중복 방문이면 false.
-//   Tick — 정지 중이 아닐 때 GameManager가 넘긴 시간만큼 글 작성을 진행한다.
+//     (김언호 2026-12-01, 이슈 #82 PR 5) 등록만 한다. 작성은 손님이 방명록 앞에 도착할 때 시작한다(GameManager가 응대를 Guestbook.StartWriting에 잇는다).
+//   Tick — 정지 중이 아닐 때 GameManager가 넘긴 시간만큼 작성을 시작한 글을 진행한다.
 //   SettleDay(명단의 방문, 오늘의 방문 결과) — 이미 정산했으면 보관한 결과를 그대로 돌려준다(저장 재시도에도 값이 같다).
 //     처음이면 AffinityJudge로 방문 호감을 확정하고(입맛은 서빙 때 명단에 기록한 값), S·N을 집계해 다음 영업의 추가 인원을 정해 보관한다.
 //     결과 기록이 없는 파견 방문은 빠지고 오류 로그를 남긴다(정산은 막지 않는다).
@@ -107,11 +108,11 @@ namespace DOB.Manager
             settledAffinities = null;
         }
 
-        /// <summary>서빙이 끝난 방문의 방명록 글을 등록한다.</summary>
+        /// <summary>서빙이 끝난 방문의 방명록 글을 등록한다. 작성 시간은 손님이 쓰기 시작한 뒤에 흐른다.</summary>
         public bool RecordMeal(string guestId, string visitId, string guestName, string line) =>
             Guestbook != null && Guestbook.TryBegin(guestId, visitId, guestName, line);
 
-        /// <summary>방명록 작성 시간을 흘린다. 정지 중이면 0을 넘긴다.</summary>
+        /// <summary>작성을 시작한 방명록 글의 시간을 흘린다. 정지 중이면 0을 넘긴다.</summary>
         public void Tick(float deltaSeconds) => Guestbook?.Tick(deltaSeconds);
 
         /// <summary>오늘 끝난 방문의 호감과 다음 영업의 입소문 추가 인원을 한 번 확정하고 명부에 반영한다. 다시 불리면 처음 값을 돌려준다.</summary>

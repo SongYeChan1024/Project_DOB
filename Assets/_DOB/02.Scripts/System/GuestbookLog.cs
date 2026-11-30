@@ -1,11 +1,14 @@
 // =====================================================================
 // GuestbookLog — 그날의 방명록 글과 지난 날의 완성된 글 (순수 C#)
-// 호출자 : RelationshipManager (TryBegin, Tick), GameManager·DayFlowPresenter (AllComplete, Entries, EntryCompleted)
-// 상태   : 방문별 글(손님 ID·방문 ID·이름·소감·남은 작성 시간·완성 여부), 지난 날의 완성된 글(Past, 읽기 전용)
+// 호출자 : RelationshipManager (TryBegin, Tick), GameManager (StartWriting, AllComplete, EntryCompleted, Restore), DayFlowPresenter (Entries)
+// 상태   : 방문별 글(손님 ID·방문 ID·이름·소감·남은 작성 시간·작성 시작 여부), 지난 날의 완성된 글(Past, 읽기 전용)
 // 의사코드:
-//   TryBegin — 서빙이 끝난 방문의 글을 '작성 중'으로 등록한다. 같은 방문은 두 번 등록하지 않는다.
-//   Tick(초) — 작성 중인 글의 남은 시간을 줄이고, 0이 되면 완성으로 바꿔 한 번 알린다.
+//   TryBegin — 서빙이 끝난 방문의 글을 등록한다. 같은 방문은 두 번 등록하지 않는다.
+//     (김언호 2026-12-01, 이슈 #82 PR 5) 등록만 하고 작성은 시작하지 않는다. 쓰는 시간이 0이면 등록과 동시에 완성되고 알린다.
+//   StartWriting(방문) — 손님이 방명록 앞에 도착했거나(또는 갈 수 없어) 작성을 시작한다. 없는 방문·이미 시작했거나 완성된 글이면 false.
+//   Tick(초) — 작성을 시작한 글의 남은 시간만 줄이고, 0이 되면 완성으로 바꿔 한 번 알린다. 시작하지 않은 글은 기다린다.
 //   AllComplete — 등록된 글이 모두 완성됐는지. 돌려보낸 손님은 글이 없으므로 막지 않는다.
+//   Restore — 수동 저장의 글을 남은 시간과 함께 시작한 상태로 다시 등록한다. 시작 여부는 저장하지 않는다(복원된 방문에는 손님이 없다).
 //   (김언호 2026-11-30) Past — 일차 시작 저장에서 받은 지난 날의 글. 작성 시간·완성 판정·수동 저장 진행에 들지 않는다.
 //   Archive — 지난 글 뒤에 오늘 완성된 글을 붙인 목록. 마감 정산이 다음 일차 시작 저장에 넘긴다. 💡 보관 일수 제한은 없다(송예찬 확정 전).
 // =====================================================================
@@ -24,6 +27,8 @@ namespace DOB.Systems
         public string Line { get; }
         public bool IsComplete => RemainingSeconds <= 0f;
         internal float RemainingSeconds { get; set; }
+        // 손님이 쓰기 시작했는지. 시작한 글만 시간이 흐른다.
+        internal bool Started { get; set; }
 
         internal GuestbookEntry(string guestId, string visitId, string guestName, string line, float writeSeconds)
         {
@@ -82,7 +87,7 @@ namespace DOB.Systems
             return all;
         }
 
-        /// <summary>서빙이 끝난 방문의 글을 등록한다. ID가 비었거나 이미 등록한 방문이면 false.</summary>
+        /// <summary>서빙이 끝난 방문의 글을 작성 전 상태로 등록한다. 쓰는 시간이 0이면 바로 완성된다. ID가 비었거나 이미 등록한 방문이면 false.</summary>
         public bool TryBegin(string guestId, string visitId, string guestName, string line)
         {
             if (string.IsNullOrEmpty(guestId) || string.IsNullOrEmpty(visitId))
@@ -97,27 +102,38 @@ namespace DOB.Systems
             return true;
         }
 
+        /// <summary>그 방문의 글 작성을 시작한다. 이후 Tick이 남은 시간을 줄인다. 없는 방문이거나 이미 시작·완성한 글이면 false.</summary>
+        public bool StartWriting(string visitId)
+        {
+            var entry = entries.Find(e => e.VisitId == visitId);
+            if (entry == null || entry.Started || entry.IsComplete)
+                return false;
+            entry.Started = true;
+            return true;
+        }
+
         /// <summary>수동 저장용. 등록 순서의 글과 남은 작성 시간.</summary>
         public List<GuestbookProgress> Snapshot() =>
             entries.ConvertAll(e => new GuestbookProgress(e.GuestId, e.VisitId, e.GuestName, e.Line, e.RemainingSeconds));
 
-        /// <summary>저장 복원용. 남은 작성 시간까지 그대로 글을 다시 등록한다. 완성 알림은 보내지 않는다. 빈 ID·중복이면 false.</summary>
+        /// <summary>저장 복원용. 남은 작성 시간까지 그대로, 작성을 시작한 상태로 다시 등록한다. 완성 알림은 보내지 않는다. 빈 ID·중복이면 false.</summary>
         public bool Restore(string guestId, string visitId, string guestName, string line, float remainingSeconds)
         {
             if (string.IsNullOrEmpty(guestId) || string.IsNullOrEmpty(visitId) || entries.Exists(e => e.VisitId == visitId))
                 return false;
-            entries.Add(new GuestbookEntry(guestId, visitId, guestName, line, remainingSeconds));
+            // 복원된 방문에는 손님 오브젝트가 없어 걸어갈 사람이 없으므로 곧바로 시간이 흐르게 한다.
+            entries.Add(new GuestbookEntry(guestId, visitId, guestName, line, remainingSeconds) { Started = true });
             return true;
         }
 
-        /// <summary>작성 중인 글의 시간을 흘린다. 정지 중이면 0을 넘긴다.</summary>
+        /// <summary>작성을 시작한 글의 시간을 흘린다. 정지 중이면 0을 넘긴다.</summary>
         public void Tick(float deltaSeconds)
         {
             if (deltaSeconds <= 0f)
                 return;
             foreach (var entry in entries)
             {
-                if (entry.IsComplete)
+                if (entry.IsComplete || !entry.Started)
                     continue;
                 entry.RemainingSeconds -= deltaSeconds;
                 if (entry.IsComplete)
