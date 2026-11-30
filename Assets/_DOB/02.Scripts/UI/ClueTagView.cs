@@ -34,12 +34,14 @@ namespace DOB.UI
         //           줄였으면 마우스 상자에 전체 이름 · 위험을 넣고, 안 줄였으면 상자를 띄우지 않는다.
         //           맨 앞에는 위험 아이콘, 모르면 (?) 동그라미를 둔다.
         /// <summary>태그 글자 · 색 · 아이콘을 정한다. 위험을 모르면 (?)로 보인다. 긴 단서 이름은 줄여 보인다.</summary>
-        public void Set(string tag, string risk, Color color, Sprite riskIcon = null)
+        /// <param name="tintName">단서 이름까지 color로 칠한다 (위험을 낮추는 단서, 시안 낮춤단서 A안).</param>
+        public void Set(string tag, string risk, Color color, Sprite riskIcon = null, bool tintName = false)
         {
             string riskText = string.IsNullOrEmpty(risk) ? "?" : risk;
             string hex = ColorUtility.ToHtmlStringRGB(color);
             string shown = Shorten(tag, maxTagChars);
-            label.text = $"[{shown}]<color=#{hex}>({riskText})</color>";
+            string name = tintName ? $"<color=#{hex}>[{shown}]</color>" : $"[{shown}]";
+            label.text = $"{name}<color=#{hex}>({riskText})</color>";
             outline.color = color;
             if (hover) hover.Set(shown != tag ? tag : null, shown != tag ? $"({riskText})" : null);
             if (icon)
