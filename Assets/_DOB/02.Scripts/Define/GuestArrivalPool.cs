@@ -19,6 +19,11 @@ namespace DOB.Define
         [SerializeField, Range(0f, 1f)] private float tiredChance;
         [SerializeField, Range(0f, 1f)] private float weaknessChance;
 
+        /// <summary>뽑을 수 있는 종족 이름. 외형 표가 모든 조합을 갖췄는지 검사할 때 읽는다.</summary>
+        public System.Collections.Generic.IReadOnlyList<string> Races => races;
+        /// <summary>뽑을 수 있는 직업 이름.</summary>
+        public System.Collections.Generic.IReadOnlyList<string> Jobs => jobs;
+
         /// <summary>신규 손님의 고정 신원을 뽑는다. excludedNames에 든 이름은 후보가 남아 있는 동안 뽑지 않는다.</summary>
         public GuestRecord DrawIdentity(string guestId, int day, System.Random random, System.Collections.Generic.ICollection<string> excludedNames = null)
         {

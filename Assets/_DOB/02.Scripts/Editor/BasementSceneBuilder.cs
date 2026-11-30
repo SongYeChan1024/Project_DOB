@@ -123,7 +123,7 @@ namespace DOB.Editor
             var service = (Behaviour)ComponentOn(flow, "FirstGuestService");
             service.enabled = false;
             var guests = ComponentOn(systems,"GuestManager");
-            Wire(guests, ("settings",ServiceRosterSettings()), ("template",guest.transform));
+            Wire(guests, ("settings",ServiceRosterSettings()), ("bodies",Asset<ScriptableObject>(GuestBodyCatalogPath)), ("template",guest.transform));
             Wire(service, ("player",player.transform), ("guests",guests), ("worldCamera",camera),
                 ("zoom", Asset<ScriptableObject>("08.Data/SO_GuestCloseUp.asset")));
             var kitchen = (Behaviour)ComponentOn(Child("CookingConnections", systems.transform),"FirstGuestKitchen");
@@ -424,8 +424,10 @@ namespace DOB.Editor
         }
 
         private const string ServiceRosterPath = "08.Data/SO_ServiceRoster.asset";
+        private const string GuestBodyCatalogPath = "08.Data/SO_GuestBodyCatalog.asset";
 
-        // 이미 있는 Basement 씬에 여러 손님 명단(GuestManager)과 영업 손님 기준값만 연결한다. 손님 템플릿은 첫 손님 서비스의 기존 PF_Guest다.
+        // 이미 있는 Basement 씬에 여러 손님 명단(GuestManager)과 영업 손님 기준값·외형 표만 연결한다.
+        // 기본 외형 템플릿은 기존 PF_Guest다(외형 표에 대응 외형이 없을 때만 복제).
         [MenuItem("DOB/Basement/여러 손님 연결 추가")]
         public static void AddGuestRoster()
         {
@@ -438,7 +440,7 @@ namespace DOB.Editor
             if (!service || !guest) throw new InvalidOperationException("Basement의 첫 손님 서비스와 RuntimeCharacters/PF_Guest를 확인하세요.");
             var guests = game.GetComponent<DOB.Manager.GuestManager>();
             if (!guests) guests = game.gameObject.AddComponent<DOB.Manager.GuestManager>();
-            Wire(guests,("settings",ServiceRosterSettings()),("template",guest));
+            Wire(guests,("settings",ServiceRosterSettings()),("bodies",Asset<ScriptableObject>(GuestBodyCatalogPath)),("template",guest));
             Wire(service,("guests",guests));
             Wire(game,("guests",guests));
             Save("Basement");

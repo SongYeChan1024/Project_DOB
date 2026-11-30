@@ -142,7 +142,8 @@ namespace DOB.Tests
             var layout = FindLayout();
             var player = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects().Single(root => root.name == "RuntimeCharacters")
                 .transform.Find("PF_Player");
-            var guest = player.parent.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             var dialogue = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             var service = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>();
             var controls = UnityEngine.Object.FindAnyObjectByType<FirstGuestControls>();
@@ -225,7 +226,8 @@ namespace DOB.Tests
             var layout = FindLayout();
             var player = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects().Single(root => root.name == "RuntimeCharacters")
                 .transform.Find("PF_Player");
-            var guest = player.parent.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             var dialogue = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             var service = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>();
             PairWithTestDevices(player.GetComponent<PlayerInput>());
@@ -281,7 +283,8 @@ namespace DOB.Tests
             var runtime = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects()
                 .Single(item => item.name == "RuntimeCharacters").transform;
             var player = runtime.Find("PF_Player").GetComponent<CharacterController>();
-            var guest = runtime.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             var camera = Camera.main.transform;
             // 전경은 플레이어를 따라가는 추적 카메라다. 줌아웃 뒤 메인 카메라가 그 카메라와 같은 자리로 돌아오는지 본다.
             var overhead = GameObject.Find("FollowCamera").transform;
@@ -354,7 +357,13 @@ namespace DOB.Tests
             Assert.That(service.TryInteract(), Is.False, "의자로 걷는 동안 중복 착석");
             yield return Until(() => service.IsSeated, "의자에 도착");
             Assert.That(service.SeatedAt, Is.SameAs(chosen));
-            Assert.That(Vector3.Distance(guest.position, chosen.position), Is.LessThan(0.01f));
+            // 손님은 외형 프리팹의 착석 보정만큼 의자 반대 방향·위·앞으로 옮겨 앉는다(GuestAgent.SitAt).
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var agent = guest.GetComponent<GuestAgent>();
+            float seatHeight = (float)typeof(GuestAgent).GetField("seatHeight", flags).GetValue(agent);
+            float seatForward = (float)typeof(GuestAgent).GetField("seatForward", flags).GetValue(agent);
+            var back = Vector3.ProjectOnPlane(-chosen.forward, Vector3.up).normalized;
+            Assert.That(Vector3.Distance(guest.position, chosen.position + Vector3.up * seatHeight + back * seatForward), Is.LessThan(0.01f));
             Assert.That(notifications, Is.EqualTo(1));
 
             Assert.That(service.TryDepartForDungeon("stale_visit"), Is.False);
@@ -402,7 +411,8 @@ namespace DOB.Tests
             var layout = FindLayout();
             var player = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects().Single(root => root.name == "RuntimeCharacters")
                 .transform.Find("PF_Player");
-            var guest = player.parent.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             var body = player.GetComponent<CharacterController>();
             var dialogue = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             var service = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>();
@@ -502,6 +512,13 @@ namespace DOB.Tests
 
         private static RestaurantLayout FindLayout() => SceneManager.GetSceneByName(BasementComposition.RestaurantScene).GetRootGameObjects()
             .Single(root => root.name == "LayoutAnchors").GetComponent<RestaurantLayout>();
+
+        // 손님은 입장할 때 외형 프리팹으로 생성된다(씬의 PF_Guest는 꺼 둔 기본 외형). 첫 손님은 GuestManager의 첫 에이전트다.
+        private static Transform FirstGuest()
+        {
+            var guests = UnityEngine.Object.FindAnyObjectByType<GuestManager>();
+            return guests && guests.Agents.Count > 0 ? guests.Agents[0].transform : null;
+        }
 
         private static IEnumerator Until(Func<bool> condition, string step)
         {

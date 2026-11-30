@@ -100,7 +100,8 @@ namespace DOB.Tests
             var actors = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects()
                 .Single(obj => obj.name == "RuntimeCharacters").transform;
             var player = actors.Find("PF_Player").GetComponent<CharacterController>();
-            var guest = actors.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             string firstVisit = service.VisitId;
             var visit = service.CurrentVisit;
             Assert.That(visit, Is.Not.Null);
@@ -466,7 +467,8 @@ namespace DOB.Tests
             var hud = UnityEngine.Object.FindAnyObjectByType<BasementHud>();
             var actors = SceneManager.GetSceneByName(BasementComposition.BaseScene).GetRootGameObjects()
                 .Single(obj => obj.name == "RuntimeCharacters").transform;
-            var guest = actors.Find("PF_Guest");
+            yield return Until(() => FirstGuest() != null, "첫 손님 생성");
+            var guest = FirstGuest();
             yield return Until(() => guest.position == layout.GreetingPoint.position, "2일차 손님 입장");
             Place(actors.Find("PF_Player").GetComponent<CharacterController>(), layout.GreetingPoint.position + Vector3.right * .9f);
             yield return Until(() => hud.Guidance.text.Contains("손님을 맞이"), "E 응대 가능 안내");
@@ -742,6 +744,13 @@ namespace DOB.Tests
         }
 
         private void RecordScene(Scene scene, LoadSceneMode mode) => loadedScenes.Add(scene.name);
+
+        // 손님은 입장할 때 외형 프리팹으로 생성된다(씬의 PF_Guest는 꺼 둔 기본 외형). 첫 손님은 GuestManager의 첫 에이전트다.
+        private static Transform FirstGuest()
+        {
+            var guests = UnityEngine.Object.FindAnyObjectByType<GuestManager>();
+            return guests && guests.Agents.Count > 0 ? guests.Agents[0].transform : null;
+        }
 
         private static IEnumerator Until(Func<bool> condition, string step)
         {

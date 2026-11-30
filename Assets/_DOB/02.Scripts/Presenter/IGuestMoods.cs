@@ -1,7 +1,9 @@
 // =====================================================================
 // IGuestMoods — 손님 머리 위 말풍선(GuestBubblePresenter)이 읽는 약속 (시안 10)
-// 역할   : 손님마다 위치 · 지금 상태(기다림 · 서빙 직후 · 퇴장) · 기다린 비율 · 대기 점수 구간 · 맛 소감만 알려 준다.
+// 역할   : 손님마다 위치 · 지금 상태(기다림 · 서빙 직후 · 퇴장) · 기다린 비율 · 대기 점수 구간 · 맛 소감 · 퇴장 사유만 알려 준다.
 //          대기 시간 · 점수 · 떠남 판정은 구현하는 쪽(ServiceRoster)만 계산한다. 화면은 기준 초(10 · 20 · 30초)를 모른다.
+//          퇴장 사유(식사 후 · 돌려보냄 · 기다리다 떠남)는 방문 명단이 확정한 값을 그대로 전한다. 화면이 스스로 판정하지 않는다.
+//          (김언호 2026-11-30, 이슈 #82 PR 1 — 사유별 불평 문장은 홍준우 인계)
 // 구현   : 💡 FirstGuestService (+ ServiceRoster). 김언호
 // 연결   : 구현하는 쪽이 켜질 때 UIManager.ConnectGuestMoods, 꺼질 때 DisconnectGuestMoods
 // 비고   : 공동 인터페이스 — 바꿀 때는 김언호 · 홍준우가 서로 리뷰한다.
@@ -41,5 +43,7 @@ namespace DOB.Manager
         int WaitScoreAt(int index);
         /// <summary>퇴장 표정. Leaving일 때만 읽는다.</summary>
         TasteReaction ReactionAt(int index);
+        /// <summary>그 방문이 어떻게 끝났는지(Dispatched 식사 후 · SentHome 돌려보냄 · WaitedOut 기다리다 떠남). 방문이 없거나 끝나지 않았으면 None.</summary>
+        DOB.Define.ServiceVisitEnd EndAt(int index);
     }
 }
