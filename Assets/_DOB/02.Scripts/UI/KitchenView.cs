@@ -9,6 +9,7 @@
 // 의사코드
 // [열기]    화면을 켜고 서서히 나타남 → Show로 전체 그림
 // [Show]    주문서 · 재료 상자 · 양념 상자 · 냄비 접시 · 결과 카드 · 단추를 새 데이터로 다시 그림
+//           결과 카드 비교 줄: 손님이 앉은 자리의 소품 효과가 든 축은 마지막 채운 칸을 금색 + 「자리 +1」 (seatEffect)
 //           조리 중 · 완성이면 재료 상자를 흐리게 하고 못 누르게 한다
 // [넣기]    (시안 16 ①) 누른 재료가 실제로 냄비에 들어가면(다음 Show에서 냄비 칸 수가 늘면) 그 그림이 곡선으로 냄비에 톡 떨어지고
 //           냄비가 출렁 + 김 한 번 + 그 냄비 칸이 톡. 거절돼 칸 수가 그대로면 아무 연출도 없다
@@ -412,7 +413,7 @@ namespace DOB.UI
                 int need = 0, have = 0;
                 foreach (var r in risks) if (r.risk == Risks[axis]) need += r.amount;
                 foreach (var e in preview.effects) if (e.name == Effects[axis]) have += e.value;
-                DrawCompareRow(axis, need, have);
+                DrawCompareRow(axis, need, have, have > 0 && preview.seatEffect == Effects[axis]);
             }
 
             for (int i = 0; i < stars.Length; i++)
@@ -426,7 +427,8 @@ namespace DOB.UI
             if (axis >= 0 && !rows.Contains(axis)) rows.Add(axis);
         }
 
-        private void DrawCompareRow(int axis, int need, int have)
+        // fromSeat: 채운 칸 중 마지막 하나가 손님이 앉은 자리의 소품 효과 (금색 칸 + 「자리 +1」, 시안 자리효과 a)
+        private void DrawCompareRow(int axis, int need, int have, bool fromSeat = false)
         {
             var row = Spawn(compareRowTemplate, compareList);
             var color = PrepPalette.For(Risks[axis]);
@@ -440,7 +442,7 @@ namespace DOB.UI
             // 이 축의 손님 위험을 아직 모르면 칸 대신 - 표시
             row.transform.Find("Risk").GetComponent<TMP_Text>().text = need == 0 ? "-" : Pips(need);
             var effect = row.transform.Find("Effect").GetComponent<TMP_Text>();
-            effect.text = Pips(have);
+            effect.text = fromSeat ? SeatPips(have) : Pips(have);
             effect.color = color;
             var verdict = row.transform.Find("Verdict").GetComponent<TMP_Text>();
             // 손님 위험을 모르면(0) 판정 글자를 비워 둔다
@@ -453,6 +455,14 @@ namespace DOB.UI
         {
             int total = Mathf.Max(3, filled);
             return new string('■', filled) + new string('□', total - filled);
+        }
+
+        // 자리 효과가 든 칸: 마지막 채운 칸을 금색으로, 뒤에 작은 초록 「자리 +1」
+        private static string SeatPips(int filled)
+        {
+            int total = Mathf.Max(3, filled);
+            return new string('■', filled - 1) + "<color=#E0A238>■</color>" + new string('□', total - filled)
+                + " <size=60%><color=#3F7A33>자리 +1</color></size>";
         }
 
         // =================================================================

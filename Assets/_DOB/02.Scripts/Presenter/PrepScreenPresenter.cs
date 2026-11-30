@@ -21,7 +21,7 @@
 // [열기]      표시 데이터를 만들어 화면을 연다
 // [결제]      (양념 id → 개수)를 받아 EconomyManager.Buy 요청 → 성공이면 새 데이터로 다시 그림, 거절이면 사유 안내
 //             (금화 부족 · 시장 닫힘 · 팔지 않는 물건 · 없는 양념 · 빈 장바구니). 연결이 없으면 더미로 계산
-// [개량]      개량 id로 요청 → 다시 그림
+// [개량]      개량 id로 요청 → 다시 그림. 화구는 KitchenManager, 좌석 · 자리 소품은 GameManager.TryBuySeat · TryBuyProp(사면 식당에 바로 보임)
 // [문 열기]   화면을 닫고 UIManager에 영업 시작을 알린다
 // =====================================================================
 using System;
@@ -72,6 +72,7 @@ namespace DOB.Manager
                 if (view.Market) { view.Market.PurchaseRequested += OnPurchase; view.Market.CloseClicked += Close; }
                 if (view.Notebook) view.Notebook.CloseClicked += Close;
                 if (view.Upgrade) { view.Upgrade.UpgradeRequested += OnUpgrade; view.Upgrade.CloseClicked += Close; }
+                if (view.SeatProps) { view.SeatProps.UpgradeRequested += OnUpgrade; view.SeatProps.CloseClicked += Close; }
                 if (view.DoorSign) { view.DoorSign.OpenClicked += OnOpenBusiness; view.DoorSign.CancelClicked += Close; }
             }
             UIManager.RegisterPrepScreen(this);
@@ -84,6 +85,7 @@ namespace DOB.Manager
                 if (view.Market) { view.Market.PurchaseRequested -= OnPurchase; view.Market.CloseClicked -= Close; }
                 if (view.Notebook) view.Notebook.CloseClicked -= Close;
                 if (view.Upgrade) { view.Upgrade.UpgradeRequested -= OnUpgrade; view.Upgrade.CloseClicked -= Close; }
+                if (view.SeatProps) { view.SeatProps.UpgradeRequested -= OnUpgrade; view.SeatProps.CloseClicked -= Close; }
                 if (view.DoorSign) { view.DoorSign.OpenClicked -= OnOpenBusiness; view.DoorSign.CancelClicked -= Close; }
             }
             UIManager.UnregisterPrepScreen(this);
@@ -160,12 +162,17 @@ namespace DOB.Manager
 
         private void OnUpgrade(string upgradeId)
         {
-            // 실제 게임: 화구 추가만 있다 (KitchenManager가 금화를 받고 화구를 늘림). 다른 개량은 F8 후속이라 카드가 잠겨 있어 오지 않는다
+            // 실제 게임: 화구 추가(KitchenManager) · 좌석 늘리기 · 자리 소품(GameManager가 사고 바로 식당에 보임, #95).
+            // 화덕 · 양념 선반은 F8 후속이라 카드가 잠겨 있어 오지 않는다. 거절이면 카드는 그대로 (값은 백엔드가 정한다)
             if (UIManager.Economy is EconomyManager economy)
             {
-                if (upgradeId == Burner && UIManager.KitchenRules is KitchenManager kitchen
-                    && kitchen.TryBuyBurner(economy) == PurchaseResult.Purchased)
-                    view.Refresh(BuildData());
+                var game = BasementComposition.Current ? BasementComposition.Current.Game : null;
+                PurchaseResult result;
+                if (upgradeId == Burner && UIManager.KitchenRules is KitchenManager kitchen) result = kitchen.TryBuyBurner(economy);
+                else if (upgradeId == Seat && game) result = game.TryBuySeat();
+                else if (game && economy.PropOffers.Any(p => p.Id == upgradeId)) result = game.TryBuyProp(upgradeId);
+                else return;
+                if (result == PurchaseResult.Purchased) view.Refresh(BuildData());
                 return;
             }
             // 더미: 금화를 빼고 단계를 올린다 (테스트 씬)
@@ -202,6 +209,7 @@ namespace DOB.Manager
                 recipes = book,
                 recipeTotal = book.Length,
                 upgrades = BuildUpgrades(),
+                seatProps = BuildSeatProps(),
                 floors = BuildFloors(),
                 races = new[]
                 {
@@ -211,12 +219,12 @@ namespace DOB.Manager
                 },
                 jobs = new[] { "전사", "마법사", "도적", "사제", "광부", "궁수" }
                     .Select(n => new CodexItemData { name = n }).ToArray(),
-                // TODO(계약): 좌석은 좌석 개량 기능이 생기면 실제 값으로 (손님 수 · 화구 · 가진 재료는 연결됨)
+                // 손님 수 · 좌석(EconomyManager.OwnedSeats, #95) · 화구 · 가진 재료는 실제 값
                 doorStats = new[]
                 {
                     // 실제 게임: 오늘 명단(재방문 + 입소문 신규, GuestManager.PrepareDay가 정함)의 인원을 그대로 쓴다
                     new DoorStatData { label = "오늘 손님", value = UIManager.Guests ? $"{UIManager.Guests.TodaysGuests.Count}명" : "6명" },
-                    new DoorStatData { label = "좌석", value = $"{3 + upgradeLevels["seat"]}석" },
+                    new DoorStatData { label = "좌석", value = $"{(UIManager.Economy is EconomyManager e && e.Seats != null ? e.OwnedSeats : 3 + upgradeLevels[Seat])}석" },
                     new DoorStatData { label = "화구", value = $"{Burners}개" },
                 },
                 doorSpices = spices.Where(sp => sp.owned > 0)
@@ -437,7 +445,53 @@ namespace DOB.Manager
                     picture = i < upgradePictures.Length ? upgradePictures[i] : null,
                 };
             }
+            // 실제 게임: 좌석 늘리기는 EconomyManager의 좌석 값으로 열어 둔다 (#95). 시작 좌석 수는 SO_SeatUpgrades
+            var rules = Define.SeatUpgradeRules.Load();
+            if (UIManager.Economy is EconomyManager economy && economy.Seats != null && rules)
+            {
+                var seat = result[1];
+                int owned = economy.OwnedSeats;
+                int? next = economy.NextSeatPrice;
+                seat.level = owned - rules.StartSeats;
+                seat.maxLevel = economy.MaxSeats - rules.StartSeats;
+                seat.price = next ?? 0;
+                seat.canBuy = next.HasValue && next.Value <= Gold;
+                seat.detail = next.HasValue ? $"{owned}석 → {owned + 1}석" : null;
+            }
             return result;
+        }
+
+        private const string Seat = "seat";
+
+        // 💡 자리 소품 이름 · 이유 (기획 4-5 「자리 효과」 표). 자리 · 효과 · 가격 · 소유는 EconomyManager.PropOffers(SO_SeatUpgrades)를 그대로 쓴다
+        private static readonly Dictionary<string, (string name, string why)> PropText = new Dictionary<string, (string, string)>
+        {
+            ["Curtain"] = ("바람 드는 창가", "더위에 강해진다"),
+            ["HerbPot"] = ("약초 화분", "약초 향이 해독을 돕는다"),
+            ["GlowLamp"] = ("빛나는 장식", "어둠 속에서도 앞이 보인다"),
+            ["Stove"] = ("난로", "몸을 데운다"),
+            ["Sofa"] = ("푹신한 소파", "푹 쉰다"),
+            ["Booth"] = ("조용한 칸막이", "소리에 귀가 트인다"),
+        };
+
+        // 자리 소품 카드: 자리 번호 순. 아직 없는 좌석의 소품은 「좌석을 늘리면 열려요」, 산 소품은 「놓음」
+        // shortcut: 연결이 없는 테스트 씬(더미)에서는 소품 카드를 비워 둔다, 더미 구매가 필요해지면 SO_SeatUpgrades로 더미 목록을 만든다
+        // 소품 그림은 T_UI_Prop{소품 id} (예: T_UI_PropHerbPot)를 itemIcons에 넣으면 카드 왼쪽 그림 칸에 뜬다. 없으면 빈 점선 칸
+        private UpgradeItemData[] BuildSeatProps()
+        {
+            if (!(UIManager.Economy is EconomyManager economy)) return Array.Empty<UpgradeItemData>();
+            return economy.PropOffers.OrderBy(p => p.Seat).Select(p =>
+            {
+                var text = PropText.TryGetValue(p.Id, out var t) ? t : (name: p.Id, why: (string)null);
+                return new UpgradeItemData
+                {
+                    id = p.Id, name = text.name, effect = $"{p.Seat}번 자리 · {p.Effect} +1", detail = text.why,
+                    level = p.Owned ? 1 : 0, maxLevel = 1, price = p.Price,
+                    canBuy = p.ForSale && !p.Owned && p.Price <= Gold,
+                    verb = "놓기", doneLabel = "놓음", lockReason = p.ForSale ? null : "좌석을 늘리면 열려요",
+                    picture = Icon("Prop" + p.Id),
+                };
+            }).ToArray();
         }
 
         // 기획 11장 레시피 표 (처음엔 기본 레시피 3개만 열림). id는 요리 그림 이름과 같게 (T_UI_Dish + id)

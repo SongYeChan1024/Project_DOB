@@ -1,6 +1,6 @@
 // GuestAgent — 식당 안 손님 오브젝트 하나. 방문 ID와 생성된 방문 원고, 지금의 이동 목표와 배정 좌석만 가진다.
 // 호출자: GuestManager(입장 시 생성·초기화), FirstGuestService(매 프레임 목표 결정과 이동, 착석, 애니메이터 값).
-// 상태  : 방문·손님 ID, 방문 원고, 이동 단계, 좌석 번호, 외형별 착석 보정, 지난 이동의 걷기 비율. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
+// 상태  : 방문·손님 ID, 방문 원고, 이동 단계, 좌석 번호, 외형별 착석 보정, 지난 이동의 걷기 비율, 좌석을 떠날 때의 일어나기 대기. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
 // 의사코드: 입장하면 입구에 놓고 Entering. WalkTo는 수평으로 목표를 바라보며 직선으로 걷고 도착 여부를 돌려준다.
 // (김언호 2026-11-29, 이슈 #64 6번)
 //   SitAt(좌석) — 의자 반대 방향(카메라 쪽)을 보게 돌리고, 좌석 위치에서 외형별 보정만큼 위·앞(바라보는 쪽)으로 옮긴 뒤 Seated.
@@ -14,6 +14,14 @@
 //     WalkTo — 실제 수평 속도(m/s) = 이동 거리 / dt도 기억한다.
 //     Animate — 걷는 중(비율 > 0)이면 WalkRate = 실제 속도 / (walkClipSpeed × 애니메이터 humanScale), 아니면 1(서기 클립은 원래 속도).
 //       휴머노이드가 아니거나 walkClipSpeed가 0 이하면 1. WalkRate 파라미터가 없는 컨트롤러는 건너뛴다.
+// (이기혁 2026-11-30) 떠날 때 일어나기: 좌석을 떠나는 순간 바로 걸으면 StandUp 모션이 재생되는 동안 몸이 미끄러졌다.
+//   Leave(목표) — 앉아 있었으면 "일어나는 중"을 시작한다(남은 최대 시간 = standUpMaxSeconds, StandUp을 아직 못 봄). 이동 단계는 목표로 바꾼다.
+//   IsStandingUp(dt) — 일어나는 중이 아니면 false. 남은 시간을 dt만큼 줄이고:
+//     애니메이터가 없거나 꺼졌거나 StandUp 상태가 없는 컨트롤러면 기다리지 않고 끝낸다.
+//     지금 StandUp이고 다음 상태로 넘어가는 중이 아니면, 또는 StandUp으로 넘어가는 중이면 → 본 것으로 기억하고 계속 기다린다.
+//     StandUp을 이미 봤는데 지금 아니면(또는 StandUp에서 걷기로 넘어가기 시작하면) 끝낸다.
+//     아직 StandUp에 들어가지 않았으면(Seated를 끈 다음 프레임 전) 남은 시간이 있는 동안 기다린다. 남은 시간이 다 되면 무조건 끝낸다.
+//   호출자(FirstGuestService)는 일어나는 중이면 WalkTo를 부르지 않는다. 그동안 Speed는 0이라 걷기 모션이 섞이지 않는다.
 using DOB.Systems;
 using UnityEngine;
 
@@ -31,6 +39,8 @@ namespace DOB.Manager
         [SerializeField] private float seatForward;
         /// <summary>걷기 클립의 발이 미끄러지지 않는 속도(m/s, 키 1 단위 기준). 클립을 바꾸면 다시 잰다. 💡 A_Player_Walk 측정값 (이기혁 2026-11-30).</summary>
         [SerializeField] private float walkClipSpeed = 0.79f;
+        /// <summary>좌석을 떠날 때 일어나기 모션을 기다리는 최대 시간(초). 애니메이터가 StandUp을 끝내면 더 일찍 걷는다. 💡 3 (이기혁 2026-11-30).</summary>
+        [SerializeField] private float standUpMaxSeconds = 3f;
 
         private AnimatorParams pose;
         private static readonly int SeatedId = Animator.StringToHash("Seated");
@@ -40,6 +50,11 @@ namespace DOB.Manager
         // 마지막 WalkTo의 실제 이동 / 걷기 속도 이동(0~1)과 실제 수평 속도(m/s). Animate가 넣고 0으로 되돌린다.
         private float walkRatio;
         private float walkMetersPerSecond;
+        private static readonly int StandUpState = Animator.StringToHash("StandUp");
+        private static readonly int StandUpPath = Animator.StringToHash("Base Layer.StandUp");
+        // 좌석을 떠난 뒤 일어나기를 기다리는 남은 최대 시간(0이면 기다리지 않음)과 StandUp 상태를 본 적이 있는지.
+        private float standUpLeft;
+        private bool sawStandUp;
 
         public string VisitId { get; private set; }
         public string GuestId { get; private set; }
@@ -62,6 +77,7 @@ namespace DOB.Manager
             pose = new AnimatorParams(GetComponentInChildren<Animator>(true));
             Move = Movement.Entering;
             SeatIndex = -1;
+            standUpLeft = 0f;
             transform.SetPositionAndRotation(entrance.position, entrance.rotation);
             gameObject.SetActive(true);
         }
@@ -90,6 +106,47 @@ namespace DOB.Manager
             var facing = back.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(back) : seat.rotation;
             transform.SetPositionAndRotation(seat.position + Vector3.up * seatHeight + facing * Vector3.forward * seatForward, facing);
             Move = Movement.Seated;
+        }
+
+        /// <summary>이동 단계를 퇴장(출구·계단)으로 바꾼다. 앉아 있었으면 일어나기를 먼저 기다린다(IsStandingUp).</summary>
+        internal void Leave(Movement to)
+        {
+            if (Move == Movement.Seated)
+            {
+                standUpLeft = standUpMaxSeconds;
+                sawStandUp = false;
+            }
+            Move = to;
+        }
+
+        /// <summary>좌석에서 일어나는 모션이 아직 재생 중이면 true. 이 동안은 걷지 않는다.</summary>
+        internal bool IsStandingUp(float dt)
+        {
+            if (standUpLeft <= 0f)
+                return false;
+            standUpLeft -= dt;
+            var animator = pose?.Animator;
+            if (!animator || !animator.isActiveAndEnabled || !animator.isInitialized || !animator.HasState(0, StandUpPath))
+                return StopStandingUp();
+            var current = animator.GetCurrentAnimatorStateInfo(0);
+            bool changing = animator.IsInTransition(0);
+            int next = changing ? animator.GetNextAnimatorStateInfo(0).shortNameHash : 0;
+            // StandUp 안에 있거나 StandUp으로 넘어가는 중이면 계속 기다린다. StandUp에서 다른 상태로 넘어가기 시작하면 걷는다.
+            if (next == StandUpState || current.shortNameHash == StandUpState && !changing)
+            {
+                sawStandUp = true;
+                return standUpLeft > 0f || StopStandingUp();
+            }
+            if (sawStandUp)
+                return StopStandingUp();
+            // Seated를 끈 직후에는 아직 StandUp으로 넘어가지 않았을 수 있다.
+            return standUpLeft > 0f || StopStandingUp();
+        }
+
+        private bool StopStandingUp()
+        {
+            standUpLeft = 0f;
+            return false;
         }
 
         /// <summary>걷기·착석·대화 상태를 애니메이터에 넣는다. talking은 응대 화면이 이 손님을 다루는 중인지. 매 프레임 한 번 부른다.</summary>
