@@ -9,6 +9,9 @@
 //   밀려 올라갔으면 한 번 더 바닥으로 맞춘다. 수평으로 겹친 손님은 다음 Move에서 컨트롤러가 밀어낸다.
 // (김언호 2026-11-29, 이슈 #64 6번) 매 프레임 애니메이터 Speed = 이번 프레임 실제 수평 이동 거리 / (걷기 속도 × dt), 0~1.
 //   이동이 막혔거나 입력이 없으면 0. 벽·손님에 막혀 제자리면 입력이 있어도 0에 가깝다. 애니메이터나 Speed가 없으면 건너뛴다.
+// (이기혁 2026-11-30) Speed를 0~1 비율 대신 실제 수평 속도(m/s) = 이번 프레임 이동 거리 / dt로 넣는다.
+//   AC_Player의 Locomotion은 m/s 기준(걷기 클립 약 0.6 · 달리기 클립 약 3.4m/s에서 발이 미끄러지지 않음)이라,
+//   비율을 넣으면 전속력에서도 걷기가 섞여 발이 미끄러졌다. 막히거나 입력이 없으면 그대로 0.
 using System;
 using UnityEngine;
 
@@ -86,7 +89,7 @@ namespace DOB.Manager
             transform.rotation = Quaternion.LookRotation(direction);
             var moved = transform.position - start;
             moved.y = 0f;
-            pose.Set(SpeedId, Mathf.Clamp01(moved.magnitude / (moveSpeed * Time.deltaTime)));
+            pose.Set(SpeedId, moved.magnitude / Time.deltaTime);
         }
 
         // 기준점에서 컨트롤러 바닥(발)까지의 높이.
