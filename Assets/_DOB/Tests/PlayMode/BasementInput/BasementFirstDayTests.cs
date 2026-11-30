@@ -111,7 +111,7 @@ namespace DOB.Tests
             kitchen.Served += meal => { servedVisit = meal.VisitId; servedName = meal.GuestName; servedLine = meal.Line; };
             Assert.That(kitchen.Gold, Is.EqualTo(50));
             Assert.That(kitchen.GarlicStock, Is.EqualTo(2));
-            Assert.That(hud.Settle.IsInteractable(), Is.False);
+            Assert.That(ClosingReached(), Is.False);
 
             yield return Until(() => guest.position == layout.GreetingPoint.position, "손님 입장");
             Place(player, layout.GreetingPoint.position + Vector3.right * .9f);
@@ -228,9 +228,9 @@ namespace DOB.Tests
                 Assert.That(receipt.cachedTextGenerator.characterCountVisible, Is.EqualTo(uncut.characterCountVisible),
                     "영수증의 맛 소감·각오·마지막 금화 줄까지 모두 렌더링");
             }
-            yield return Until(() => hud.Settle.IsInteractable(), "정산 버튼 활성화");
+            yield return Until(() => ClosingReached(), "정산 버튼 활성화");
             loadedScenes.Clear();
-            yield return Click("SettleDay");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
             Assert.That(loadedScenes, Does.Contain("Loading"));
             Assert.That(UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId, Is.Not.EqualTo(firstVisit));
@@ -483,9 +483,9 @@ namespace DOB.Tests
             yield return Until(DialogueReady, "응대 화면 입력 가능");
             yield return Click("SendHomeButton");
             yield return Click("YesButton");
-            yield return Until(() => hud.Settle.IsInteractable(), "돌려보낸 뒤 정산 버튼 활성화");
+            yield return Until(() => ClosingReached(), "돌려보낸 뒤 정산 버튼 활성화");
             Assert.That(settlement.TodayResults, Is.Empty, "돌려보낸 손님은 탐험 결과가 없다");
-            yield return Click("SettleDay");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(3), "3일차 로드");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<SettlementManager>().Reports, Is.Empty);
             economy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();

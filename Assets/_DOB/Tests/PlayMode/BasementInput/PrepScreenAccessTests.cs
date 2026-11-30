@@ -124,7 +124,7 @@ namespace DOB.Tests
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
             yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
             yield return CookAndServe(s, s.Guests.Agents[0]);
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            yield return Until(() => ClosingReached(), "마감");
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Closing));
             for (int i = 0; i < 5; i++)
                 yield return null;
@@ -136,13 +136,30 @@ namespace DOB.Tests
             yield return Press(Key.E);
             Assert.That(book.IsOpen, Is.True, "방명록 E");
             Assert.That(Time.timeScale, Is.EqualTo(1f));
-            Assert.That(s.Hud.Settle.IsInteractable(), Is.True, "방명록을 열어도 하루 시계는 정지 사유가 없다");
+            Assert.That(ClosingReached(), Is.True, "방명록을 열어도 하루 시계는 정지 사유가 없다");
         }
 
         private static PrepScreenPresenter PrepScreens(PrepScreen screen) =>
             Object.FindObjectsByType<PrepScreenPresenter>().Single(presenter => presenter.Has(screen));
 
         // 물건에서 식당 가운데(플레이어 시작점) 쪽으로 0.6m 떨어진 바닥에 선다. 높이는 이동 컴포넌트가 바닥에 맞춘다.
+        private static bool ClosingReached() => BasementComposition.Current.Game.Phase == DayPhase.Closing;
+
+        // 마감 단계에 방명록을 E로 열고 Esc로 닫아 하루를 마무리한다 (2026-11-30, 마감 확인 버튼을 대체).
+        private IEnumerator EndDayByGuestbook()
+        {
+            var s = FindScene();
+            var book = (GuestbookBookView)s.Hud.Guestbook;
+            Assert.That(s.Hud.Settle.gameObject.activeInHierarchy, Is.False, "마감 확인 버튼은 보이지 않는다");
+            StandBeside(s, s.Layout.Guestbook);
+            yield return null;
+            yield return Press(Key.E);
+            Assert.That(book.IsOpen, Is.True, "마감 단계 방명록 E");
+            Assert.That(ClosingReached(), Is.True, "방명록을 여는 것만으로는 하루가 끝나지 않는다");
+            yield return Press(Key.Escape);
+            Assert.That(book.IsOpen, Is.False, "Esc로 방명록 닫기");
+        }
+
         private static void StandBeside(Dining s, Transform target)
         {
             var spot = target.position;
