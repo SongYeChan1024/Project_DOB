@@ -16,7 +16,7 @@ namespace DOB.UI
         private void OnEnable() { if (close) close.onClick.AddListener(RaiseClosed); }
         private void OnDisable() { if (close) close.onClick.RemoveListener(RaiseClosed); }
 
-        public override void Show(IReadOnlyList<GuestbookLineData> lines)
+        public override void Show(IReadOnlyList<GuestbookLineData> lines, int today = 0)
         {
             var text = new StringBuilder("방명록\n");
             foreach (var line in lines)

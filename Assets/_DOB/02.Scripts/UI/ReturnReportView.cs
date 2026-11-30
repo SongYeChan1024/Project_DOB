@@ -12,6 +12,7 @@
 // 의사코드
 // [열기]      일차 제목을 쓰고 화면을 켠 뒤 Opened(일차)를 알린다 → Presenter가 ShowReport로 보고를 채운다
 // [보고 받기] 첫 손님을 고르고 꼬리표 · 일러스트 · 보고 한 장을 그린다
+//             일러스트: 그날 총합 등급(🔴 계산식 미정) 그림이 없으면 펼친 손님의 결과(대성공 · 성공 · 간신히 · 부상)에 맞는 카엘 그림
 // [넘기기]    꼬리표 · ◀ 이전 · 다음 ▶ 으로 손님을 바꾼다. 본 손님은 꼬리표의 빨간 점이 사라진다
 //             그리기 직전 GuestShowing(손님)을 알린다 → Presenter가 보고 확정을 요청하고 수첩 기록 칸을 채운다
 //             보고 한 장을 그릴 때마다 결과 도장을 그 색으로 「쾅」 찍는다 (간신히 · 부상은 더 크게 흔들림)
@@ -50,7 +51,12 @@ namespace DOB.UI
         [SerializeField] private Image illustration;
         [Tooltip("일러스트가 없을 때만 보이는 빈 칸 테두리")]
         [SerializeField] private GameObject illustrationFrame;
+        /// <summary>그림이 있을 때 두르는 액자 (보고 종이와 같은 나무 · 금테). 비어 있으면 없음.</summary>
+        [SerializeField] private GameObject illustrationBorder;
         [SerializeField] private Sprite[] dayIllustrations = new Sprite[5];
+        /// <summary>그날 일러스트가 없을 때 펼친 손님의 결과로 고르는 카엘 그림 (ReturnResult 순서: 대성공 · 성공 · 간신히 · 부상).</summary>
+        [Tooltip("대성공 · 성공 · 간신히 · 부상 순서 (ReturnResult)")]
+        [SerializeField] private Sprite[] resultIllustrations = new Sprite[4];
 
         [Header("보고 한 장")]
         [SerializeField] private GameObject paperContent;
@@ -359,6 +365,7 @@ namespace DOB.UI
 
             index = Mathf.Clamp(i, 0, report.guests.Length - 1);
             seen[index] = true;
+            DrawIllustration(); // 그날 일러스트가 없으면 이 손님 결과의 카엘 그림
             // 그리기 전에 알린다 → Presenter가 같은 데이터에 수첩 기록을 채우면 이번에 바로 보인다
             GuestShowing?.Invoke(report.guests[index]);
             prevButton.interactable = index > 0;
@@ -413,9 +420,16 @@ namespace DOB.UI
         {
             int tier = report.illustrationTier;
             var sprite = tier >= 1 && tier <= dayIllustrations.Length ? dayIllustrations[tier - 1] : null;
+            // 🔴 그날 총합 계산식 전에는 펼친 손님의 결과에 맞는 카엘 그림 (홍준우 2026-11-30)
+            if (!sprite && index >= 0 && index < report.guests.Length)
+            {
+                int r = (int)report.guests[index].result;
+                if (r >= 0 && r < resultIllustrations.Length) sprite = resultIllustrations[r];
+            }
             illustration.sprite = sprite;
             illustration.enabled = sprite;
             illustrationFrame.SetActive(!sprite);
+            if (illustrationBorder) illustrationBorder.SetActive(sprite);
         }
 
         private void DrawChips()

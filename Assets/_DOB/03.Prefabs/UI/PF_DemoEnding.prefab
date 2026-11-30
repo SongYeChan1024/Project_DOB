@@ -960,6 +960,7 @@ GameObject:
   - component: {fileID: 5279480943809774331}
   - component: {fileID: 2945800281191713551}
   - component: {fileID: 7015740032102351529}
+  - component: {fileID: 8638288516452281849}
   m_Layer: 0
   m_Name: Paper
   m_TagString: Untagged
@@ -1029,6 +1030,20 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &8638288516452281849
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3312811919043798216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d67927921fae3f49a537cb1ece278d8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.UI::DOB.UI.ScreenRise
+  drop: 40
+  startScale: 0.94
 --- !u!1 &3469555662417232864
 GameObject:
   m_ObjectHideFlags: 0
@@ -1391,7 +1406,6 @@ GameObject:
   m_Component:
   - component: {fileID: 4801887399524887110}
   - component: {fileID: 9010433182653145573}
-  - component: {fileID: 6578379026495738155}
   m_Layer: 0
   m_Name: Content
   m_TagString: Untagged
@@ -1431,19 +1445,6 @@ CanvasGroup:
   m_Interactable: 1
   m_BlocksRaycasts: 1
   m_IgnoreParentGroups: 0
---- !u!114 &6578379026495738155
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4131798536782593910}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8f3c9f8c711338146a9b1759c6f34e00, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: DOB.UI::DOB.UI.ScreenFadeIn
-  seconds: 0.25
 --- !u!1 &4763516083011262911
 GameObject:
   m_ObjectHideFlags: 0
@@ -1532,6 +1533,7 @@ GameObject:
   - component: {fileID: 1940766958897339412}
   - component: {fileID: 2214291809650115660}
   - component: {fileID: 3074081944136710336}
+  - component: {fileID: 1968770022488000977}
   m_Layer: 0
   m_Name: Guest_Haru
   m_TagString: Untagged
@@ -1613,6 +1615,18 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.5}
   m_EffectDistance: {x: 4, y: -7}
   m_UseGraphicAlpha: 1
+--- !u!225 &1968770022488000977
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4842178184826511959}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &4979555418214297882
 GameObject:
   m_ObjectHideFlags: 0
@@ -1701,6 +1715,7 @@ GameObject:
   - component: {fileID: 9017516896563533144}
   - component: {fileID: 6852588364467552407}
   - component: {fileID: 4634861927893528922}
+  - component: {fileID: 6806644449924562117}
   m_Layer: 0
   m_Name: Guest_Bori
   m_TagString: Untagged
@@ -1782,6 +1797,18 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.5}
   m_EffectDistance: {x: 4, y: -7}
   m_UseGraphicAlpha: 1
+--- !u!225 &6806644449924562117
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5740901442704346016}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &5847624172833722329
 GameObject:
   m_ObjectHideFlags: 0
@@ -2067,6 +2094,8 @@ GameObject:
   - component: {fileID: 2769762072343697346}
   - component: {fileID: 2593147323643493946}
   - component: {fileID: 5984725419103720171}
+  - component: {fileID: 7023047360220291885}
+  - component: {fileID: 5375541230262498782}
   m_Layer: 0
   m_Name: Settlement
   m_TagString: Untagged
@@ -2133,6 +2162,31 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!225 &7023047360220291885
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6263654436803857015}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
+--- !u!114 &5375541230262498782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6263654436803857015}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f3c9f8c711338146a9b1759c6f34e00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.UI::DOB.UI.ScreenFadeIn
+  seconds: 0.25
 --- !u!1 &6656467284334387496
 GameObject:
   m_ObjectHideFlags: 0
@@ -2291,6 +2345,13 @@ MonoBehaviour:
   summary: {fileID: 6104927374841359530}
   gold: {fileID: 4033279162373927776}
   titleButton: {fileID: 818866577149748366}
+  guests:
+  - {fileID: 6806644449924562117}
+  - {fileID: 1968770022488000977}
+  - {fileID: 7256804319613129811}
+  guestDelay: 0.25
+  guestStep: 0.18
+  guestSeconds: 0.3
 --- !u!1 &7003570522515985562
 GameObject:
   m_ObjectHideFlags: 0
@@ -2303,6 +2364,7 @@ GameObject:
   - component: {fileID: 6082432183554342731}
   - component: {fileID: 465569384861510882}
   - component: {fileID: 1701561896551796376}
+  - component: {fileID: 7256804319613129811}
   m_Layer: 0
   m_Name: Guest_Sol
   m_TagString: Untagged
@@ -2384,6 +2446,18 @@ MonoBehaviour:
   m_EffectColor: {r: 0, g: 0, b: 0, a: 0.5}
   m_EffectDistance: {x: 4, y: -7}
   m_UseGraphicAlpha: 1
+--- !u!225 &7256804319613129811
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7003570522515985562}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &8557099431057587036
 GameObject:
   m_ObjectHideFlags: 0

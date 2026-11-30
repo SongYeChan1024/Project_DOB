@@ -233,14 +233,18 @@ namespace DOB.Manager
             if (resting.Length > 0)
                 news.Add($"<size=85%><color=#8A7055>{string.Join(" · ", resting)}{Topic(resting[resting.Length - 1])} 다쳐서 며칠 쉬어요</color></size>");
             int perVisit = affinityRules ? affinityRules.VisitMaxPoints : 0;
+            // 호감 합 · 최대는 입소문과 같은 분모(돌려보낸 · 기다리다 떠난 손님 포함, #82 PR 1). 연결이 없으면(더미) 보고 손님으로 센다
+            var (sum, count) = UIManager.Relationship
+                ? UIManager.Relationship.YesterdayTally
+                : (guests.Sum(g => g.affectionDelta), guests.Count);
             return new DaySettlementData
             {
                 day = Mathf.Max(1, day),
                 summary = guests.Count > 0 ? $"어제 하루를 정리했어요 · 손님 {guests.Count}명이 다녀갔어요" : "어제는 던전에 간 손님이 없었어요",
                 grades = grades,
                 loot = string.Join(" · ", loot),
-                affectionSum = guests.Sum(g => g.affectionDelta),
-                affectionMax = perVisit * guests.Count,
+                affectionSum = sum,
+                affectionMax = perVisit * count,
                 affectionSteps = affinityRules ? affinityRules.ThresholdPercents.Select(p => p / 100f).ToArray() : Array.Empty<float>(),
                 news = news.ToArray(),
             };

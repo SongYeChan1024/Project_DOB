@@ -8,16 +8,19 @@
 // [Show]  매번 전체 목록을 받는다 → 일차가 바뀌거나 한 쪽 줄 수(linesPerPage)를 넘으면 새 쪽으로 나눈다
 //         → 가장 최근 쪽이 보이는 면을 펼친다 → 창을 켠다
 //         일차를 모르는 글(일차 값이 생기기 전 저장)은 「지난 기록」 쪽에 모은다
+//         오늘 일차를 받았는데 오늘 글이 없으면 「N일차」 빈 쪽을 끝에 더하고 「오늘은 남긴 글이 없어요」를 가운데 흐리게 적는다
 // [그리기] 펼친 면의 왼쪽 · 오른쪽 쪽에 제목(N일차)과 그날 글을 「첫 방문 · 재방문」 소제목으로 나눠 채운다 (이름은 칸 표시). 쪽이 없으면 비운다 → 앞 · 뒤 넘김은 넘길 쪽이 있을 때만
-// [넘김]  앞 · 뒤로 한 면(두 쪽)씩 옮겨 다시 그린다
+// [넘김]  앞 · 뒤로 한 면(두 쪽)씩 옮겨 다시 그린다. PageFlip이 있으면 종이가 넘어가며 책등을 지날 때 바꾼다 (넘기는 중 누름은 무시)
 // [새 글]  (시안 18 ⑤) 이번 실행에서 아직 안 본 소감은 펼친 쪽에서 한 글자씩 써지듯 나타난다 (왼쪽 다음 오른쪽, 이미 본 글 뒤부터).
 //         다 써지면 본 글로 기억해 다음부터는 바로 보인다
-// [이름]  손님 이름은 링크로 적고, 마우스가 그 위에 있으면 이름 · 종족 · 직업 · 누적 호감 카드를 마우스 옆에 띄운다 (값은 받은 그대로)
+// [이름]  손님 이름은 링크로 적고, 마우스가 그 위에 있으면 이름 · 종족 · 직업 · 누적 호감 카드를 마우스 옆에 띄운다 (값은 받은 그대로).
+//         카드가 방명록 화면 밖으로 나가면 안쪽으로 밀어 넣는다
 // [닫기]  [닫기] 버튼 · Esc → 닫기 입력을 알리고 스스로 숨는다 (DayFlowPresenter의 Hide가 다시 불려도 무해)
 //         ESC 메뉴가 열려 있으면(timeScale 0) Esc는 메뉴 몫. UIManager.IsScreenOpen이 IsAnyOpen을 읽어 ESC 메뉴를 열지 않는다
 // [Hide]  창을 끈다. 여러 번 불리거나 씬 종료 중(창 파괴됨)이어도 오류 없이 지나간다
 // =====================================================================
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -38,6 +41,8 @@ namespace DOB.UI
         /// <summary>제목 밑줄. 빈 쪽에서는 숨긴다.</summary>
         [SerializeField] private GameObject leftRule, rightRule;
         [SerializeField] private Button prev, next, close;
+        /// <summary>앞 · 뒤 쪽을 누를 때 종이가 넘어가는 연출. 비어 있으면 바로 바뀐다.</summary>
+        [SerializeField] private PageFlip flip;
 
         /// <summary>새 소감이 써지는 빠르기 (초당 글자 수).</summary>
         [SerializeField] private float charsPerSecond = 25f;
@@ -45,6 +50,8 @@ namespace DOB.UI
         [SerializeField] private int linesPerPage = 6;
         /// <summary>글 앞 손님 이름 색.</summary>
         [SerializeField] private Color nameColor = new Color32(138, 90, 48, 255);
+        /// <summary>오늘 글이 없는 쪽의 안내 글자 색 (흐리게).</summary>
+        [SerializeField] private Color emptyColor = new Color32(138, 112, 85, 255);
 
         [Header("이름 마우스 카드")]
         /// <summary>이름에 마우스를 올리면 보이는 작은 카드 (이름 · 종족 · 직업 · 호감). 평소 비활성.</summary>
@@ -63,6 +70,8 @@ namespace DOB.UI
         // 펼친 왼쪽 · 오른쪽 쪽의 글 (이름 링크 번호 → 글)
         private PageData leftShown, rightShown;
         private int spread;
+        // 글 칸의 원래 세로 정렬 (빈 쪽 안내만 가운데로 옮겼다가 되돌린다)
+        private VerticalAlignmentOptions? bodyAlign;
 
         // 이번 실행에서 다 써진 소감 (일차 + 이름 + 소감). 다시 열면 바로 보인다
         private static readonly HashSet<string> seenLines = new HashSet<string>();
@@ -95,9 +104,12 @@ namespace DOB.UI
             if (next) next.onClick.RemoveListener(Next);
         }
 
-        public override void Show(IReadOnlyList<GuestbookLineData> data)
+        public override void Show(IReadOnlyList<GuestbookLineData> data, int today = 0)
         {
             Paginate(data);
+            // 오늘 글이 없으면(모두 돌려보낸 날 · 아직 영업 전) 오늘 쪽을 빈 쪽으로 더한다 (시안 2026-11-30)
+            if (today > 0 && (data == null || !data.Any(line => line.Day == today)))
+                pages.Add(new PageData { title = $"{today}일차" });
             spread = LastSpread; // 새 글이 완성될 때마다 불리므로 가장 최근 쪽을 펼친다
             Draw();
             if (panel) panel.SetActive(true);
@@ -158,9 +170,17 @@ namespace DOB.UI
             var parent = (RectTransform)nameCard.parent;
             var canvas = nameCard.GetComponentInParent<Canvas>();
             var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, Mouse.current.position.ReadValue(), camera, out var local))
-                nameCard.anchoredPosition = local + nameCardOffset;
             if (!nameCard.gameObject.activeSelf) nameCard.gameObject.SetActive(true);
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, Mouse.current.position.ReadValue(), camera, out var local))
+            {
+                // 오른쪽 · 아래 끝 이름에서도 카드가 화면 밖으로 나가지 않게 부모 안으로 밀어 넣는다 (글자 수에 맞춘 크기를 먼저 확정)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(nameCard);
+                Vector2 p = local + nameCardOffset, size = nameCard.rect.size, pivot = nameCard.pivot;
+                Rect area = parent.rect;
+                p.x = Mathf.Clamp(p.x, area.xMin + size.x * pivot.x, area.xMax - size.x * (1f - pivot.x));
+                p.y = Mathf.Clamp(p.y, area.yMin + size.y * pivot.y, area.yMax - size.y * (1f - pivot.y));
+                nameCard.localPosition = p;
+            }
         }
 
         private GuestbookLineData? NameUnder(Vector2 screen)
@@ -206,8 +226,14 @@ namespace DOB.UI
             RaiseClosed();
         }
 
-        private void Prev() { if (spread > 0) { spread--; Draw(); } }
-        private void Next() { if (spread < LastSpread) { spread++; Draw(); } }
+        private void Prev() { if (spread > 0) Turn(false, () => { spread--; Draw(); }); }
+        private void Next() { if (spread < LastSpread) Turn(true, () => { spread++; Draw(); }); }
+
+        private void Turn(bool forward, System.Action swap)
+        {
+            if (flip) flip.Play(forward, swap);
+            else swap();
+        }
 
         private void Draw()
         {
@@ -228,7 +254,16 @@ namespace DOB.UI
             if (title) title.text = page != null ? page.title : "";
             if (rule) rule.SetActive(page != null);
             if (!body) return;
+            if (bodyAlign == null) bodyAlign = body.verticalAlignment;
+            body.verticalAlignment = page != null && page.entries.Count == 0 ? VerticalAlignmentOptions.Middle : bodyAlign.Value;
             if (page == null) { body.text = ""; return; }
+            if (page.entries.Count == 0)
+            {
+                // 💡 문구 가안
+                body.text = $"<align=center><color=#{ColorUtility.ToHtmlStringRGB(emptyColor)}><size=110%>오늘은 남긴 글이 없어요</size>\n\n<size=85%>손님이 식사를 마치면 여기에 소감을 남겨요</size></color></align>";
+                body.maxVisibleCharacters = 99999;
+                return;
+            }
 
             // 쪽 안을 「첫 방문」 · 「재방문」 소제목으로 나눈다 (스케치 2026-11-30). 🔴 단골 기준값이 정해지면 「단골」 칸을 더한다
             // 새 글이 처음 나오는 곳부터 써지게, 그 앞까지 보이는 글자 수를 센다
