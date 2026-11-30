@@ -22,6 +22,8 @@
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
+//   (이기혁 2026-11-30) 보낼 때 GuestAgent.Leave로 이동 단계를 바꾸고, 앉아 있던 손님은 IsStandingUp이 끝날 때까지
+//   WalkTo를 부르지 않는다(일어나기 모션 중 미끄러짐 방지).
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
 //   (김언호 2026-11-30) 식당을 연결할 때(TryBindRestaurant — 새 게임·이어하기·다음 날이 모두 지나는 곳) 플레이어 이동 범위와 함께
@@ -450,11 +452,12 @@ namespace DOB.Manager
                         }
                         break;
                     case GuestAgent.Movement.ToExit:
-                        if (agent.WalkTo(layout.GuestEntrance.position, guestSpeed, dt))
+                        // 좌석에서 떠나면 일어나기 모션이 끝날 때까지 제자리에 둔다.
+                        if (!agent.IsStandingUp(dt) && agent.WalkTo(layout.GuestEntrance.position, guestSpeed, dt))
                             Hide(agent);
                         break;
                     case GuestAgent.Movement.ToStairs:
-                        if (agent.WalkTo(layout.StairsExit.position, guestSpeed, dt))
+                        if (!agent.IsStandingUp(dt) && agent.WalkTo(layout.StairsExit.position, guestSpeed, dt))
                             Hide(agent);
                         break;
                 }
@@ -643,7 +646,7 @@ namespace DOB.Manager
             layout.Release(agent.SeatIndex, visitId);
             agent.SeatIndex = -1;
             if (following == agent) following = null;
-            agent.Move = GuestAgent.Movement.ToExit;
+            agent.Leave(GuestAgent.Movement.ToExit);
         }
 
         /// <summary>착석한 그 방문의 좌석을 해제하고 계단으로 보낸다. 앉아 있지 않으면 false.</summary>
@@ -654,7 +657,7 @@ namespace DOB.Manager
                 return false;
             layout.Release(agent.SeatIndex, visitId);
             agent.SeatIndex = -1;
-            agent.Move = GuestAgent.Movement.ToStairs;
+            agent.Leave(GuestAgent.Movement.ToStairs);
             return true;
         }
 
