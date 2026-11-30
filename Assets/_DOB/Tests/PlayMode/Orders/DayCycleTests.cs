@@ -85,5 +85,39 @@ namespace DOB.Tests
             Assert.That(completed, Is.EqualTo(1));
             Assert.That(log.AllComplete, Is.True);
         }
+
+        [Test]
+        public void PastGuestbookLinesCarryOverAndOnlyCompletedLinesJoinTheArchive()
+        {
+            var log = new GuestbookLog(3f, new[] { new GuestbookProgress("haru", "day1-visit", "하루", "어제의 빵", 0f) });
+            Assert.That(log.Past.Count, Is.EqualTo(1));
+            Assert.That(log.Entries, Is.Empty, "지난 글은 오늘 글이 아니다");
+            Assert.That(log.AllComplete, Is.True, "지난 글은 마감을 막지 않는다");
+            Assert.That(log.Snapshot(), Is.Empty, "지난 글은 수동 저장 진행에 들지 않는다");
+            log.TryBegin("bori", "day2-a", "보리", "스튜");
+            log.Tick(3f);
+            log.TryBegin("sol", "day2-b", "솔", "쓰는 중");
+            var archive = log.Archive();
+            Assert.That(archive.ConvertAll(e => e.VisitId), Is.EqualTo(new[] { "day1-visit", "day2-a" }), "지난 글 뒤에 오늘 완성된 글만 붙는다");
+            Assert.That(archive[1].RemainingSeconds, Is.Zero);
+            Assert.That(log.Past.Count, Is.EqualTo(1), "Archive는 상태를 바꾸지 않는다");
+        }
+
+        [Test]
+        public void ArchivedGuestbookLinesKeepTheDayTheyWereWritten()
+        {
+            // 방명록 일차별 보기 (홍준우 2026-11-30): 오늘 글에는 오늘 일차를, 지난 글은 받은 일차를 그대로 넘긴다
+            var log = new GuestbookLog(0f, new[] { new GuestbookProgress("haru", "v1", "하루", "어제의 빵", 0f, 1), new GuestbookProgress("old", "v0", "솔", "옛 저장", 0f) }, 2);
+            log.TryBegin("bori", "v2", "보리", "스튜");
+            var archive = log.Archive();
+            Assert.That(archive.ConvertAll(e => e.Day), Is.EqualTo(new int?[] { 1, null, 2 }));
+            var roundTrip = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(GuestbookProgress));
+            using (var stream = new System.IO.MemoryStream())
+            {
+                roundTrip.WriteObject(stream, archive[2]);
+                stream.Position = 0;
+                Assert.That(((GuestbookProgress)roundTrip.ReadObject(stream)).Day, Is.EqualTo(2), "저장 왕복 뒤에도 일차가 남는다");
+            }
+        }
     }
 }

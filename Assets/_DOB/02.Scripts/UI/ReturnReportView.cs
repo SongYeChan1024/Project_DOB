@@ -516,7 +516,8 @@ namespace DOB.UI
         private System.Collections.IEnumerator Reveal(List<Transform> badges, ReturnGuestData g, bool hasAffection)
         {
             float to = Mathf.Clamp01(g.affectionRatio);
-            float from = YesterdayRatio(g);
+            // 어제 비율은 Presenter가 백엔드의 affinityBefore로 채운다. 모르면 오늘 값에서 시작
+            float from = g.affectionBefore >= 0f ? Mathf.Clamp01(g.affectionBefore) : to;
             foreach (var b in badges) b.localScale = Vector3.zero;
             if (hasAffection) affectionDelta.text = "+0";
             SetFill(from);
@@ -553,17 +554,6 @@ namespace DOB.UI
             }
             r.localScale = Vector3.one;
             reveal = null;
-        }
-
-        // shortcut: 어제 비율을 「단골까지 N」 글자에서 거꾸로 구한다 (전체 = N ÷ (1 − 오늘 비율)).
-        //           백엔드가 어제 비율(또는 전체 칸 수)을 보고 데이터에 주면 그 값으로 바꾼다
-        private static float YesterdayRatio(ReturnGuestData g)
-        {
-            float to = Mathf.Clamp01(g.affectionRatio);
-            var m = System.Text.RegularExpressions.Regex.Match(g.affectionNext ?? "", @"\d+");
-            if (!m.Success || to >= 1f || g.affectionDelta <= 0) return to;
-            float total = int.Parse(m.Value) / (1f - to);
-            return total > 0f ? Mathf.Clamp01(to - g.affectionDelta / total) : to;
         }
 
         private void SetFill(float ratio)

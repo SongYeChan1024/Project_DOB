@@ -1,20 +1,24 @@
 // =====================================================================
 // GuestbookBookView — 방명록 화면 (GuestbookView의 실제 구현, 계약 초안 4장 · 시안 08)
-// 역할   : 펼친 책 한 면에 손님 한 명씩, 이름과 그 식사의 맛 소감 한 줄을 적는다. 두 쪽씩 넘겨 본다.
+// 역할   : 펼친 책 한 쪽에 하루씩(1일차 · 2일차 …), 그날 손님들의 이름과 맛 소감을 방문 순서로 적는다. 두 쪽씩 넘겨 본다.
 // 호출자 : DayFlowPresenter (Show · Hide, Closed 구독). 계산 · 판정은 하지 않는다.
-// 상태   : 마지막으로 받은 글 목록의 복사본과 지금 펼친 면 번호. 본 소감 목록(실행 동안), 써지는 글자 수. 게임 상태는 갖지 않는다.
+// 상태   : 마지막으로 받은 글로 나눈 쪽 목록과 지금 펼친 면 번호. 본 소감 목록(실행 동안), 써지는 글자 수. 게임 상태는 갖지 않는다.
 //
 // 의사코드
-// [Show]  매번 전체 목록을 받는다 → 통째로 복사(추가분 계산 안 함) → 가장 최근 글이 보이는 면을 펼친다 → 창을 켠다
-// [그리기] 펼친 면의 왼쪽 · 오른쪽 쪽에 글을 하나씩 채운다. 글이 없는 쪽은 비운다 → 앞 · 뒤 넘김은 넘길 쪽이 있을 때만
+// [Show]  매번 전체 목록을 받는다 → 일차가 바뀌거나 한 쪽 줄 수(linesPerPage)를 넘으면 새 쪽으로 나눈다
+//         → 가장 최근 쪽이 보이는 면을 펼친다 → 창을 켠다
+//         일차를 모르는 글(일차 값이 생기기 전 저장)은 「지난 기록」 쪽에 모은다
+// [그리기] 펼친 면의 왼쪽 · 오른쪽 쪽에 제목(N일차)과 그날 글을 「첫 방문 · 재방문」 소제목으로 나눠 채운다 (이름은 칸 표시). 쪽이 없으면 비운다 → 앞 · 뒤 넘김은 넘길 쪽이 있을 때만
 // [넘김]  앞 · 뒤로 한 면(두 쪽)씩 옮겨 다시 그린다
-// [새 글]  (시안 18 ⑤) 이번 실행에서 아직 안 본 소감은 펼친 쪽에서 한 글자씩 써지듯 나타난다 (왼쪽 다음 오른쪽).
+// [새 글]  (시안 18 ⑤) 이번 실행에서 아직 안 본 소감은 펼친 쪽에서 한 글자씩 써지듯 나타난다 (왼쪽 다음 오른쪽, 이미 본 글 뒤부터).
 //         다 써지면 본 글로 기억해 다음부터는 바로 보인다
+// [이름]  손님 이름은 링크로 적고, 마우스가 그 위에 있으면 이름 · 종족 · 직업 · 누적 호감 카드를 마우스 옆에 띄운다 (값은 받은 그대로)
 // [닫기]  [닫기] 버튼 · Esc → 닫기 입력을 알리고 스스로 숨는다 (DayFlowPresenter의 Hide가 다시 불려도 무해)
 //         ESC 메뉴가 열려 있으면(timeScale 0) Esc는 메뉴 몫. UIManager.IsScreenOpen이 IsAnyOpen을 읽어 ESC 메뉴를 열지 않는다
 // [Hide]  창을 끈다. 여러 번 불리거나 씬 종료 중(창 파괴됨)이어도 오류 없이 지나간다
 // =====================================================================
 using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -22,31 +26,51 @@ using UnityEngine.UI;
 
 namespace DOB.UI
 {
-    /// <summary>책 모양 방명록. 한 쪽에 손님 한 명.</summary>
+    /// <summary>책 모양 방명록. 한 쪽에 하루.</summary>
     public sealed class GuestbookBookView : GuestbookView
     {
         /// <summary>보이고 숨길 창 루트. 평소 비활성.</summary>
         [SerializeField] private GameObject panel;
-        /// <summary>왼쪽 · 오른쪽 쪽의 손님 이름.</summary>
+        /// <summary>왼쪽 · 오른쪽 쪽의 제목 (N일차).</summary>
         [SerializeField] private TMP_Text leftName, rightName;
-        /// <summary>왼쪽 · 오른쪽 쪽의 맛 소감.</summary>
+        /// <summary>왼쪽 · 오른쪽 쪽의 그날 글 (손님 이름 + 맛 소감, 방문 순서).</summary>
         [SerializeField] private TMP_Text leftLine, rightLine;
-        /// <summary>이름 밑줄. 빈 쪽에서는 숨긴다.</summary>
+        /// <summary>제목 밑줄. 빈 쪽에서는 숨긴다.</summary>
         [SerializeField] private GameObject leftRule, rightRule;
         [SerializeField] private Button prev, next, close;
 
         /// <summary>새 소감이 써지는 빠르기 (초당 글자 수).</summary>
         [SerializeField] private float charsPerSecond = 25f;
+        /// <summary>한 쪽에 적는 글 수. 넘치면 같은 일차를 다음 쪽에 이어 적는다.</summary>
+        [SerializeField] private int linesPerPage = 6;
+        /// <summary>글 앞 손님 이름 색.</summary>
+        [SerializeField] private Color nameColor = new Color32(138, 90, 48, 255);
 
-        private readonly List<GuestbookLineData> lines = new List<GuestbookLineData>();
+        [Header("이름 마우스 카드")]
+        /// <summary>이름에 마우스를 올리면 보이는 작은 카드 (이름 · 종족 · 직업 · 호감). 평소 비활성.</summary>
+        [SerializeField] private RectTransform nameCard;
+        [SerializeField] private TMP_Text nameCardText;
+        /// <summary>카드가 마우스에서 떨어진 거리 (캔버스 단위).</summary>
+        [SerializeField] private Vector2 nameCardOffset = new Vector2(18f, -18f);
+
+        private sealed class PageData
+        {
+            public string title;
+            public readonly List<GuestbookLineData> entries = new List<GuestbookLineData>();
+        }
+
+        private readonly List<PageData> pages = new List<PageData>();
+        // 펼친 왼쪽 · 오른쪽 쪽의 글 (이름 링크 번호 → 글)
+        private PageData leftShown, rightShown;
         private int spread;
 
-        // 이번 실행에서 다 써진 소감 (이름 + 소감). 다시 열면 바로 보인다
+        // 이번 실행에서 다 써진 소감 (일차 + 이름 + 소감). 다시 열면 바로 보인다
         private static readonly HashSet<string> seenLines = new HashSet<string>();
-        private readonly List<(TMP_Text text, string key)> typing = new List<(TMP_Text, string)>();
+        // 써지는 중인 쪽: 글자 칸, 이미 본 글까지의 글자 수, 다 써지면 본 글로 남길 키
+        private readonly List<(TMP_Text text, int start, List<string> keys)> typing = new List<(TMP_Text, int, List<string>)>();
         private float typed;
 
-        private int LastSpread => Mathf.Max(0, (lines.Count - 1) / 2);
+        private int LastSpread => Mathf.Max(0, (pages.Count - 1) / 2);
 
         // 마지막으로 연 방명록 (Esc 순서용). 화면은 하나뿐이라 정적 하나로 충분하다
         private static GuestbookBookView current;
@@ -73,9 +97,8 @@ namespace DOB.UI
 
         public override void Show(IReadOnlyList<GuestbookLineData> data)
         {
-            lines.Clear();
-            if (data != null) lines.AddRange(data);
-            spread = LastSpread; // 새 글이 완성될 때마다 불리므로 가장 최근 글을 펼친다
+            Paginate(data);
+            spread = LastSpread; // 새 글이 완성될 때마다 불리므로 가장 최근 쪽을 펼친다
             Draw();
             if (panel) panel.SetActive(true);
             current = this;
@@ -86,28 +109,92 @@ namespace DOB.UI
             if (panel) panel.SetActive(false);
         }
 
+        // 받은 순서(오래된 방문부터)를 지키며 일차가 바뀌거나 쪽이 차면 새 쪽을 연다
+        private void Paginate(IReadOnlyList<GuestbookLineData> data)
+        {
+            pages.Clear();
+            if (data == null) return;
+            int perPage = Mathf.Max(1, linesPerPage);
+            PageData page = null;
+            int pageDay = -1;
+            foreach (var line in data)
+            {
+                if (page == null || line.Day != pageDay || page.entries.Count >= perPage)
+                {
+                    bool continued = page != null && line.Day == pageDay;
+                    page = new PageData { title = (line.Day > 0 ? $"{line.Day}일차" : "지난 기록") + (continued ? " (이어서)" : "") };
+                    pages.Add(page);
+                    pageDay = line.Day;
+                }
+                page.entries.Add(line);
+            }
+        }
+
         private void Update()
         {
             // ESC 메뉴가 먼저 받는다 (BasementPauseInput은 실행 순서 -150, 메뉴가 열리면 timeScale 0)
             if (IsOpen && Time.timeScale > 0f && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 Close();
             if (IsOpen) Type();
+            if (IsOpen) HoverName();
+            else if (nameCard && nameCard.gameObject.activeSelf) nameCard.gameObject.SetActive(false);
         }
 
-        // 써지는 중인 소감을 왼쪽부터 차례로 한 글자씩 더 보인다. 다 써진 소감은 본 글로 기억한다
+        // 마우스가 손님 이름(링크) 위에 있으면 그 손님의 이름 · 종족 · 직업 · 호감 카드를 마우스 옆에 띄운다
+        private void HoverName()
+        {
+            if (!nameCard || !nameCardText) return;
+            var line = Mouse.current != null ? NameUnder(Mouse.current.position.ReadValue()) : null;
+            if (line == null)
+            {
+                if (nameCard.gameObject.activeSelf) nameCard.gameObject.SetActive(false);
+                return;
+            }
+            var l = line.Value;
+            var info = new StringBuilder($"<size=120%>{l.GuestName}</size>");
+            info.Append("\n").Append(string.IsNullOrEmpty(l.RaceJob) ? "종족 · 직업 모름" : l.RaceJob);
+            if (l.Affinity >= 0) info.Append($"\n호감 <color=#{ColorUtility.ToHtmlStringRGB(nameColor)}>{l.Affinity}</color>");
+            nameCardText.text = info.ToString();
+            var parent = (RectTransform)nameCard.parent;
+            var canvas = nameCard.GetComponentInParent<Canvas>();
+            var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, Mouse.current.position.ReadValue(), camera, out var local))
+                nameCard.anchoredPosition = local + nameCardOffset;
+            if (!nameCard.gameObject.activeSelf) nameCard.gameObject.SetActive(true);
+        }
+
+        private GuestbookLineData? NameUnder(Vector2 screen)
+        {
+            foreach (var (body, page) in new[] { (leftLine, leftShown), (rightLine, rightShown) })
+            {
+                if (!body || page == null) continue;
+                var canvas = body.canvas;
+                var camera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                int link = TMP_TextUtilities.FindIntersectingLink(body, screen, camera);
+                if (link < 0) continue;
+                // 써지는 중이라 아직 안 보이는 이름은 고르지 않는다
+                if (body.textInfo.linkInfo[link].linkTextfirstCharacterIndex >= body.maxVisibleCharacters) continue;
+                if (int.TryParse(body.textInfo.linkInfo[link].GetLinkID(), out int i) && i >= 0 && i < page.entries.Count)
+                    return page.entries[i];
+            }
+            return null;
+        }
+
+        // 써지는 중인 쪽을 왼쪽부터 차례로, 이미 본 글 뒤에서부터 한 글자씩 더 보인다. 다 써진 쪽의 글은 본 글로 기억한다
         private void Type()
         {
             if (typing.Count == 0) return;
             typed += Mathf.Min(Time.unscaledDeltaTime, 0.05f) * charsPerSecond;
             int left = Mathf.FloorToInt(typed);
             bool done = true;
-            foreach (var (text, key) in typing)
+            foreach (var (text, start, keys) in typing)
             {
-                int length = text.text.Length;
-                text.maxVisibleCharacters = Mathf.Clamp(left, 0, length);
-                if (left >= length) seenLines.Add(key);
+                int length = text.GetParsedText().Length;
+                int fresh = Mathf.Max(0, length - start);
+                text.maxVisibleCharacters = start + Mathf.Clamp(left, 0, fresh);
+                if (left >= fresh) foreach (var key in keys) seenLines.Add(key);
                 else done = false;
-                left -= length;
+                left -= fresh;
             }
             if (done) typing.Clear();
         }
@@ -132,17 +219,55 @@ namespace DOB.UI
             if (next) next.gameObject.SetActive(spread < LastSpread);
         }
 
-        private void Page(int index, TMP_Text name, TMP_Text line, GameObject rule)
+        private static string Key(GuestbookLineData line) => line.Day + "\n" + line.GuestName + "\n" + line.Line;
+
+        private void Page(int index, TMP_Text title, TMP_Text body, GameObject rule)
         {
-            bool has = index < lines.Count;
-            if (name) name.text = has ? lines[index].GuestName : "";
-            if (line) line.text = has ? lines[index].Line : "";
-            if (rule) rule.SetActive(has);
-            if (!line) return;
-            string key = has ? lines[index].GuestName + "\n" + lines[index].Line : null;
-            bool fresh = has && !seenLines.Contains(key);
-            line.maxVisibleCharacters = fresh ? 0 : 99999;
-            if (fresh) typing.Add((line, key));
+            var page = index < pages.Count ? pages[index] : null;
+            if (body == leftLine) leftShown = page; else rightShown = page;
+            if (title) title.text = page != null ? page.title : "";
+            if (rule) rule.SetActive(page != null);
+            if (!body) return;
+            if (page == null) { body.text = ""; return; }
+
+            // 쪽 안을 「첫 방문」 · 「재방문」 소제목으로 나눈다 (스케치 2026-11-30). 🔴 단골 기준값이 정해지면 「단골」 칸을 더한다
+            // 새 글이 처음 나오는 곳부터 써지게, 그 앞까지 보이는 글자 수를 센다
+            var text = new StringBuilder();
+            string hex = ColorUtility.ToHtmlStringRGB(nameColor);
+            int start = -1;
+            var freshKeys = new List<string>();
+            foreach (var (returning, heading) in Sections)
+            {
+                bool any = false;
+                for (int i = 0; i < page.entries.Count; i++)
+                {
+                    var line = page.entries[i];
+                    if (line.Returning != returning) continue;
+                    if (!any)
+                    {
+                        if (text.Length > 0) text.Append("\n\n");
+                        text.Append($"<size=80%><color=#{hex}><u>{heading}</u></color></size>");
+                        any = true;
+                    }
+                    text.Append('\n');
+                    string key = Key(line);
+                    if (!seenLines.Contains(key))
+                    {
+                        if (start < 0) start = VisibleLength(text);
+                        freshKeys.Add(key);
+                    }
+                    text.Append($"<link=\"{i}\"><mark=#{hex}30><color=#{hex}> {line.GuestName} </color></mark></link>  {line.Line}");
+                }
+            }
+            body.text = text.ToString();
+            body.maxVisibleCharacters = start < 0 ? 99999 : start;
+            if (start >= 0) typing.Add((body, start, freshKeys));
         }
+
+        private static readonly (bool returning, string heading)[] Sections = { (false, "첫 방문"), (true, "재방문") };
+
+        // 서식 태그(<...>)를 뺀 글자 수 = TMP가 세는 보이는 글자 수
+        private static int VisibleLength(StringBuilder text) =>
+            System.Text.RegularExpressions.Regex.Replace(text.ToString(), "<[^>]*>", "").Length;
     }
 }

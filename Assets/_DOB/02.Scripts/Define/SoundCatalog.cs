@@ -13,8 +13,8 @@ using UnityEngine;
 
 namespace DOB.Define
 {
-    /// <summary>실제 성공 결과에만 울리는 효과음 신호.</summary>
-    public enum SoundCue { GuestEntered, CookFinished, Served, GoldEarned, ReportStamped }
+    /// <summary>효과음 신호. ButtonPressed(누를 수 있는 버튼을 누름)만 입력 반응이고 나머지는 실제 성공 결과에만 울린다.</summary>
+    public enum SoundCue { GuestEntered, CookFinished, Served, GoldEarned, ReportStamped, ButtonPressed }
 
     [Serializable]
     public struct CueClip

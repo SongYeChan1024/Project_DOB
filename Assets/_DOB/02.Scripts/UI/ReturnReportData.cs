@@ -85,6 +85,8 @@ namespace DOB.UI
         public string affectionNext;
         /// <summary>다음 목표까지 채운 비율 0~1 (막대).</summary>
         public float affectionRatio;
+        /// <summary>이번 방문 전(어제) 막대 비율 0~1. 모르면 -1 (막대가 오늘 값에서 시작).</summary>
+        public float affectionBefore = -1f;
     }
 
     /// <summary>위험 한 축의 결과 줄.</summary>

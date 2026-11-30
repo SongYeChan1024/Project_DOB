@@ -44,6 +44,8 @@ namespace DOB.UI
 
         [Header("퇴장 표정 (좋아함 · 보통 · 싫어함 순서)")]
         [SerializeField] private string[] faces = { "^ㅁ^", "-_-", ">_<" };
+        /// <summary>💡 퇴장 한마디 (좋아함 · 보통 · 싫어함). 비우면 표정만 보인다.</summary>
+        [SerializeField] private string[] leavingLines = { "잘 먹었어요!", "그럭저럭이네요", "실망이에요… 다음엔 잘 부탁해요" };
         [SerializeField] private Color[] faceColors = { new Color32(220, 130, 40, 255), new Color32(70, 45, 25, 255), new Color32(210, 70, 50, 255) };
         [SerializeField] private Color inkColor = new Color32(70, 45, 25, 255);
 
@@ -59,7 +61,8 @@ namespace DOB.UI
         private int lastStage = -1; // -1: 이번에 뜬 뒤 아직 기다림 구간 없음
 
         /// <summary>기다림: 남은 비율(1→0)의 원과, 점수 구간(2 · 1 · 0)에 맞는 색 · 불평 문구.</summary>
-        public void ShowWaiting(Vector2 canvasPoint, float patienceLeft, int waitScore)
+        /// <summary>기다림 원 + 구간 문구. greeting이 있으면 구간 문구 대신 그 인사를 보인다 (재방문 손님).</summary>
+        public void ShowWaiting(Vector2 canvasPoint, float patienceLeft, int waitScore, string greeting = null)
         {
             int stage = Mathf.Clamp(2 - waitScore, 0, 2); // 2점 = 0번 칸
             if (lastStage >= 0 && stage > lastStage) shakeT = 0f;
@@ -68,7 +71,7 @@ namespace DOB.UI
             pieFill.fillAmount = Mathf.Clamp01(patienceLeft);
             pieFill.color = Pick(stageColors, stage, Color.white);
             SetText(mark, null, inkColor);
-            SetText(line, Pick(complaints, stage, ""), Pick(complaintColors, stage, inkColor));
+            SetText(line, greeting ?? Pick(complaints, stage, ""), greeting != null ? inkColor : Pick(complaintColors, stage, inkColor));
             Place(canvasPoint);
         }
 
@@ -86,7 +89,7 @@ namespace DOB.UI
         {
             pie.SetActive(false);
             SetText(mark, Pick(faces, reaction, ""), Pick(faceColors, reaction, inkColor));
-            SetText(line, null, inkColor);
+            SetText(line, Pick(leavingLines, reaction, null), Pick(complaintColors, reaction, inkColor));
             Place(canvasPoint);
         }
 

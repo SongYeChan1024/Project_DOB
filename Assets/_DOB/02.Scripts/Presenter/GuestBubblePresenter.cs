@@ -12,6 +12,7 @@
 //               → 손님마다: 상태 없음 · 위치 없음 · 카메라 뒤면 숨김
 //                 → 머리 위 높이를 화면 좌표로 바꾼다. 그 손님 위에 [E] 표시가 떠 있으면 그만큼 위로 올린다
 //                 → 기다림(남은 비율 · 점수 구간) / 서빙 직후 / 퇴장(표정)으로 그린다
+//                   재방문 손님은 처음 기다림이 보인 뒤 greetSeconds 동안 「또 왔어요!」를 띄운다 (시안 31 ③)
 // 비고   : 카메라는 씬이 달라 직렬화할 수 없어 Camera.main을 쓴다 (다른 월드 표시와 같음).
 // =====================================================================
 using System.Collections.Generic;
@@ -38,6 +39,13 @@ namespace DOB.Manager
             area = (RectTransform)transform;
             if (template) template.gameObject.SetActive(false);
         }
+
+        /// <summary>재방문 손님이 들어와 인사하는 시간(초, 실제 시간).</summary>
+        [SerializeField] private float greetSeconds = 2f;
+        /// <summary>💡 재방문 인사 (원고 오면 교체).</summary>
+        [SerializeField] private string greetLine = "또 왔어요!";
+        // 방문마다 처음 기다림 말풍선이 뜬 시각 (재방문 인사 시간을 잰다)
+        private readonly Dictionary<string, float> firstWaiting = new Dictionary<string, float>();
 
         private void LateUpdate()
         {
@@ -69,11 +77,22 @@ namespace DOB.Manager
 
                 switch (state)
                 {
-                    case GuestMoodState.Waiting: bubble.ShowWaiting(local, moods.PatienceLeftAt(i), moods.WaitScoreAt(i)); break;
+                    case GuestMoodState.Waiting:
+                        bubble.ShowWaiting(local, moods.PatienceLeftAt(i), moods.WaitScoreAt(i), Greeting(guest));
+                        break;
                     case GuestMoodState.Served: bubble.ShowServed(local); break;
                     case GuestMoodState.Leaving: bubble.ShowLeaving(local, (int)moods.ReactionAt(i)); break;
                 }
             }
+        }
+
+        // 재방문 손님이 처음 기다리기 시작한 뒤 greetSeconds 안이면 인사 문구, 아니면 null(평소 문구)
+        private string Greeting(Transform guest)
+        {
+            string visitId = guest.TryGetComponent<GuestAgent>(out var agent) ? agent.VisitId : null;
+            if (string.IsNullOrEmpty(visitId) || UIManager.ReturningGuest(visitId) == null) return null;
+            if (!firstWaiting.TryGetValue(visitId, out float since)) firstWaiting[visitId] = since = Time.unscaledTime;
+            return Time.unscaledTime - since < greetSeconds ? greetLine : null;
         }
 
         private void HideFrom(int start)

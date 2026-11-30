@@ -50,6 +50,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections;
+using DOB.Define;
 using DOB.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -109,6 +110,14 @@ namespace DOB.Manager
         internal static RelationshipManager Relationship => instance ? instance.relationship : null;
         /// <summary>오늘 올 손님 명단. 연결 전이면 null.</summary>
         internal static GuestManager Guests => instance ? instance.guests : null;
+
+        /// <summary>그 방문 손님이 전에 온 적 있으면 그 기록(어제까지 누적 호감 등), 처음이면 null.
+        /// 명부는 마감 정산 때만 늘어나므로 영업 중 명부에 있으면 재방문이다 (시안 31).</summary>
+        internal static GuestRecord ReturningGuest(string visitId)
+        {
+            var visit = Guests && Guests.Roster != null ? Guests.Roster.Find(visitId) : null;
+            return visit != null && Relationship ? Relationship.FindGuest(visit.GuestId) : null;
+        }
 
         // 지금 상호작용할 대상 (FirstGuestService 💡). 없으면 상호작용 표시를 숨긴다
         private IInteractionPrompt interactionPrompt;
@@ -183,6 +192,12 @@ namespace DOB.Manager
         }
 
         /// <summary>Esc로 닫히는 화면(준비 · 요리 · 방명록)이 열려 있는지. 열려 있으면 Esc는 그 화면만 닫고 ESC 메뉴를 열지 않는다.</summary>
+        /// <summary>손님 얼굴로 줌인한 동안(줌인 · 응대 · 줌아웃) true. 영업 HUD · 마감 버튼을 숨긴다. FirstGuestService가 매 프레임 쓴다.</summary>
+        public static bool IsCloseUp { get; set; }
+
+        /// <summary>아침 귀환 보고 · 데모 엔딩 단계인 동안 true. 영업 HUD를 숨긴다. DayFlowPresenter가 단계가 바뀔 때 쓴다.</summary>
+        public static bool IsDayScreenShown { get; set; }
+
         public static bool IsScreenOpen => IsPrepScreenOpen || IsKitchenOpen || GuestbookBookView.IsAnyOpen;
 
         /// <summary>준비 화면(시장 · 레시피 책 · 수첩 · 가게 개량 · 입구 문패) 중 하나가 열려 있는지.</summary>
@@ -210,7 +225,15 @@ namespace DOB.Manager
         {
             instance = null;
             StartBusinessRequested = null;
+            IsCloseUp = false;
+            IsDayScreenShown = false;
+            // 도메인 재로드 없이 다시 실행해도 한 번만 구독되게 뺐다가 넣는다
+            ButtonFeel.Pressed -= PlayButtonSound;
+            ButtonFeel.Pressed += PlayButtonSound;
         }
+
+        // 버튼 누름 효과음 (#76 홍준우 3). 클립은 SO_SoundCatalog의 ButtonPressed 칸에 넣는다
+        private static void PlayButtonSound() => SoundManager.Play(SoundCue.ButtonPressed);
 
         // =================================================================
         // 준비 화면 (홍준우)

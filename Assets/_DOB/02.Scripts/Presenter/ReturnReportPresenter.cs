@@ -52,6 +52,8 @@ namespace DOB.Manager
         [SerializeField] private Sprite[] itemIcons = Array.Empty<Sprite>();
         /// <summary>정산 창 호감 막대의 방문 최대 점수 · 입소문 눈금 (SO_AffinityRules). 비우면 막대를 숨긴다.</summary>
         [SerializeField] private AffinityRules affinityRules;
+        /// <summary>손님 얼굴 (07.UI/Sprites/GuestDialogue의 T_UI_Portrait_○○). 보고의 portraitId로 찾는다.</summary>
+        [SerializeField] private Sprite[] portraits = Array.Empty<Sprite>();
 
         private void OnEnable()
         {
@@ -245,10 +247,12 @@ namespace DOB.Manager
         }
 
         // 같은 방문의 호감 합계와 내역만 옮긴다. 기록이 없으면 호감 칸을 비운다 ("+0"으로 보이지 않게)
-        private static ReturnGuestData WithAffinity(ReturnGuestData guest, VisitAffinity affinity)
+        private ReturnGuestData WithAffinity(ReturnGuestData guest, VisitAffinity affinity)
         {
             if (affinity == null) return guest;
             guest.affectionDelta = affinity.Total;
+            if (guest.affectionBefore >= 0f && affinityRules && affinityRules.AffinityCap > 0)
+                guest.affectionRatio = Mathf.Clamp01(guest.affectionBefore + affinity.Total / (float)affinityRules.AffinityCap);
             guest.affectionWhy = $"대기 {Signed(affinity.Wait)} · 맛 {Signed(affinity.Taste)} · 던전 {Signed(affinity.Expedition)}";
             return guest;
         }
@@ -271,17 +275,32 @@ namespace DOB.Manager
             { "숲 당근", "ForestCarrot" }, { "숲 송로", "ForestTruffle" },
         };
 
-        private ReturnGuestData ToGuest(VisitResult visit) => new ReturnGuestData
+        private ReturnGuestData ToGuest(VisitResult visit)
         {
-            guestId = visit.GuestId, visitId = visit.VisitId, name = visit.GuestName,
-            // 종족·직업과 층 이름은 아직 계약에 없다. 화면은 trip이 비면 이 칸만 보이므로 다녀온 층을 여기에 적는다.
-            raceJob = $"{visit.Floor}층에 다녀왔어요",
-            // ExpeditionGrade와 ReturnResult는 이름 순서가 같다 (ReturnReportData 참고).
-            result = (ReturnResult)(int)visit.Grade,
-            axes = ToAxes(visit),
-            loot = (visit.Loot ?? Array.Empty<string>()).Select(ToLoot).ToArray(),
-            // 손님 한마디 · 수첩 기록 · 호감 변화 · 얼굴은 원고와 기능이 아직 없어 비워 둔다.
-        };
+            // 스키마 9의 종족·직업·층 이름. 이전 저장이면 비어 있으니 다녀온 층만 보인다 (화면은 trip이 비면 raceJob 칸만 쓴다)
+            string trip = string.IsNullOrEmpty(visit.FloorName) ? FloorName(visit.Floor) : $"{visit.Floor}층 {visit.FloorName}";
+            string raceJob = string.Join(" · ", new[] { visit.Race, visit.Job }.Where(s => !string.IsNullOrEmpty(s)));
+            return new ReturnGuestData
+            {
+                guestId = visit.GuestId, visitId = visit.VisitId, name = visit.GuestName,
+                raceJob = raceJob.Length > 0 ? raceJob : $"{trip}에 다녀왔어요",
+                trip = raceJob.Length > 0 ? $"{trip}에 다녀왔어요" : null,
+                face = Portrait(visit.PortraitId),
+                line = visit.Remark,
+                // ExpeditionGrade와 ReturnResult는 이름 순서가 같다 (ReturnReportData 참고).
+                result = (ReturnResult)(int)visit.Grade,
+                axes = ToAxes(visit),
+                loot = (visit.Loot ?? Array.Empty<string>()).Select(ToLoot).ToArray(),
+                affectionBefore = AffinityRatio(visit.AffinityBefore),
+            };
+        }
+
+        // 누적 호감 → 막대 비율. 🔴 단골 기준값이 정해지기 전까지 누적 호감 상한(SO_AffinityRules)을 막대 끝으로 쓴다. 모르면 -1
+        private float AffinityRatio(int? points) =>
+            points.HasValue && affinityRules && affinityRules.AffinityCap > 0 ? Mathf.Clamp01(points.Value / (float)affinityRules.AffinityCap) : -1f;
+
+        private Sprite Portrait(string id) =>
+            string.IsNullOrEmpty(id) ? null : portraits.FirstOrDefault(sp => sp && sp.name == "T_UI_Portrait_" + id);
 
         // 위험이 있었거나 모자랐던 축만 줄로 만든다. 위험·효과 칸이 없는 예전 기록은 모자랐던 축만 칸 없이 보인다.
         private static AxisResultData[] ToAxes(VisitResult visit)
@@ -330,7 +349,7 @@ namespace DOB.Manager
             noteFloor = "1층 슬라임 숲",
             noteAxes = new[] { Note("체력", 1), Note("독", 1) },
             affectionDelta = 3, affectionWhy = "대기 +1 · 맛 +1 · 던전 +1",
-            affectionNext = "단골까지 6", affectionRatio = 3f / 9f,
+            affectionNext = "단골까지 6", affectionRatio = 3f / 9f, affectionBefore = 0f,
         };
 
         // 수인(독 약함 +1) · 광부(어둠 강함 −1) → 2층 독3 · 어둠0 · 함정1. 부족 2+1=3 = 부상 → 전리품 없음
@@ -348,7 +367,7 @@ namespace DOB.Manager
             noteFloor = "2층 곰팡이 동굴",
             noteAxes = new[] { Note("독", 2), Note("함정", 1) },
             affectionDelta = 1, affectionWhy = "대기 +1 · 맛 0 · 던전 0",
-            affectionNext = "단골까지 4", affectionRatio = 5f / 9f,
+            affectionNext = "단골까지 4", affectionRatio = 5f / 9f, affectionBefore = 4f / 9f,
         };
 
         // 하플링(체력 약함 +1) · 궁수 → 1층 독1 · 체력2. 모두 막음 = 대성공 → 전리품 3개
@@ -365,7 +384,7 @@ namespace DOB.Manager
             },
             loot = new[] { Loot("Herb", "들풀", true), Loot("SlimeJelly", "슬라임 젤리", false), Loot("ForestCarrot", "숲 당근", true) },
             affectionDelta = 4, affectionWhy = "대기 +1 · 맛 +1 · 던전 +2",
-            affectionNext = "단골까지 1", affectionRatio = 8f / 9f,
+            affectionNext = "단골까지 1", affectionRatio = 8f / 9f, affectionBefore = 4f / 9f,
         };
 
         private LootData Loot(string id, string name, bool isNew) => new LootData

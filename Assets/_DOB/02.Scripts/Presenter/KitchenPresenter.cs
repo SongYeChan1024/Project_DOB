@@ -89,6 +89,7 @@ namespace DOB.Manager
         // 실제 주문 (없으면 더미). 마지막으로 그린 주문 상태와 비교해 바뀌면 다시 그린다
         private static IKitchenOrders Real => UIManager.KitchenOrders;
         private Systems.FirstGuestOrderState? lastRealState;
+        private string lastRealOrder;
         // 마지막 요청이 거절된 사유의 안내. 결과 카드의 필요 재료 줄 대신 보인다
         private string rejectLine;
 
@@ -125,6 +126,7 @@ namespace DOB.Manager
                 view.SpiceSlotClicked += OnSpiceSlot;
                 view.CookClicked += OnCook;
                 view.CloseClicked += Close;
+                view.RecipeClicked += OpenRecipes;
             }
             UIManager.RegisterKitchen(this);
         }
@@ -140,6 +142,7 @@ namespace DOB.Manager
                 view.SpiceSlotClicked -= OnSpiceSlot;
                 view.CookClicked -= OnCook;
                 view.CloseClicked -= Close;
+                view.RecipeClicked -= OpenRecipes;
             }
             UIManager.UnregisterKitchen(this);
         }
@@ -165,6 +168,9 @@ namespace DOB.Manager
         {
             if (view) view.Close();
         }
+
+        // 레시피는 수첩의 레시피 책을 그대로 연다 (요리 화면은 열린 채 위에 겹친다 · 정렬 순서 수첩 150 > 요리 140)
+        private void OpenRecipes() => UIManager.OpenPrepScreen(PrepScreen.RecipeBook);
 
         private void Update()
         {
@@ -485,8 +491,11 @@ namespace DOB.Manager
                 burners[current] = b = new Burner(); // 들고 갔거나 다 먹음 → 냄비 비우기
             b.state = next;
             b.remaining = real.RemainingSeconds;
+            // 상태가 같아도 손님(주문)이 바뀌면 다시 그린다 (PR #58·#73)
+            bool changed = st != lastRealState || real.OrderId != lastRealOrder;
+            lastRealOrder = real.OrderId;
             if (!IsOpen) { lastRealState = st; return; }
-            if (st != lastRealState) view.Show(BuildData());
+            if (changed) view.Show(BuildData());
             else if (next == BurnerState.Cooking) view.SetTimer(real.RemainingSeconds, real.CookSeconds, next);
             lastRealState = st;
         }
@@ -515,7 +524,7 @@ namespace DOB.Manager
                 cookSeconds = real.CookSeconds,
                 remainingSeconds = real.RemainingSeconds,
                 orders = hasOrder
-                    ? new[] { new OrderTicketData { id = real.OrderId, guestName = real.GuestName, seatLabel = "주문", status = Status(real.State) } }
+                    ? new[] { new OrderTicketData { id = real.OrderId, guestName = real.GuestName, seatLabel = "주문", status = Status(real.State), returning = UIManager.ReturningGuest(real.OrderId) != null } }
                     : Array.Empty<OrderTicketData>(),
                 selectedOrderId = hasOrder ? real.OrderId : null,
                 ingredients = pantry.ToArray(),

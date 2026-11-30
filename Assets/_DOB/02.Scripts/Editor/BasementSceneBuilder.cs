@@ -220,8 +220,6 @@ namespace DOB.Editor
             var guidance=Label(bar.transform,"ServiceGuidance","",28,new Vector2(830,54),Vector2.zero);
             var receipt=Label(canvas.transform,"Receipt","",25,new Vector2(820,78),new Vector2(0,25));
             Anchor(receipt.rectTransform,new Vector2(.5f,0));
-            var settle=Action(canvas.transform,"SettleDay",SettleCaption,new Vector2(190,44),new Vector2(-18,20));
-            Anchor((RectTransform)settle.transform,Vector2.right);
             var panel=Panel(canvas.transform,"KitchenRecipePanel",Vector2.zero,Vector2.zero,new Color(.04f,.07f,.07f,.82f));
             var cover=(RectTransform)panel.transform; cover.anchorMin=Vector2.zero; cover.anchorMax=Vector2.one; cover.offsetMin=cover.offsetMax=Vector2.zero;
             var card=Panel(panel.transform,"Recipe",new Vector2(510,305),Vector2.zero,Card);
@@ -233,7 +231,7 @@ namespace DOB.Editor
             var view=Asset<GameObject>("03.Prefabs/UI/PF_GuestDialogue.prefab").GetComponent("GuestDialogueView");
             Wire(dialogue,("viewPrefab",view),("guests", Asset<ScriptableObject>("08.Data/SO_Guest_Haru.asset")));
             var hud=ComponentOn(canvas,"BasementHud");
-            Wire(hud,("guidance",guidance),("dialogue",dialogue),("recipePanel",panel),("ingredients",recipe),("receipt",receipt),("confirm",confirm),("cancel",cancel),("settle",settle));
+            Wire(hud,("guidance",guidance),("dialogue",dialogue),("recipePanel",panel),("ingredients",recipe),("receipt",receipt),("confirm",confirm),("cancel",cancel));
             AddDayFlowScreens(canvas.transform,hud);
             var pause=ComponentOn(canvas,"BasementPauseMenu");
             Wire(pause,("font",Font));
@@ -241,7 +239,6 @@ namespace DOB.Editor
             Save("BasementUI");
         }
 
-        private const string SettleCaption = "마감 확인";
         private const string DayCyclePath = "08.Data/SO_DayCycle.asset";
 
         // 이미 있는 Basement·BasementUI 씬에 하루 진행(F1) 연결만 추가한다. 이미 연결돼 있으면 건드리지 않는다.
@@ -262,8 +259,6 @@ namespace DOB.Editor
                 .Select(root => root.GetComponentInChildren<DOB.Manager.BasementHud>(true)).Single(found => found);
             if (!hud.HasDayFlowViews)
                 AddDayFlowScreens(hud.transform,hud);
-            hud.Settle.GetComponentInChildren<Text>().text = SettleCaption;
-            EditorUtility.SetDirty(hud.Settle.GetComponentInChildren<Text>());
             Save("BasementUI");
             Debug.Log("DOB_BASEMENT_DAY_FLOW_READY");
         }

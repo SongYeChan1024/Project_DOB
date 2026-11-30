@@ -317,6 +317,8 @@ namespace DOB.Manager
         {
             economy = dayEconomy;
             kitchenManager = dayKitchen;
+            // 영업 HUD(일차 · 금화)는 준비 단계부터 보인다. 주문서 · 접시는 영업(OnEnable 뒤)에만 채워진다 (홍준우 2026-11-30)
+            UIManager.ConnectServiceStatus(this);
         }
 
         // 서빙 대금: 레시피 기본가·맛 점수·넣은 양념 수. 맛 점수는 손님 입맛과 접시 맛(레시피 + 양념)으로 정한다.
@@ -371,12 +373,14 @@ namespace DOB.Manager
             service.MealGuidance = GetGuidance;
             service.KitchenIsOpen = () => ScreenOpen;
             service.MealPrompt = MealPrompt;
-            UIManager.ConnectServiceStatus(this);
             UIManager.ConnectKitchenBurners(this);
             UIManager.ConnectKitchenOrders(this);
             confirm.onClick.AddListener(Confirm);
             cancel.onClick.AddListener(ClosePanel);
         }
+
+        // 준비 단계에만 열고 끝난 하루(켜진 적 없어 OnDisable이 안 불림)도 HUD 연결을 푼다
+        private void OnDestroy() => UIManager.DisconnectServiceStatus(this);
 
         private void OnDisable()
         {

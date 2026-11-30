@@ -17,7 +17,8 @@
 //   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
 //   (김언호 2026-11-29, 이슈 #64 2번) GameManager가 준비 단계부터 켜 식당을 걷게 한다. 그날 명단은 영업 단계가 된 뒤 처음 열린다(OpenRosterInService).
 //   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
-//   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다. 준비 단계 Tab은 수첩을 연다.
+//   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다.
+//   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
@@ -281,6 +282,7 @@ namespace DOB.Manager
             }
             RestoreCamera();
             zoomTimer = 0f;
+            UIManager.IsCloseUp = false;
             pendingOpen = false;
             if (guidance)
                 guidance.text = string.Empty;
@@ -294,6 +296,8 @@ namespace DOB.Manager
         {
             if (!layout || Time.timeScale <= 0f || SceneLoadService.IsLoading)
                 return;
+            // 줌인 · 응대 · 줌아웃 동안 화면 HUD를 숨긴다 (이슈 #76 홍준우 10)
+            UIManager.IsCloseUp = observing || zoomTimer > 0f;
             OpenRosterInService();
             // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
             TickServedMood(Time.deltaTime);
@@ -334,7 +338,7 @@ namespace DOB.Manager
             AdvanceGuests(Time.deltaTime);
             RefreshGuidance();
 
-            if (controls.NotebookPressed && CurrentPhase?.Invoke() == DayPhase.Preparation && !UIManager.IsScreenOpen)
+            if (controls.NotebookPressed && CurrentPhase?.Invoke() is DayPhase.Preparation or DayPhase.Service && !UIManager.IsScreenOpen)
                 UIManager.OpenPrepScreen(PrepScreen.Notebook);
             else if (controls.InteractPressed && !UIManager.IsScreenOpen)
                 TryInteract();

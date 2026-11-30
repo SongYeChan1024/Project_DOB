@@ -111,7 +111,7 @@ namespace DOB.Tests
             kitchen.Served += meal => { servedVisit = meal.VisitId; servedName = meal.GuestName; servedLine = meal.Line; };
             Assert.That(kitchen.Gold, Is.EqualTo(50));
             Assert.That(kitchen.GarlicStock, Is.EqualTo(2));
-            Assert.That(hud.Settle.IsInteractable(), Is.False);
+            Assert.That(ClosingReached(), Is.False);
 
             yield return Until(() => guest.position == layout.GreetingPoint.position, "손님 입장");
             Place(player, layout.GreetingPoint.position + Vector3.right * .9f);
@@ -218,20 +218,11 @@ namespace DOB.Tests
             // 전리품 자격은 그날 정산 뒤 누적 호감으로 정하므로 서빙 시점에는 비어 있다.
             Assert.That(served.Loot, Is.Empty);
             Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().Materials.All(), Is.Empty, "전리품은 다음 아침에 받는다");
-            Canvas.ForceUpdateCanvases();
-            var receipt = hud.Receipt;
-            var settings = receipt.GetGenerationSettings(receipt.rectTransform.rect.size);
-            settings.verticalOverflow = VerticalWrapMode.Overflow;
-            using (var uncut = new TextGenerator())
-            {
-                uncut.Populate(receipt.text, settings);
-                Assert.That(uncut.lineCount, Is.GreaterThanOrEqualTo(3));
-                Assert.That(receipt.cachedTextGenerator.characterCountVisible, Is.EqualTo(uncut.characterCountVisible),
-                    "영수증의 맛 소감·각오·마지막 금화 줄까지 모두 렌더링");
-            }
-            yield return Until(() => hud.Settle.IsInteractable(), "정산 버튼 활성화");
+            // 하단 중앙 영수증 글자는 화면에 띄우지 않는다 (홍준우 2026-11-30). 글자 내용은 위에서 확인한다
+            Assert.That(hud.Receipt.gameObject.activeInHierarchy, Is.False, "영수증 글자는 숨김");
+            yield return Until(() => ClosingReached(), "정산 버튼 활성화");
             loadedScenes.Clear();
-            yield return Click("SettleDay");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
             Assert.That(loadedScenes, Does.Contain("Loading"));
             Assert.That(UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId, Is.Not.EqualTo(firstVisit));
@@ -240,10 +231,15 @@ namespace DOB.Tests
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(kitchen.HasServed, Is.False);
             AssertCheckpoint("autosave", 2, 50 + paid, 1);
+            // 어제 방명록 글은 저장을 거쳐 2일차 방명록의 지난 글로 넘어온다.
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<RelationshipManager>().Guestbook.Past.Select(e => e.VisitId),
+                Is.EqualTo(new[] { firstVisit }));
 
             // 2일차는 아침보고 → 준비 → 영업 순서로 열리고, 영업 전에는 손님이 들어오지 않는다.
             var game = BasementComposition.Current.Game;
             Assert.That(game.Phase, Is.EqualTo(DOB.Define.DayPhase.MorningReport));
+            yield return null;
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<DOB.UI.ServiceHudView>().GetComponent<CanvasGroup>().alpha, Is.Zero, "아침 보고 위로 영업 HUD가 비치지 않는다");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().enabled, Is.False);
             // 어제의 방문이 오늘 아침의 미처리 귀환 보고로 넘어오고, 보고가 끝나면 전리품이 한 번 반영된다.
             var settlement = UnityEngine.Object.FindAnyObjectByType<SettlementManager>();
@@ -481,9 +477,9 @@ namespace DOB.Tests
             yield return Until(DialogueReady, "응대 화면 입력 가능");
             yield return Click("SendHomeButton");
             yield return Click("YesButton");
-            yield return Until(() => hud.Settle.IsInteractable(), "돌려보낸 뒤 정산 버튼 활성화");
+            yield return Until(() => ClosingReached(), "돌려보낸 뒤 정산 버튼 활성화");
             Assert.That(settlement.TodayResults, Is.Empty, "돌려보낸 손님은 탐험 결과가 없다");
-            yield return Click("SettleDay");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(3), "3일차 로드");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<SettlementManager>().Reports, Is.Empty);
             economy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();

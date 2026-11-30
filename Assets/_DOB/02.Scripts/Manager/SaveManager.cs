@@ -39,7 +39,7 @@ namespace DOB.Manager
         public FirstServiceSaveData Settle(bool startsNewTimeline, int completedDay, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> reports, IEnumerable<VisitAffinity> affinities,
             int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? nextDaySeed, FloorProgressState floors,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null)
         {
             if (Settled != null)
                 return Settled;
@@ -47,8 +47,8 @@ namespace DOB.Manager
                 throw new InvalidOperationException("Begin 전에는 정산할 수 없습니다.");
             Settled = startsNewTimeline
                 ? store.SavePreparation(FirstServiceSaveSlot.Auto, checked(completedDay + 1), gold, spices, materials, reports,
-                    affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners)
-                : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners);
+                    affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners, guestbook: guestbook)
+                : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners, guestbook);
             return Settled;
         }
     }
