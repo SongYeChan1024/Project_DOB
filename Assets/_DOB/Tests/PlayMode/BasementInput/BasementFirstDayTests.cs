@@ -195,6 +195,9 @@ namespace DOB.Tests
             int paid = PriceJudge.Payment(market, 8, UnityEngine.Object.FindAnyObjectByType<GuestManager>().FlavorScoreFor(market, visit.GuestId, "구운 빵", new[] { "마늘" }), 1);
             Assert.That(kitchen.Gold, Is.EqualTo(50 + paid));
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
+            // daily-income: 그날 수입은 서빙 대금의 합이고, 새 게임 1일차는 어제 번 금화가 없다.
+            var dayOneEconomy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();
+            Assert.That((dayOneEconomy.TodayIncome, dayOneEconomy.YesterdayIncome), Is.EqualTo((paid, (int?)null)));
             Assert.That(hud.Receipt.text, Does.Contain($"+{paid}금화"));
             Assert.That(servedVisit, Is.EqualTo(visit.VisitId));
             Assert.That(servedName, Is.EqualTo(visit.GuestName));
@@ -234,6 +237,8 @@ namespace DOB.Tests
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(kitchen.HasServed, Is.False);
             AssertCheckpoint("autosave", 2, 50 + paid, 1);
+            var dayTwoEconomy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();
+            Assert.That((dayTwoEconomy.YesterdayIncome, dayTwoEconomy.TodayIncome), Is.EqualTo(((int?)paid, 0)), "마감 뒤 다음 날 아침의 어제 번 금화");
             // 어제 방명록 글은 저장을 거쳐 2일차 방명록의 지난 글로 넘어온다.
             Assert.That(UnityEngine.Object.FindAnyObjectByType<RelationshipManager>().Guestbook.Past.Select(e => e.VisitId),
                 Is.EqualTo(new[] { firstVisit }));

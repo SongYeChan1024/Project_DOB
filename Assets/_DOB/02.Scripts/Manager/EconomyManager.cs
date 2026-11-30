@@ -7,12 +7,15 @@
 //          준비 화면의 Presenter (Buy, 조회) — 화면 연결은 프론트엔드 인계 항목
 //          SettlementManager가 받는 던전 재료 재고도 여기서 만든 것이다
 // 호출   : Wallet, MaterialStock, Market, MarketRules(Resources/SO_Market)
-// 상태   : 일차 시작 금화·양념 (수동 저장이 일차 시작 스냅샷을 다시 쓸 때 쓴다)
+// 상태   : 일차 시작 금화·양념 (수동 저장이 일차 시작 스냅샷을 다시 쓸 때 쓴다),
+//          그날 서빙 수입 합과 일차 시작 스냅샷의 어제 번 금화 (스키마 11, 김언호 2026-11-30)
 // 의사코드:
-//   BeginDay(금화, 양념, 재료) — 저장값이 없으면(새 게임) 시장 기준의 시작 금화·양념 시작 재고로 연다.
-//   Restore(금화, 양념)       — 수동 저장을 불러올 때 누른 시점의 금화·양념으로 바꾼다.
-//   Buy(장바구니)              — 시장이 열려 있지 않으면(준비 단계가 아니면) 시장 닫힘. 아니면 Market에 맡긴다.
-//   Earn                       — 지갑에 그대로 전달한다. 양념 소비는 OrderBook이 이 양념 재고(Spices)에 요청한다.
+//   BeginDay(금화, 양념, 재료, 어제 번 금화) — 저장값이 없으면(새 게임) 시장 기준의 시작 금화·양념 시작 재고로 연다.
+//                              그날 수입은 0에서 시작하고, 어제 번 금화는 스냅샷 값(없으면 없음, 0과 구분)을 보관한다.
+//   Restore(금화, 양념, 수입) — 수동 저장을 불러올 때 누른 시점의 금화·양념과 그 시점까지의 그날 수입으로 바꾼다. 수입으로 세지 않는다.
+//   Buy(장바구니)              — 시장이 열려 있지 않으면(준비 단계가 아니면) 시장 닫힘. 아니면 Market에 맡긴다. 구매로 쓴 금화는 수입에서 빼지 않는다.
+//   Earn                       — 지갑에 그대로 전달하고, 성공하면 그날 수입에 더한다. 그날 수입은 여기서만 늘어난다.
+//                              양념 소비는 OrderBook이 이 양념 재고(Spices)에 요청한다.
 // 가게 개량·행상은 후속이다.
 // =====================================================================
 using System;
@@ -47,25 +50,33 @@ namespace DOB.Manager
         public IReadOnlyList<MaterialCount> DayStartSpices { get; private set; } = Array.Empty<MaterialCount>();
         /// <summary>시장이 열려 있는지(준비 단계인지). GameManager가 연결한다.</summary>
         public Func<bool> MarketOpen { get; set; }
+        /// <summary>오늘 서빙으로 번 금화의 합(금). 구매는 빼지 않고 불러오기 복원은 세지 않는다. 마감 정산이 다음 일차의 어제 번 금화로 넘긴다.</summary>
+        public int TodayIncome { get; private set; }
+        /// <summary>어제 번 금화(금). 1일차·스키마 10 이하 저장이면 null(0과 구분한다). 화면 연결은 홍준우 인계.</summary>
+        public int? YesterdayIncome { get; private set; }
 
         /// <summary>일차 시작 값으로 하루를 연다. 금화·양념이 null이면 새 게임의 시작 값.</summary>
-        public void BeginDay(int? gold, IEnumerable<MaterialCount> spices, IEnumerable<MaterialCount> startMaterials)
+        /// <param name="yesterdayIncome">스냅샷의 어제 번 금화. 없으면 null.</param>
+        public void BeginDay(int? gold, IEnumerable<MaterialCount> spices, IEnumerable<MaterialCount> startMaterials, int? yesterdayIncome = null)
         {
             DayStartGold = gold ?? Rules.StartGold;
             DayStartSpices = new List<MaterialCount>(spices ?? StartSpices());
             wallet = new Wallet(DayStartGold);
             Spices = new MaterialStock(DayStartSpices);
             Materials = new MaterialStock(startMaterials);
+            TodayIncome = 0;
+            YesterdayIncome = yesterdayIncome;
         }
 
-        /// <summary>수동 저장을 불러올 때 누른 시점의 금화·양념으로 바꾼다. 하루를 열기 전이거나 값이 잘못됐으면 false.</summary>
-        public bool Restore(int gold, IEnumerable<MaterialCount> spices)
+        /// <summary>수동 저장을 불러올 때 누른 시점의 금화·양념·그날 수입으로 바꾼다. 하루를 열기 전이거나 값이 잘못됐으면 false.</summary>
+        public bool Restore(int gold, IEnumerable<MaterialCount> spices, int income = 0)
         {
-            if (wallet == null || gold < 0)
+            if (wallet == null || gold < 0 || income < 0)
                 return false;
             try { Spices = new MaterialStock(spices); }
             catch (ArgumentException) { return false; }
             wallet = new Wallet(gold);
+            TodayIncome = income;
             return true;
         }
 
@@ -90,11 +101,12 @@ namespace DOB.Manager
             return wallet.TrySpend(gold) ? PurchaseResult.Purchased : PurchaseResult.NotEnoughGold;
         }
 
-        /// <summary>서빙 대금을 더한다. 하루를 열기 전이거나 음수면 false.</summary>
+        /// <summary>서빙 대금을 더하고 그날 수입에 센다. 하루를 열기 전이거나 음수면 false.</summary>
         public bool Earn(int gold)
         {
             if (wallet == null || !wallet.Earn(gold))
                 return false;
+            TodayIncome = checked(TodayIncome + gold);
             if (gold > 0)
                 GoldEarned?.Invoke(gold);
             return true;
