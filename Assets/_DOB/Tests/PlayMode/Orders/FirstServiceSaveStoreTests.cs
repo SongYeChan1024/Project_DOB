@@ -233,6 +233,21 @@ namespace DOB.Tests
             Assert.That(report.Loot, Is.EqualTo(new[] { "들풀", "숲 당근" }));
         }
 
+        // expedition-loot-by-grade: 저장 스키마는 그대로다. 이 변경 전 규칙(자격이 있으면 부상 귀환도 희귀 재료 1개)으로
+        // 정산해 둔 미처리 보고는 다시 계산하지 않고 저장된 전리품 그대로 지급한다.
+        [Test]
+        public void APendingReportSettledBeforeLootByGradeIsPaidAsStored()
+        {
+            var old = new VisitResult("guest-v1", "v1", "하루", 1, "구운 빵", true, new[] { 3, 0, 0, 0, 0, 0 },
+                ExpeditionGrade.GreatFailure, new[] { "숲 송로" });
+            store.SavePreparation(FirstServiceSaveSlot.Auto, 2, 59, Garlic(1), null, new[] { old });
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var saved), Is.True, "저장 검증 통과");
+            var stock = new MaterialStock(saved.Materials);
+            var reports = new ReturnReportLog(saved.PendingReports, stock);
+            Assert.That(reports.ConfirmAll(), Is.EqualTo(1));
+            Assert.That(stock.All().Select(m => (m.Id, m.Count)), Is.EqualTo(new[] { ("숲 송로", 1) }));
+        }
+
         [Test]
         public void ReportRisksAndProtectionsSurviveReopeningAndOlderReportsLoadWithoutThem()
         {

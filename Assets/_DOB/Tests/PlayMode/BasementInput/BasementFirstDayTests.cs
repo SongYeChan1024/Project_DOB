@@ -280,7 +280,11 @@ namespace DOB.Tests
             var report = settlement.Reports.Single();
             Assert.That(report.VisitId, Is.EqualTo(firstVisit));
             Assert.That(report.Grade, Is.EqualTo(served.Grade));
-            Assert.That(report.Loot, Is.Empty, "처음 온 손님은 누적 호감이 최대 6이라 9 미만이므로 전리품이 없다");
+            // expedition-loot: 처음 온 손님은 누적 호감이 최대 6이라 희귀 재료 자격(9)이 없고, 등급에 맞는 1층 던전 재료만 가져온다.
+            var rewards = UnityEditor.AssetDatabase.LoadAssetAtPath<ExpeditionRewards>("Assets/_DOB/08.Data/SO_ExpeditionRewards.asset");
+            Assert.That(report.Loot.Count, Is.EqualTo(rewards.AmountsOf(report.Grade).materials), "등급의 던전 재료 개수 (" + report.Grade + ")");
+            Assert.That(report.Loot.All(rewards.Materials(1).Contains), Is.True, "1층 일반 재료만, 희귀 재료 없음");
+            Assert.That(dayTwoSave.PendingReports.Single().Loot, Is.EqualTo(report.Loot), "정산 때 저장한 전리품 그대로 보고에 온다");
             Assert.That(report.Risks, Is.EqualTo(served.Risks), "위험 칸도 저장을 거쳐 다음 날 보고로 넘어온다");
             Assert.That(new object[] { report.Race, report.Job, report.FloorName, report.PortraitId, report.AffinityBefore },
                 Is.EqualTo(new object[] { served.Race, served.Job, served.FloorName, served.PortraitId, served.AffinityBefore }), "설명 값도 저장을 거쳐 넘어온다");
@@ -288,7 +292,8 @@ namespace DOB.Tests
             // 아침 보고 화면이 첫 손님 보고를 펼치면서 확정한다(#69, 화면은 UIManager.ConnectDay로 정산을 읽는다).
             yield return Until(() => settlement.IsReportConfirmed(firstVisit), "보고 화면이 펼친 보고를 확정");
             Assert.That(settlement.TodayResults, Is.Empty);
-            Assert.That(economy.Materials.All(), Is.Empty);
+            Assert.That(economy.Materials.All().Sum(m => m.Count), Is.EqualTo(report.Loot.Count), "보고의 획득 목록만큼 재고가 늘었다");
+            Assert.That(report.Loot.All(economy.SeenMaterials.Contains), Is.True, "처음 얻은 재료는 얻은 적 있는 재료에 남는다");
             yield return ConfirmMorningReport();
             Assert.That(game.Phase, Is.EqualTo(DOB.Define.DayPhase.Preparation));
             Assert.That(settlement.IsReportConfirmed(firstVisit), Is.True);
@@ -306,6 +311,7 @@ namespace DOB.Tests
             yield return Click("ContinueButton");
             yield return Until(() => ReadyDay(2), "이어하기로 2일차 진입");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().YesterdayIncome, Is.EqualTo(paid), "이어하기도 같은 어제 번 금화");
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<SettlementManager>().Reports.Single().Loot, Is.EqualTo(report.Loot), "이어하기도 정산 때 정한 전리품");
             Assert.That(NotebookRecord.Session.CluesOf(visit.GuestId).Count, Is.EqualTo(2), "이어하기로 연 수첩");
             Assert.That(CodexEntries(), Is.EqualTo(codexEntries));
         }
