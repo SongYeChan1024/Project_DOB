@@ -47,9 +47,9 @@ Project_DOB/
 │     ├─ 03.Prefabs/
 │     ├─ 04.Art/            Models · Textures · Materials · VFX
 │     ├─ 05.Animations/
-│     ├─ 06.Audio/          BGM · SFX
 │     ├─ 07.UI/
 │     ├─ 08.Data/           ScriptableObject 데이터 (층·재료·요리·종족·경제)
+│     ├─ 09.Sounds/         BGM · SFX
 │     ├─ 99.ThirdParty/     외부 에셋 (Git에 올림)
 │     ├─ Resources/         이름으로 불러와야 하는 것만 (거의 없음)
 │     └─ _Local/            개인 실험용 — Git에 올라가지 않음
@@ -208,7 +208,7 @@ art      ──PR──▶ main
 | 프론트엔드 · 홍준우 | 화면·입력의 사운드 요청, 실제 처리 결과에 따른 효과음 연결, 음량 설정 화면 연결 |
 | 공통 · 음원 수급 담당 미정 | 필요한 음원 목록·수급·원본·출처·라이선스 정리. 시스템 담당과 다른 사람이 맡을 수 있음 |
 
-현재 `Assets/_DOB/06.Audio/BGM`·`SFX` 폴더만 구성했으며 사운드 시스템은 미구현입니다. 최종 음원이 없어도 임시 음원으로 재생·음량·씬 전환을 검증할 수 있습니다.
+장면별 BGM 6곡은 `Assets/_DOB/09.Sounds/BGM`에, 효과음 41종은 `Assets/_DOB/09.Sounds/SFX`에 있습니다.
 UI 입력 요청과 실제 게임 동작의 성공 결과를 구분하고, 성공 효과음은 실제 성공 결과에 연결합니다. 세부 인계·검증 기준은 [개발 연결 지침](Docs/개발/EngineeringGuide.md#8-사운드-연결과-인계)을 따릅니다.
 🔴 대화·일시 정지 중 BGM·효과음의 재생/정지 정책과 음량 설정 저장 범위는 구현 계약에서 정해야 합니다.
 
@@ -259,7 +259,7 @@ Loading은 전환 화면이고, CharacterTest는 같은 캐릭터 프리팹을 �
 
 | 구분 | 위치 | Git | 무엇 |
 | --- | --- | --- | --- |
-| 공유 에셋 | `Assets/_DOB/04.Art`, `06.Audio` … | ✅ | 게임에 들어가는 모든 것 |
+| 공유 에셋 | `Assets/_DOB/04.Art`, `09.Sounds` … | ✅ | 게임에 들어가는 모든 것 |
 | Resources | `Assets/_DOB/Resources/` | ✅ | 코드에서 이름으로 불러와야 하는 것만 |
 | 외부 에셋 | `Assets/_DOB/99.ThirdParty/` | ✅ | Asset Store·무료 에셋 (무시하지 않고 올림) |
 | 개인 폴더 | `Assets/_DOB/_Local/` | ❌ | 테스트 씬·시험 에셋. **게임에서 참조 금지** |
@@ -518,3 +518,4 @@ AI가 작성한 코드도 담당자가 의사코드와 실제 동작을 대조�
 | 2026.11.25 | 김언호 | 쓰이지 않는 Gameplay·Tutorial·ReturnReport·BasementTitle 씬을 삭제하고 씬 구성을 여섯 개(Title·Loading·Restaurant·Basement·BasementUI·CharacterTest)로 정리. 4장 씬 담당 표를 Basement 기준으로 수정 (💡 BasementUI 담당은 팀 확인 전) |
 | 2026.11.25 | 김언호 | 아트의 추적 카메라를 Basement로 옮겨 실제 영업 화면에 연결. 카메라 구도 수치 조정은 💡 이기혁에게 인계(팀 확인 전)하고 4장 담당 표에 추가 |
 | 2026.11.27 | 이기혁 | 8장에 Loading 페이드 PlayMode 테스트의 간헐 실패 로컬 초안 연결 (노션 블록 한도로 등록하지 못함) |
+| 2026.11.30 | 송예찬 | BGM 6곡과 효과음 41종의 위치를 `Assets/_DOB/09.Sounds`로 갱신 |
