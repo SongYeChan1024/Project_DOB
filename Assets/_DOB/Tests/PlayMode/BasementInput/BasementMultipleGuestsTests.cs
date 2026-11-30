@@ -295,6 +295,67 @@ namespace DOB.Tests
             Assert.That(Time.timeScale, Is.EqualTo(1f));
         }
 
+        // expedition-loot: 영업 중 수동 저장 뒤 마감한 전리품과, 그 저장을 불러와 같은 서빙 결과로 다시 마감한 전리품이 같다.
+        // 등급은 손님마다 무작위라, 어느 등급이든 던전 재료 3개가 나오게 씬의 보상 기준만 바꿔 빈 전리품끼리 비교하지 않게 한다.
+        [UnityTest]
+        public IEnumerator ClosingAgainFromAManualSaveDuringServiceGivesTheSameLoot()
+        {
+            TestGuestRoster.Use(guests: 2);
+            var rewards = ScriptableObject.CreateInstance<ExpeditionRewards>();
+            JsonUtility.FromJsonOverwrite("{\"giftAffinityMin\":9,\"grades\":[" +
+                "{\"grade\":0,\"materials\":3},{\"grade\":1,\"materials\":3},{\"grade\":2,\"materials\":3},{\"grade\":3,\"materials\":3}]," +
+                "\"floors\":[{\"floor\":1,\"materials\":[\"슬라임 젤리\",\"숲버섯\",\"들풀\",\"숲 당근\"],\"rareMaterial\":\"숲 송로\"}]}", rewards);
+            try
+            {
+                yield return StartFromTitle();
+                UseRewards(rewards);
+                var s = FindScene();
+                yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
+                foreach (var (agent, seat) in new[] { (s.Guests.Agents[0], 0), (s.Guests.Agents[1], 2) })
+                {
+                    yield return GreetAndSeat(s, agent, seat);
+                    yield return CookAndServe(s, agent);
+                }
+                // 두 손님 모두 서빙한 직후(마감 정산 전)를 수동 저장한다.
+                BasementComposition.Current.Game.SaveManual();
+                yield return Until(() => ClosingReached(), "마감");
+                yield return EndDayByGuestbook();
+                yield return Until(() => ReadyDay(2), "2일차");
+                var first = Object.FindAnyObjectByType<SettlementManager>().Reports.ToDictionary(r => r.VisitId, r => r.Loot.ToArray());
+                Assert.That(first.Count, Is.EqualTo(2));
+                Assert.That(first.Values.Select(loot => loot.Length), Has.All.EqualTo(3));
+
+                // 자동 슬롯을 지워 이어하기가 영업 중 수동 저장을 고르게 한다.
+                foreach (string file in System.IO.Directory.GetFiles(directory, "autosave.json*"))
+                    System.IO.File.Delete(file);
+                yield return LoadTitle();
+                yield return Click("ContinueButton");
+                yield return Until(() => ReadyDay(1), "수동 저장으로 1일차 영업 복원");
+                UseRewards(rewards);
+                CollectionAssert.AreEquivalent(first.Keys, Object.FindAnyObjectByType<SettlementManager>().TodayResults.Select(r => r.VisitId),
+                    "같은 서빙 결과가 복원된다");
+                yield return Until(() => ClosingReached(), "다시 마감");
+                yield return EndDayByGuestbook();
+                yield return Until(() => ReadyDay(2), "다시 2일차");
+                var second = Object.FindAnyObjectByType<SettlementManager>().Reports;
+                Assert.That(second.Count, Is.EqualTo(2));
+                foreach (var report in second)
+                    Assert.That(report.Loot, Is.EqualTo(first[report.VisitId]), "다시 마감해도 같은 전리품 " + report.VisitId);
+            }
+            finally
+            {
+                Object.DestroyImmediate(rewards);
+            }
+        }
+
+        // 지금 열린 하루의 정산 Manager가 쓰는 보상 기준을 바꾼다(씬 직렬화 참조).
+        private static void UseRewards(ExpeditionRewards rewards)
+        {
+            var serialized = new UnityEditor.SerializedObject(Object.FindAnyObjectByType<SettlementManager>());
+            serialized.FindProperty("rewards").objectReferenceValue = rewards;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         // ── 입소문: 1일차 방문 호감이 2일차 예정 인원을 정한다 ──
 
         [UnityTest]
