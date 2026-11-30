@@ -468,53 +468,8 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
         }
 
-        // 옛 요리 패널과 같은 규칙: 마늘이 있으면 하나 넣고, 없으면 양념 없이 굽는다.
+        // 마늘이 있으면 하나 넣고, 없으면 양념 없이 굽는다.
         private static string GarlicIfStocked(IKitchenOrders orders) => orders.StockOf("garlic") > 0 ? "garlic" : null;
-
-        // kitchen-order-contract: 요리 화면이 등록되지 않은 구성이면 주방 E는 옛 패널을 열고, 확인은 대기 주문의 구운 빵을 굽는다.
-        // 마늘이 있으면 넣고, 마늘이 없는 날은 양념 없이 굽는다.
-        [UnityTest]
-        public IEnumerator WithoutTheKitchenScreenTheFallbackPanelBakesBreadWithGarlicOrPlain()
-        {
-            TestGuestRoster.Use(guests: 2);
-            yield return StartFromTitle();
-            var s = FindScene();
-            Object.FindAnyObjectByType<KitchenPresenter>().enabled = false;
-            Assert.That(UIManager.HasKitchenScreen, Is.False, "요리 화면 등록 해제");
-            yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
-            var first = s.Guests.Agents[0];
-            var second = s.Guests.Agents[1];
-            yield return GreetAndSeat(s, first, 0);
-            yield return GreetAndSeat(s, second, 2);
-
-            int garlic = s.Kitchen.GarlicStock;
-            Assert.That(garlic, Is.GreaterThan(0));
-            yield return BakeWithFallbackPanel(s);
-            var firstOrder = s.Kitchen.Orders.Single(o => o.VisitId == first.VisitId);
-            Assert.That((firstOrder.State, firstOrder.RecipeId, firstOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", "garlic")));
-            Assert.That(s.Kitchen.GarlicStock, Is.EqualTo(garlic - 1));
-
-            // 화구가 하나라 첫 접시를 서빙해 비운 뒤, 남은 마늘을 모두 써 버린 날로 만든다.
-            yield return Until(() => s.Service.MealGuidance().Contains("접시 들기"), "조리 완료");
-            Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
-            Place(s.Player, s.Service.SeatOf(first.VisitId).position);
-            Assert.That(s.Service.TryInteract(), Is.True, "서빙");
-            Object.FindAnyObjectByType<EconomyManager>().Spices.TryConsume("garlic", s.Kitchen.GarlicStock);
-            Assert.That(s.Kitchen.GarlicStock, Is.Zero);
-            yield return BakeWithFallbackPanel(s);
-            var secondOrder = s.Kitchen.Orders.Single(o => o.VisitId == second.VisitId);
-            Assert.That((secondOrder.State, secondOrder.RecipeId, secondOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", (string)null)));
-        }
-
-        // 주방 E로 옛 패널을 열고 확인을 누른다. 조리가 시작되면 패널이 닫힌다.
-        private IEnumerator BakeWithFallbackPanel(Dining s)
-        {
-            Place(s.Player, s.Layout.Kitchen.position);
-            yield return Retry(s.Service.TryInteract, "주방 E");
-            Assert.That(s.Hud.RecipePanel.activeSelf, Is.True, "요리 화면이 없으면 옛 패널");
-            s.Hud.Confirm.onClick.Invoke();
-            Assert.That(s.Hud.RecipePanel.activeSelf, Is.False, "조리 시작 후 패널 닫힘");
-        }
 
         [UnityTest]
         public IEnumerator AManualSaveDuringServiceResumesTheSameVisitsSeatAndCooking()
@@ -872,6 +827,10 @@ namespace DOB.Tests
             yield return Click("YesButton");
             var moods = UIManager.GuestMoods;
             Assert.That((moods.StateAt(1), moods.ReactionAt(1)), Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike)));
+            Assert.That(moods.EndAt(1), Is.EqualTo(ServiceVisitEnd.SentHome));
+            // 떠난 이유별 한마디 (홍준우 2026-11-30, #85 EndAt): 돌려보낸 손님은 맛 소감 대신 돌려보냄 문장
+            yield return Until(() => Object.FindObjectsByType<GuestBubbleView>()
+                .Any(b => b.GetComponentsInChildren<TMPro.TMP_Text>().Any(t => t.text.Contains("오늘은 그냥 갈게요"))), "돌려보냄 한마디");
         }
 
         // guest-waiting: 맞이 대화 중에도 앞 구간이 흐르고, 한도에 닿으면 입력 없이 응대가 닫히고 식당 시점으로 돌아간 뒤 손님이 기분 나쁘게 떠난다.

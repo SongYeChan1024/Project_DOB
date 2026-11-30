@@ -11,11 +11,7 @@ namespace DOB.Manager
     {
         [SerializeField] private Text guidance;
         [SerializeField] private FirstGuestDialogue dialogue;
-        [SerializeField] private GameObject recipePanel;
-        [SerializeField] private Text ingredients;
         [SerializeField] private Text receipt;
-        [SerializeField] private Button confirm;
-        [SerializeField] private Button cancel;
         /// <summary>하루 진행 화면. 지금은 임시 화면(Temp*View)이며, 실제 화면은 같은 추상 View를 상속해 이 자리에 연결한다.</summary>
         [Header("하루 진행 화면"), SerializeField] private MorningReportView morningReport;
         [SerializeField] private PreparationView preparation;
@@ -32,12 +28,8 @@ namespace DOB.Manager
 
         public Text Guidance => guidance;
         public FirstGuestDialogue Dialogue => dialogue;
-        public GameObject RecipePanel => recipePanel;
-        public Text Ingredients => ingredients;
         public Text Receipt => receipt;
-        public Button Confirm => confirm;
-        public Button Cancel => cancel;
 
-        public bool IsReady => guidance && dialogue && recipePanel && ingredients && receipt && confirm && cancel;
+        public bool IsReady => guidance && dialogue && receipt;
     }
 }

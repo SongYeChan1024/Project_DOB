@@ -11,7 +11,7 @@
 //               → 손님 수만큼 말풍선을 견본에서 복제해 맞춘다
 //               → 손님마다: 상태 없음 · 위치 없음 · 카메라 뒤면 숨김
 //                 → 머리 위 높이를 화면 좌표로 바꾼다. 그 손님 위에 [E] 표시가 떠 있으면 그만큼 위로 올린다
-//                 → 기다림(남은 비율 · 점수 구간) / 서빙 직후 / 퇴장(표정)으로 그린다
+//                 → 기다림(남은 비율 · 점수 구간) / 서빙 직후 / 퇴장(표정 + 떠난 이유별 한마디)으로 그린다
 //                   재방문 손님은 처음 기다림이 보인 뒤 greetSeconds 동안 「또 왔어요!」를 띄운다 (시안 31 ③)
 // 비고   : 카메라는 씬이 달라 직렬화할 수 없어 Camera.main을 쓴다 (다른 월드 표시와 같음).
 // =====================================================================
@@ -81,7 +81,7 @@ namespace DOB.Manager
                         bubble.ShowWaiting(local, moods.PatienceLeftAt(i), moods.WaitScoreAt(i), Greeting(guest));
                         break;
                     case GuestMoodState.Served: bubble.ShowServed(local); break;
-                    case GuestMoodState.Leaving: bubble.ShowLeaving(local, (int)moods.ReactionAt(i)); break;
+                    case GuestMoodState.Leaving: bubble.ShowLeaving(local, (int)moods.ReactionAt(i), LeaveReason(moods.EndAt(i))); break;
                 }
             }
         }
@@ -94,6 +94,10 @@ namespace DOB.Manager
             if (!firstWaiting.TryGetValue(visitId, out float since)) firstWaiting[visitId] = since = Time.unscaledTime;
             return Time.unscaledTime - since < greetSeconds ? greetLine : null;
         }
+
+        // 떠난 이유 → 말풍선 한마디 종류 (#85 EndAt): 돌려보냄 1 · 기다리다 떠남 2 · 그 밖(식사 후)은 맛 소감 0
+        private static int LeaveReason(DOB.Define.ServiceVisitEnd end) =>
+            end == DOB.Define.ServiceVisitEnd.SentHome ? 1 : end == DOB.Define.ServiceVisitEnd.WaitedOut ? 2 : 0;
 
         private void HideFrom(int start)
         {

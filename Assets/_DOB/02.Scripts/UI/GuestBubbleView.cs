@@ -46,6 +46,9 @@ namespace DOB.UI
         [SerializeField] private string[] faces = { "^ㅁ^", "-_-", ">_<" };
         /// <summary>💡 퇴장 한마디 (좋아함 · 보통 · 싫어함). 비우면 표정만 보인다.</summary>
         [SerializeField] private string[] leavingLines = { "잘 먹었어요!", "그럭저럭이네요", "실망이에요… 다음엔 잘 부탁해요" };
+        /// <summary>💡 돌려보낸 손님 · 기다리다 떠난 손님의 한마디 (맛 소감 대신).</summary>
+        [SerializeField] private string sentHomeLine = "오늘은 그냥 갈게요…";
+        [SerializeField] private string waitedOutLine = "너무 오래 기다렸어요…";
         [SerializeField] private Color[] faceColors = { new Color32(220, 130, 40, 255), new Color32(70, 45, 25, 255), new Color32(210, 70, 50, 255) };
         [SerializeField] private Color inkColor = new Color32(70, 45, 25, 255);
 
@@ -85,11 +88,13 @@ namespace DOB.UI
         }
 
         /// <summary>퇴장 표정 (0 좋아함 · 1 보통 · 2 싫어함).</summary>
-        public void ShowLeaving(Vector2 canvasPoint, int reaction)
+        /// <param name="reason">떠난 이유: 0 식사 후(맛 소감) · 1 돌려보냄 · 2 기다리다 떠남</param>
+        public void ShowLeaving(Vector2 canvasPoint, int reaction, int reason = 0)
         {
             pie.SetActive(false);
             SetText(mark, Pick(faces, reaction, ""), Pick(faceColors, reaction, inkColor));
-            SetText(line, Pick(leavingLines, reaction, null), Pick(complaintColors, reaction, inkColor));
+            string said = reason == 1 ? sentHomeLine : reason == 2 ? waitedOutLine : Pick(leavingLines, reaction, null);
+            SetText(line, said, Pick(complaintColors, reaction, inkColor));
             Place(canvasPoint);
         }
 

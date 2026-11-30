@@ -206,6 +206,9 @@ namespace DOB.Manager
         /// <summary>입구 문패에서 [문 열기]를 눌렀다. GameManager(DayCycle, 💡 구성안)가 구독해 준비 → 영업으로 넘긴다.</summary>
         public static event Action StartBusinessRequested;
 
+        /// <summary>준비 화면이 열렸다 (시장 · 수첩 · 문패 …). 준비 안내 고리가 다음 갈 곳을 고를 때 쓴다.</summary>
+        public static event Action<PrepScreen> PrepScreenOpened;
+
         private static UIManager Instance
         {
             get
@@ -225,6 +228,7 @@ namespace DOB.Manager
         {
             instance = null;
             StartBusinessRequested = null;
+            PrepScreenOpened = null;
             IsCloseUp = false;
             IsDayScreenShown = false;
             // 도메인 재로드 없이 다시 실행해도 한 번만 구독되게 뺐다가 넣는다
@@ -265,7 +269,9 @@ namespace DOB.Manager
             // 다른 프리팹의 준비 화면이 열려 있으면 닫고 바꿔 끼운다
             foreach (var other in instance.prepScreens)
                 if (other && other != owner) other.Close();
-            return owner.Open(screen);
+            bool opened = owner.Open(screen);
+            if (opened) PrepScreenOpened?.Invoke(screen);
+            return opened;
         }
 
         /// <summary>열린 준비 화면을 닫는다. 없으면 무시한다.</summary>
