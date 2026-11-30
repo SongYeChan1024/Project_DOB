@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.Define::DOB.Define.FloorProgressRules
   openWins: 2
   revealPerReport: 2
+  deepestFloorWeight: 3
   floors:
   - name: 슬라임 숲
     axes:
