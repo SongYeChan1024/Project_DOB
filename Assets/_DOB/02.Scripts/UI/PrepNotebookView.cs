@@ -13,7 +13,7 @@
 // [던전]   층별 위험 두 쪽 전체. 층마다 카드 (번호 · 이름 · 위험 칸 · 재료 칸 · 찾은 단서)
 //          못 간 층은 흐리게, 모르는 위험 · 못 본 재료는 ?
 // [단골]   단골 기록 (나중에: [단골] 태그 · 단계 ●●○ · 남은 호감 · 열린 사연 다시 읽기)
-// [사전]   두 면. 쪽 모서리로 넘긴다
+// [사전]   두 면. 쪽 모서리로 넘긴다 (PageFlip 종이가 넘어가며 책등을 지날 때 면을 바꾼다)
 //          1면 단서: 왼쪽 대사 단서 / 오른쪽 초상화 단서
 //          2면 종족 · 직업: 왼쪽 종족(○에 약함) / 오른쪽 직업(○에 강함). 못 찾은 것은 ??? · ?
 // [레시피] 왼쪽 레시피 목록 / 오른쪽 고른 레시피 (RecipeBookView가 그린다)
@@ -54,6 +54,8 @@ namespace DOB.UI
         [Tooltip("면이 여러 개인 책갈피(사전)에서만 보이는 쪽 넘김 모서리")]
         [SerializeField] private Button prevPageButton;
         [SerializeField] private Button nextPageButton;
+        /// <summary>사전처럼 여러 면인 책갈피를 넘길 때 종이가 넘어가는 연출. 비어 있으면 바로 바뀐다.</summary>
+        [SerializeField] private PageFlip flip;
 
         [Header("① 단서 사전")]
         [SerializeField] private RectTransform lineList;
@@ -143,8 +145,11 @@ namespace DOB.UI
         private void TurnPage(int delta)
         {
             int last = TabSpreads[currentBookmark].Length - 1;
-            currentPage = Mathf.Clamp(currentPage + delta, 0, last);
-            ShowPage();
+            int target = Mathf.Clamp(currentPage + delta, 0, last);
+            if (target == currentPage) return;
+            void Swap() { currentPage = target; ShowPage(); }
+            if (flip) flip.Play(delta > 0, Swap);
+            else Swap();
         }
 
         private void ShowPage()

@@ -123,7 +123,11 @@ namespace DOB.Manager
             {
                 var outcome = economy.Buy(cart);
                 if (outcome.Result == PurchaseResult.Purchased) view.Refresh(BuildData());
-                else view.Market.ShowNotice(PurchaseLine(outcome.Result));
+                else
+                {
+                    view.Market.ShowNotice(PurchaseLine(outcome.Result));
+                    if (outcome.Result == PurchaseResult.NotEnoughGold) view.Market.ShakeGold();
+                }
                 return;
             }
             // 더미: 금화를 빼고 보유를 늘린다 (테스트 씬)
@@ -443,6 +447,7 @@ namespace DOB.Manager
             {
                 id = r.id, name = r.name, basePrice = r.basePrice,
                 unlocked = unlocked != null ? unlocked.Contains(r.id) : r.startUnlocked,
+                learned = !r.startUnlocked && unlocked != null && unlocked.Contains(r.id),
                 ingredients = string.Join(" · ", (r.ingredients ?? Array.Empty<Define.IngredientAmount>()).Select(i => $"{i.id} × {i.count}")),
                 basicOnly = (r.ingredients ?? Array.Empty<Define.IngredientAmount>()).All(i => kitchen.IsBasic(i.id)),
                 effects = (r.effects ?? Array.Empty<Define.RecipeEffect>()).Select(e => new EffectAmount { name = e.effect, value = e.amount }).ToArray(),

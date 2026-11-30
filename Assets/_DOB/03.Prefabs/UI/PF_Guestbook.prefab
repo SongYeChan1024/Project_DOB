@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 8463509344851632505}
   - component: {fileID: 1639335142892382443}
   - component: {fileID: 3023608348303130839}
+  - component: {fileID: 4860094259312295232}
   m_Layer: 0
   m_Name: Book
   m_TagString: Untagged
@@ -35,6 +36,7 @@ RectTransform:
   - {fileID: 1892030303549229007}
   - {fileID: 2131555384599403826}
   - {fileID: 1386020912245084597}
+  - {fileID: 6311418729793205507}
   m_Father: {fileID: 3127519000570530661}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -94,6 +96,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.UI::DOB.UI.ScreenRise
   drop: 40
   startScale: 0.94
+--- !u!114 &4860094259312295232
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157476267809924028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ec197114352f6f438f4d8f8986d315e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.UI::DOB.UI.PageFlip
+  leaf: {fileID: 8046977373192393106}
+  content:
+  - {fileID: 4334186870894857112}
+  - {fileID: 744106092066650107}
+  seconds: 0.5
 --- !u!1 &480282614491624890
 GameObject:
   m_ObjectHideFlags: 0
@@ -876,6 +895,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1892030303549229007}
+  - component: {fileID: 744106092066650107}
   m_Layer: 0
   m_Name: RightPage
   m_TagString: Untagged
@@ -905,6 +925,18 @@ RectTransform:
   m_AnchoredPosition: {x: 371.62164, y: 0}
   m_SizeDelta: {x: 520, y: 760}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!225 &744106092066650107
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1647202911257833874}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &3083848755056014246
 GameObject:
   m_ObjectHideFlags: 0
@@ -1053,6 +1085,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5414193072263452438}
+  - component: {fileID: 4334186870894857112}
   m_Layer: 0
   m_Name: LeftPage
   m_TagString: Untagged
@@ -1082,6 +1115,18 @@ RectTransform:
   m_AnchoredPosition: {x: -250, y: 0}
   m_SizeDelta: {x: 520, y: 760}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!225 &4334186870894857112
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3255847797651438567}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &3511988740441080740
 GameObject:
   m_ObjectHideFlags: 0
@@ -1345,6 +1390,7 @@ MonoBehaviour:
   prev: {fileID: 8002651750484003421}
   next: {fileID: 8373308770438366419}
   close: {fileID: 5506513012401281918}
+  flip: {fileID: 4860094259312295232}
   charsPerSecond: 25
   linesPerPage: 6
   nameColor: {r: 0.5411765, g: 0.3529412, b: 0.1882353, a: 1}
@@ -1905,6 +1951,78 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: DOB.UI::DOB.UI.ScreenFadeIn
   seconds: 0.25
+--- !u!1 &5765463425217449635
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6311418729793205507}
+  - component: {fileID: 8217636362314568335}
+  - component: {fileID: 8046977373192393106}
+  m_Layer: 0
+  m_Name: PageLeaf
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &6311418729793205507
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5765463425217449635}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5332581715038448504}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 59, y: 10}
+  m_SizeDelta: {x: 1210, y: 810}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!222 &8217636362314568335
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5765463425217449635}
+  m_CullTransparentMesh: 1
+--- !u!114 &8046977373192393106
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5765463425217449635}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c7f2ef1356c8cf40a88dfccea79fced, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.UI::DOB.UI.PageCurlGraphic
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  leafSprite: {fileID: 21300000, guid: b45418d1058e9fb44b6d169697558054, type: 3}
+  frontU: {x: 0, y: 0.49510336}
+  backU: {x: 0.5038085, y: 1}
+  segments: 28
+  bend: 0.9
+  perspective: 7
+  shade: 0.35
 --- !u!1 &6719779251951864435
 GameObject:
   m_ObjectHideFlags: 0

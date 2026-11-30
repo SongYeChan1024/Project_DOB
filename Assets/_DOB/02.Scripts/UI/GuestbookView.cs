@@ -12,7 +12,8 @@ namespace DOB.UI
         /// <summary>플레이어가 방명록을 닫았다.</summary>
         public event Action Closed;
 
-        public abstract void Show(IReadOnlyList<GuestbookLineData> lines);
+        /// <param name="today">오늘 일차. 0보다 크고 오늘 글이 없으면 그 쪽에 「남긴 글이 없어요」를 보인다 (0이면 없음).</param>
+        public abstract void Show(IReadOnlyList<GuestbookLineData> lines, int today = 0);
         public abstract void Hide();
 
         protected void RaiseClosed() => Closed?.Invoke();

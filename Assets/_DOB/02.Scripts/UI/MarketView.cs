@@ -8,7 +8,7 @@
 //
 // 의사코드
 // [보이기]  양념마다 줄을 만들고 살 개수 0으로 시작한다
-// [-/+]     0 아래로 내려가지 않는다. 합계가 가진 금화를 넘으면 [+]를 잠근다
+// [-/+]     0 아래로 내려가지 않는다. 합계가 가진 금화를 넘는 [+]는 더하지 않고 「금화가 모자라요」와 함께 지갑 숫자를 흔든다
 // [결제]    고른 게 있을 때만 누를 수 있다. 누르면 (양념 id → 개수) 목록을 알린다
 // [결제 뒤]  (시안 16 ②) 다시 그려질 때 금화가 줄었으면 지갑 숫자가 하나씩 줄고 −N이 떠오르며, 보유가 늘어난 양념 숫자가 톡
 // [닫기]    닫기 요청만 알린다
@@ -45,6 +45,9 @@ namespace DOB.UI
         private readonly List<MarketRowView> rows = new List<MarketRowView>();
         private readonly Dictionary<string, int> cart = new Dictionary<string, int>();
         private PrepViewData data;
+        private Coroutine shaking;
+        private Vector2 goldHome;
+        private Color goldColor;
 
         /// <summary>[결제]를 눌렀다. 값은 양념 id → 살 개수.</summary>
         public event Action<IReadOnlyDictionary<string, int>> PurchaseRequested;
@@ -53,6 +56,8 @@ namespace DOB.UI
         private void Awake()
         {
             rowTemplate.gameObject.SetActive(false);
+            goldHome = goldText.rectTransform.anchoredPosition;
+            goldColor = goldText.color;
             payButton.onClick.AddListener(() => PurchaseRequested?.Invoke(new Dictionary<string, int>(cart)));
             closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
         }
@@ -98,8 +103,34 @@ namespace DOB.UI
             noticeText.gameObject.SetActive(!string.IsNullOrEmpty(message));
         }
 
+        /// <summary>금화가 모자라다는 걸 지갑 숫자를 흔들어 보인다 (결제 거절 때도 Presenter가 부른다).</summary>
+        public void ShakeGold()
+        {
+            if (!isActiveAndEnabled) return;
+            RestoreGold(); // 연달아 눌러도 제자리 · 원래 색에서 다시 흔든다
+            shaking = StartCoroutine(GoldCounter.Shake(goldText));
+        }
+
+        // 흔들던 중 멈추면(다시 누름 · 창 닫힘) 지갑 숫자를 제자리 · 원래 색으로
+        private void RestoreGold()
+        {
+            if (shaking != null) StopCoroutine(shaking);
+            shaking = null;
+            goldText.rectTransform.anchoredPosition = goldHome;
+            goldText.color = goldColor;
+        }
+
+        private void OnDisable() => RestoreGold();
+
         private void ChangeQuantity(SpiceItemData spice, int delta)
         {
+            // [+]를 눌렀는데 금화가 모자라면 더하지 않고 지갑을 흔들어 알린다 (잠긴 단추를 소리 없이 두지 않게)
+            if (delta > 0 && Total() + spice.price > data.gold)
+            {
+                ShowNotice("금화가 모자라요.");
+                ShakeGold();
+                return;
+            }
             cart.TryGetValue(spice.id, out int quantity);
             quantity = Mathf.Clamp(quantity + delta, 0, MaxPerItem);
             if (quantity == 0) cart.Remove(spice.id);
@@ -108,18 +139,24 @@ namespace DOB.UI
         }
 
         // 합계 · 남는 금화 미리보기와 버튼 잠금을 갱신한다.
-        private void RefreshTotals()
+        private int Total()
         {
             int total = 0;
             foreach (var spice in data.spices)
                 if (cart.TryGetValue(spice.id, out int q)) total += q * spice.price;
+            return total;
+        }
+
+        private void RefreshTotals()
+        {
+            int total = Total();
 
             for (int i = 0; i < rows.Count; i++)
             {
                 var spice = data.spices[i];
                 cart.TryGetValue(spice.id, out int q);
-                bool canAddMore = q < MaxPerItem && total + spice.price <= data.gold;
-                rows[i].SetQuantity(q, spice.price, canAddMore);
+                // 금화가 모자라도 [+]는 눌리게 두고, 누르면 지갑을 흔든다 (ChangeQuantity). 개수 한도만 잠근다
+                rows[i].SetQuantity(q, spice.price, q < MaxPerItem);
             }
 
             totalText.text = $"금화 {total}개";

@@ -110,6 +110,8 @@ namespace DOB.UI
         public string name;
         /// <summary>false면 목록에 ???로 보인다.</summary>
         public bool unlocked;
+        /// <summary>처음부터 열린 레시피가 아니라 플레이 중에 알아낸 레시피 (레시피 책 「신규」 표시 대상).</summary>
+        public bool learned;
         /// <summary>재료 표시 문구 (예: 밀가루 × 2).</summary>
         public string ingredients;
         /// <summary>기본 재료만 쓰는 레시피 (무제한 표시).</summary>
