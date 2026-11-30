@@ -282,6 +282,7 @@ namespace DOB.Manager
             {
                 var rules = UIManager.Relationship.AffinityRules;
                 data.returning = true;
+                data.visitNumber = record.Visits + 1;
                 data.affinity = record.Affinity;
                 data.affinityRatio = rules && rules.AffinityCap > 0 ? record.Affinity / (float)rules.AffinityCap : 0f;
             }
