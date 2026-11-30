@@ -7,8 +7,14 @@
 // (김언호 2026-11-29) 수동 슬롯 여러 개(SO_Save, 3칸). 저장은 슬롯을 고르고, 저장이 있는 슬롯이면 덮어쓰기를 한 번 더 확인한다.
 //   불러오기 목록은 자동 1 + 수동 N. 단추 이름: 저장 SaveSlot{n}, 덮어쓰기 ConfirmOverwrite·CancelOverwrite, 불러오기 Auto·Manual·Manual{n}(n ≥ 2).
 //   슬롯 목록·덮어쓰기 창의 모양과 문구는 백엔드가 먼저 정했다. 홍준우 확인 뒤 고칠 점이 있으면 반영한다.
+// (김언호 2026-11-29, 이슈 #64 10번) 저장 확인창은 실제 저장 시점을 말한다. 시점 문구는 SavePointText 하나에서 고른다(GameManager.SaveManual과 같은 조건):
+//   마감·엔딩 단계면 「정산하고 다음 일차 시작을 저장」, 그 밖(아침 보고·준비·영업)은 「지금 진행을 저장, 불러오면 저장한 순간부터」.
+//   저장한 슬롯은 Describe가 「N일차 시작」(진행 없음) 또는 「N일차 {단계} 중」(누른 시점 진행)으로 말하고, 불러오기·타이틀 복귀 확인창도 같은 함수를 쓴다.
+//   데모 완료 슬롯으로 다시 플레이하는 중이면 칸 목록 대신 전용 안내를 띄운다(파일을 건드리지 않는다). 파일 쓰기 예외는 지금처럼 일반 문구.
+//   문구는 백엔드가 먼저 정했다. 홍준우 확인 뒤 고칠 점이 있으면 반영한다.
 using System;
 using System.IO;
+using DOB.Define;
 using DOB.Systems;
 using DOB.UI;
 using UnityEngine;
@@ -32,15 +38,19 @@ namespace DOB.Manager
         private static BasementPauseMenu openMenu;
         private FirstServiceSaveStore saves;
         private int day;
+        private Func<DayPhase> currentPhase;
+        private bool replayingDemo;
         public static bool IsPaused => openMenu;
         /// <summary>수동 슬롯(번호, 1부터)에 저장하기로 했을 때. 파일 오류는 이 호출로 그대로 올라와 메뉴에 안내된다.</summary>
         public event Action<int> SaveRequested;
 
-        /// <summary>영업이 시작될 때 GameManager가 저장소와 현재 일차를 넘긴다. 그 전에는 ESC를 무시한다.</summary>
-        public void Initialize(FirstServiceSaveStore store, int currentDay)
+        /// <summary>영업이 시작될 때 GameManager가 저장소·현재 일차·지금 하루 단계·데모 다시 하기 여부를 넘긴다. 그 전에는 ESC를 무시한다.</summary>
+        public void Initialize(FirstServiceSaveStore store, int currentDay, Func<DayPhase> phase = null, bool demoReplay = false)
         {
             saves = store;
             day = currentDay;
+            currentPhase = phase;
+            replayingDemo = demoReplay;
         }
 
         private void Awake()
@@ -123,9 +133,15 @@ namespace DOB.Manager
         // 저장할 수동 슬롯을 고른다. 빈 슬롯은 바로 저장하고, 저장이 있는 슬롯은 덮어쓰기를 확인한다.
         private void ConfirmSave()
         {
+            // 데모 다시 하기는 GameManager.SaveManual이 거절하므로 칸을 고르기 전에 이유를 알린다.
+            if (replayingDemo)
+            {
+                Main("데모 다시 하기에서는 저장할 수 없어요. 이 하루를 마치면 데모가 끝나고, 기존 저장은 그대로 남아요.");
+                return;
+            }
             page = Page.Save;
             view.Begin("수동 저장");
-            view.Label($"불러오면 {day}일차 시작 시점부터 다시 시작합니다. 저장할 칸을 고르세요.", 24, 76);
+            view.Label(SavePointText() + " 저장할 칸을 고르세요.", 24, 76);
             for (int index = 1; index <= saves.ManualSlotCount; index++)
             {
                 int slot = index;
@@ -190,7 +206,7 @@ namespace DOB.Manager
         {
             page = Page.ConfirmLoad;
             view.Begin("저장한 일차 불러오기");
-            view.Label($"현재 영업을 마치고 {saved.Day}일차 시작 시점으로 돌아갑니까?\n이번 영업에서 조리하거나 서빙한 내용은 사라집니다.", 23, 88);
+            view.Label($"현재 영업을 마치고 {Describe(saved)}(으)로 돌아갑니까?\n그 뒤에 조리하거나 서빙한 내용은 사라집니다.", 23, 88);
             view.Action("ConfirmLoad", "불러오기", () =>
             {
                 if (BasementComposition.EnterDay(saved)) Close();
@@ -211,7 +227,13 @@ namespace DOB.Manager
         {
             page = Page.Exit;
             view.Begin("타이틀로 돌아가기");
-            view.Label("영업을 끝내고 타이틀로 돌아갑니까?\n저장한 일차 시작 시점에서 다시 플레이할 수 있어요.", 23, 80);
+            string resume = "저장한 기록이 없어요.";
+            TryIo(() =>
+            {
+                if (saves.TryLoadLatest(out var latest))
+                    resume = $"이어하기는 가장 최근 저장인 {Describe(latest)}부터예요.";
+            }, error => resume = error);
+            view.Label("영업을 끝내고 타이틀로 돌아갑니까?\n" + resume, 23, 80);
             view.Action("ConfirmExit", "타이틀로", () =>
             {
                 if (BasementComposition.GoToTitle()) Close();
@@ -222,7 +244,29 @@ namespace DOB.Manager
         }
 
         internal static string Format(FirstServiceSaveData saved) =>
-            $"{saved.Day}일차 시작  ·  {saved.SavedAtUtc.ToLocalTime():yyyy.MM.dd HH:mm}";
+            $"{Describe(saved)}  ·  {saved.SavedAtUtc.ToLocalTime():yyyy.MM.dd HH:mm}";
+
+        /// <summary>지금 저장하면 담길 시점. GameManager.SaveManual과 같은 조건(마감·엔딩은 정산 뒤 다음 일차 시작).</summary>
+        internal string SavePointText()
+        {
+            var phase = currentPhase?.Invoke() ?? DayPhase.Service;
+            return phase == DayPhase.Closing || phase == DayPhase.DemoEnding
+                ? $"오늘 영업을 정산하고 {day + 1}일차 시작을 저장합니다."
+                : $"지금 진행({day}일차 {PhaseName(phase)} 중)을 저장합니다. 불러오면 저장한 순간부터 이어집니다.";
+        }
+
+        /// <summary>저장한 슬롯의 시점. 진행이 없으면 일차 시작, 있으면 누른 시점의 단계.</summary>
+        internal static string Describe(FirstServiceSaveData saved) =>
+            saved.Progress == null ? $"{saved.Day}일차 시작" : $"{saved.Day}일차 {PhaseName(saved.Progress.Phase)} 중";
+
+        private static string PhaseName(DayPhase phase) => phase switch
+        {
+            DayPhase.MorningReport => "아침 보고",
+            DayPhase.Preparation => "준비",
+            DayPhase.Service => "영업",
+            DayPhase.Closing => "마감",
+            _ => "엔딩",
+        };
 
         internal static void TryIo(Action readOrWrite, Action<string> showError)
         {

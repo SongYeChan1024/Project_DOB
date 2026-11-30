@@ -9,5 +9,7 @@ namespace DOB.Manager
         public abstract Vector2 Move { get; }
         /// <summary>현재 프레임에 상호작용 버튼을 눌렀는지 확인한다.</summary>
         public abstract bool InteractPressed { get; }
+        /// <summary>현재 프레임에 수첩 열기(Tab)를 눌렀는지. 입력이 없는 구현은 false.</summary>
+        public virtual bool NotebookPressed => false;
     }
 }

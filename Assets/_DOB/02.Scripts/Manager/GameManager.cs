@@ -13,6 +13,7 @@
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
 //              스냅샷의 금화·양념·던전 재료로 경제를(새 게임은 시장 기준의 시작 값), 미처리 귀환 보고·층 진행으로 오늘 아침 보고를 연다.
 //              시장은 준비 단계에서만 열리게 연결한다.
+//              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 영업 좌석에 맞추고(💡 소유 소품 없음), 주방 기준에 이어 화구 외형·연출을 맞춘다.
 //              귀환 보고 화면의 Presenter가 있으면 보고 조회와 신규 재료 판별을 넘겨 준다.
 //              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부를 관계 총괄에 넘긴다.
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
@@ -24,10 +25,12 @@
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
 //   단계 변경 — 준비가 되면 남은 귀환 보고를 모두 확정해 전리품을 재고에 한 번씩 반영한다(화면이 일부를 먼저 확정했어도 안전).
-//              영업이 되면 응대·주방을 켠다.
+//              준비가 되면 응대를 켜 식당을 걷고 준비 물건 E를 쓰게 한다(이슈 #64 2번). 명단은 영업 단계에서 연다.
+//              영업이 되면 응대·주방을 켠다. 응대에는 하루 단계 조회와 방명록 열기(DayFlowPresenter.ShowGuestbook)를 넘긴다.
 //   성공 알림 — 입장·조리 완성·서빙·금화·보고 확정을 SoundManager 효과음으로 잇는다(불러오기 복원 중의 보고 재확정은 소리 없음).
 //              보고 확정 뒤에는 KitchenManager가 새로 들어온 재료로 레시피를 연다.
 //   서빙 알림 — 그 방문의 손님으로 방명록 글을 등록하고, 주방이 계산한 축별 부족으로 탐험 결과를 확정한다.
+//              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
 //              손님 입맛과 접시(요리·양념)로 입맛 점수를 정해 명단에 서빙(대기·입맛 점수 기록)과 파견 종료를 요청한다.
 //              손님은 명단의 종료 알림으로 계단을 향한다.
 //   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
@@ -165,6 +168,10 @@ namespace DOB.Manager
                 Debug.LogError("[DOB] 주방 기준을 확인하세요. " + kitchenError, kitchenManager);
                 return false;
             }
+            // 식당 외형을 가진 화구 수·영업 좌석에 맞춘다(이슈 #64 3번). 💡 소품 구매가 아직 없어 소유 소품은 없다.
+            var restaurant = RestaurantLayoutInScene();
+            if (restaurant) restaurant.ApplySeats(Array.Empty<string>());
+            kitchenManager.ConnectRestaurant(restaurant);
             dayStartRecipes = kitchenManager.Unlocked;
             dayStartBurners = kitchenManager.OwnedBurners;
             saveManager = GetComponent<SaveManager>();
@@ -201,6 +208,8 @@ namespace DOB.Manager
             economy.MarketOpen = () => cycle != null && cycle.Phase == DayPhase.Preparation;
             dayFlow = new DayFlowPresenter(cycle, relationship.Guestbook, hud.MorningReport, hud.Preparation, hud.Guestbook,
                 () => (kitchen.Gold, kitchen.GarlicStock));
+            service.CurrentPhase = () => Phase;
+            service.OpenGuestbook = dayFlow.ShowGuestbook;
             try
             {
                 if (!replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
@@ -216,6 +225,18 @@ namespace DOB.Manager
             return true;
         }
 
+        // 영업 조합의 Restaurant 씬 루트에 있는 배치. 씬이 없으면(씬만 따로 실행) null.
+        private static RestaurantLayout RestaurantLayoutInScene()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByName(BasementComposition.RestaurantScene);
+            if (!scene.IsValid() || !scene.isLoaded)
+                return null;
+            foreach (var root in scene.GetRootGameObjects())
+                if (root.TryGetComponent<RestaurantLayout>(out var layout))
+                    return layout;
+            return null;
+        }
+
         /// <summary>로딩 화면이 닫힌 뒤 하루를 시작한다.</summary>
         public void StartService()
         {
@@ -223,7 +244,7 @@ namespace DOB.Manager
             cycle.Begin(startDay);
             if (pendingProgress != null)
                 ResumePhase(pendingProgress);
-            pauseMenu.Initialize(saves, Day);
+            pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo);
             pauseMenu.SaveRequested += SaveManual;
             IsReady = true;
         }
@@ -413,7 +434,10 @@ namespace DOB.Manager
         {
             // 아침 보고가 끝나면 화면이 하나씩 확정하지 않은 보고도 여기서 한 번씩 처리한다.
             if (phase == DayPhase.Preparation)
+            {
                 settlement.ConfirmAllReports();
+                service.enabled = true;
+            }
             if (phase == DayPhase.Service)
             {
                 service.enabled = true;
@@ -429,7 +453,8 @@ namespace DOB.Manager
             // 생성된 방문이 없으면 실제 위험을 알 수 없어 탐험 결과를 남기지 않는다.
             if (visit != null && meal.Shortfalls != null)
                 settlement.RecordVisit(visit.GuestId, meal.VisitId, meal.GuestName, visit.Floor, meal.Dish, meal.UsedSeasoning,
-                    meal.Shortfalls, meal.Risks, meal.Protections);
+                    meal.Shortfalls, meal.Risks, meal.Protections,
+                    new VisitReportDetails { Race = visit.Race, Job = visit.Job, PortraitId = visit.PortraitId, AffinityBefore = visit.AffinityBefore });
             // 서빙한 순간의 대기·입맛 점수를 남기고 파견으로 끝낸다. 손님 이동은 명단의 종료 알림을 받은 FirstGuestService가 한다.
             int? taste = visit != null ? guests.TasteScoreFor(visit.GuestId, meal.Dish, meal.Seasonings) : null;
             guests.Roster?.TryServe(meal.VisitId, taste);
@@ -487,7 +512,12 @@ namespace DOB.Manager
             if (settleButton) settleButton.onClick.RemoveListener(Settle);
             if (pauseMenu) pauseMenu.SaveRequested -= SaveManual;
             if (kitchen) kitchen.enabled = false;
-            if (service) service.enabled = false;
+            if (service)
+            {
+                service.enabled = false;
+                service.CurrentPhase = null;
+                service.OpenGuestbook = null;
+            }
         }
     }
 }

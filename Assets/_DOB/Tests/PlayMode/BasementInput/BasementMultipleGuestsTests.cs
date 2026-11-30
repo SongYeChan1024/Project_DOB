@@ -282,7 +282,7 @@ namespace DOB.Tests
         private IEnumerator OpenServiceAndExpectPlanned(int planned)
         {
             yield return ConfirmMorningReport();
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             var guests = Object.FindAnyObjectByType<GuestManager>();
             yield return Until(() => guests.Roster != null, "영업 명단 열림");
             Assert.That(guests.Roster.Planned, Is.EqualTo(planned));
@@ -375,6 +375,8 @@ namespace DOB.Tests
             var order = s.Kitchen.Orders.Single(o => o.VisitId == visits[1]);
             Assert.That(order.State, Is.EqualTo(FirstGuestOrderState.Cooking));
             Assert.That(order.RemainingSeconds, Is.LessThanOrEqualTo(remaining).And.GreaterThan(remaining - 1f), "조리 남은 시간 이어짐");
+            yield return null;
+            Assert.That(Object.FindAnyObjectByType<KitchenManager>().ShownCooking(0).State, Is.EqualTo(BurnerState.Cooking), "불러온 조리는 화구 연출도 조리 중");
             Assert.That((s.Kitchen.Gold, s.Kitchen.GarlicStock), Is.EqualTo((gold, garlic)));
 
             // 이어서 서빙하고 마감하면 앞서 파견한 방문은 한 번만 정산된다.
@@ -448,7 +450,7 @@ namespace DOB.Tests
             Assert.That((bought.Result, bought.Gold, economy.SpiceCount("salt")), Is.EqualTo((PurchaseResult.Purchased, 55, 2)));
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(55), "주방은 경제의 금화를 그대로 본다");
 
-            yield return Click("StartService");
+            yield return OpenDoorAndStartService();
             Assert.That(economy.Buy(salt).Result, Is.EqualTo(PurchaseResult.MarketClosed), "영업 중 구매");
             var s = FindScene();
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
@@ -490,12 +492,61 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(1), "데모 완료 슬롯으로 1일차");
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(50));
             Assert.Throws<System.IO.IOException>(() => BasementComposition.Current.Game.SaveManual());
+            // ESC 저장을 고르면 칸 목록 대신 데모 다시 하기 전용 안내가 나온다 (manual-save-notice).
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("데모 다시 하기에서는 저장할 수 없어요"));
+            Assert.That(FindActiveButton("SaveSlot1"), Is.Null, "칸을 고르지 않는다");
+            yield return Press(Key.Escape);
+            Assert.That(BasementPauseMenu.IsPaused, Is.False);
             yield return ServeTheOnlyGuestAndSettle();
             yield return Until(() => BasementComposition.Current.Game.Phase == DayPhase.DemoEnding, "다시 플레이한 하루도 엔딩");
             CollectionAssert.AreEqual(autoBytes, System.IO.File.ReadAllBytes(autosave), "자동 슬롯 그대로");
             Assert.That(System.IO.File.Exists(System.IO.Path.Combine(directory, "manual.json")), Is.False);
             Assert.That(BasementComposition.Current.Game.Day, Is.EqualTo(1));
         }
+
+        [UnityTest]
+        public IEnumerator TheSaveMenuSaysWhenTheSaveIsFromAndTheSlotsSayWhatTheyHold()
+        {
+            // manual-save-notice 명세 (이슈 #64 10번): 영업 중은 지금 진행, 마감은 다음 일차 시작. 슬롯·불러오기·타이틀 복귀도 저장 시점을 말한다.
+            TestGuestRoster.Use(guests: 1);
+            yield return StartFromTitle();
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("지금 진행(1일차 영업 중)을 저장합니다"));
+            Assert.That(PauseMenuText(), Does.Not.Contain("일차 시작 시점부터"));
+            yield return Click("SaveSlot1");
+
+            yield return Click("Load");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 영업 중"), "수동 칸은 누른 시점의 단계");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 시작"), "자동 칸은 일차 시작");
+            yield return Click("Manual");
+            Assert.That(PauseMenuText(), Does.Contain("1일차 영업 중(으)로 돌아갑니까"));
+            yield return Click("CancelLoad");
+            yield return Click("Back");
+            yield return Click("Exit");
+            Assert.That(PauseMenuText(), Does.Contain("가장 최근 저장인 1일차 영업 중부터"));
+            yield return Click("CancelExit");
+            yield return Press(Key.Escape);
+            Assert.That(BasementPauseMenu.IsPaused, Is.False);
+
+            var s = FindScene();
+            yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
+            yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
+            yield return CookAndServe(s, s.Guests.Agents[0]);
+            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Closing));
+            yield return Press(Key.Escape);
+            yield return Click("Save");
+            Assert.That(PauseMenuText(), Does.Contain("오늘 영업을 정산하고 2일차 시작을 저장합니다"));
+            yield return Press(Key.Escape);
+            yield return Press(Key.Escape);
+        }
+
+        // ESC 메뉴에 지금 보이는 글(제목·안내·단추)을 모은다.
+        private static string PauseMenuText() => string.Join("\n", Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None)
+            .Where(t => t.isActiveAndEnabled && t.GetComponentInParent<PauseMenuView>()).Select(t => t.text));
 
         private IEnumerator ServeTheOnlyGuestAndSettle()
         {
@@ -673,7 +724,10 @@ namespace DOB.Tests
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.MarketClosed), "아침 보고 중에는 살 수 없다");
             yield return ConfirmMorningReport();
             Assert.That(game.Phase, Is.EqualTo(DayPhase.Preparation));
+            var layout = Object.FindAnyObjectByType<RestaurantLayout>();
+            Assert.That(layout.BurnerVisual(1).gameObject.activeSelf, Is.False, "사기 전 두 번째 화구 외형은 숨김");
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.Purchased));
+            Assert.That(layout.BurnerVisual(1).gameObject.activeSelf, Is.True, "사면 바로 보인다");
             Assert.That((game.OwnedBurners, economy.Gold, game.NextBurnerPrice), Is.EqualTo((2, 10, (int?)null)));
             Assert.That(game.TryBuyBurner(), Is.EqualTo(PurchaseResult.NotForSale), "최대 화구");
             Assert.That(economy.Gold, Is.EqualTo(10));
@@ -684,10 +738,13 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(2), "수동 저장 이어하기");
             game = BasementComposition.Current.Game;
             Assert.That((game.Phase, game.OwnedBurners), Is.EqualTo((DayPhase.Preparation, 2)), "산 화구는 불러와도 남는다");
-            yield return Click("StartService");
+            layout = Object.FindAnyObjectByType<RestaurantLayout>();
+            Assert.That(Enumerable.Range(0, 2).All(i => layout.BurnerVisual(i).gameObject.activeSelf), Is.True, "불러오면 두 화구 외형이 보인다");
+            yield return OpenDoorAndStartService();
             yield return Until(() => UIManager.KitchenBurners != null, "영업 화구 표시 연결");
             Assert.That(UIManager.KitchenBurners.Count, Is.EqualTo(2));
-            Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.Not.EqualTo(UIManager.KitchenBurners.BurnerAt(0)), "두 칸의 표시 위치가 겹치지 않는다");
+            Assert.That(UIManager.KitchenBurners.BurnerAt(1).position, Is.Not.EqualTo(UIManager.KitchenBurners.BurnerAt(0).position), "두 칸의 표시 위치가 겹치지 않는다");
+            Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.SameAs(layout.BurnerVisual(1)), "두 번째 화구 배지는 두 번째 화구 외형 위치");
         }
 
         // sound-playback: 성공 결과에만 한 번씩 울리고, 씬마다 곡은 하나이며, ESC 일시 정지 중 BGM은 💡 0.4배로 줄어든다.

@@ -226,7 +226,8 @@ namespace DOB.Manager
                 Floor = 1,
                 Affinity = guest.Affinity,
                 IsTired = pool.DrawTired(day, random),
-                PersonalWeakness = guest.Weakness
+                PersonalWeakness = guest.Weakness,
+                PortraitId = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName)?.PortraitIdOf(guest.Name)
             };
             return GuestDialogueGenerator.Generate(rules, input, random);
         }

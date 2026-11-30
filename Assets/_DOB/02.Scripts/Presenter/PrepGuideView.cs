@@ -6,7 +6,7 @@
 // 영업 시작: 입구 문패 [문 열기](OpenButton) → UIManager.StartBusinessRequested 한 경로만 쓴다. 이 화면에는 시작 버튼이 없다.
 //
 // 의사코드
-// [Show] 일차를 넣은 안내 문구를 띠에 보인다 → (임시) 입구 문패 화면을 바로 연다
+// [Show] 일차를 넣은 안내 문구를 띠에 보인다. 준비 화면은 식당 물건 E·Tab으로 연다 (김언호 2026-11-29, 이슈 #64 2번)
 // [Hide] 띠를 끄고 열린 준비 화면을 닫는다. 이미 숨었거나 씬 종료 중(띠 파괴됨)이어도 오류 없이 지나간다
 // =====================================================================
 using DOB.UI;
@@ -24,8 +24,6 @@ namespace DOB.Manager
         {
             // 💡 문구 가안 (계약 초안 2-2)
             if (banner) banner.Show($"{data.Day}일차 준비 — 시장·레시피 책을 둘러보고 문패에서 문을 여세요");
-            // TODO(계약) 식당 물건 상호작용(김언호)이 생기면 지운다. 그 전까지는 문패를 바로 열어 영업을 시작할 수 있게 한다
-            UIManager.OpenPrepScreen(PrepScreen.DoorSign);
         }
 
         public override void Hide()

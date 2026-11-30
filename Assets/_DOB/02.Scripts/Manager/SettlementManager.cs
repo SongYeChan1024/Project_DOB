@@ -10,6 +10,7 @@
 //   BeginDay          — 보상·층 기준이 없으면 false. 일차 시작 스냅샷의 미처리 보고와 재료 재고로 보고를 열고,
 //                       저장된 층 진행(없으면 1층만 열림)과 오늘의 결과 기록을 새로 만든다.
 //   RecordVisit       — 서빙이 성공한 방문의 결과를 확정한다. 하루를 열기 전이거나 중복 방문이면 false.
+//                       보고 설명 값이 오면 층 이름을 층 기준에서 채워 함께 싣는다 (김언호 2026-11-29, 이슈 #64 12번).
 //   SettledResults    — 마감 정산이 명부를 갱신한 뒤, 누적 호감 자격으로 전리품을 정한 오늘의 결과(다음 아침의 미처리 보고).
 //   ConfirmReport     — 보고 하나를 확정해 전리품을 재고에 한 번 더하고, 처음 확정이면 층 진행에 반영한다(공개 축·새로 연 층).
 //                       다시 확정해도 층 진행은 바뀌지 않는다.
@@ -34,6 +35,7 @@ namespace DOB.Manager
         private VisitResultLog results;
         private ReturnReportLog reports;
         private FloorProgress floors;
+        private FloorProgressRules floorRules;
 
         /// <summary>오늘 확정된 방문 결과. 전리품은 비어 있다(정산 때 SettledResults로 정한다).</summary>
         public IReadOnlyList<VisitResult> TodayResults => results != null ? results.Results : System.Array.Empty<VisitResult>();
@@ -44,7 +46,7 @@ namespace DOB.Manager
         /// <param name="savedFloors">일차 시작 스냅샷의 층 진행. 없으면 1층만 열림.</param>
         public bool BeginDay(IEnumerable<VisitResult> pendingReports, MaterialStock stock, FloorProgressState savedFloors = null)
         {
-            var floorRules = FloorProgressRules.Load();
+            floorRules = FloorProgressRules.Load();
             if (!rewards || stock == null || !floorRules || floorRules.Validate() != null)
                 return false;
             floors = new FloorProgress(floorRules, savedFloors);
@@ -55,8 +57,13 @@ namespace DOB.Manager
 
         /// <summary>서빙이 성공한 방문의 결과를 확정한다. 축별 부족은 RiskAxes.All 순서.</summary>
         public bool RecordVisit(string guestId, string visitId, string guestName, int floor, string dish, bool usedSeasoning,
-            IReadOnlyList<int> shortfalls, IReadOnlyList<int> risks = null, IReadOnlyList<int> protections = null) =>
-            results != null && results.TryRecord(guestId, visitId, guestName, floor, dish, usedSeasoning, shortfalls, risks, protections, out _);
+            IReadOnlyList<int> shortfalls, IReadOnlyList<int> risks = null, IReadOnlyList<int> protections = null,
+            VisitReportDetails details = null)
+        {
+            if (details != null)
+                details.FloorName = floorRules ? floorRules.NameOf(floor) : null;
+            return results != null && results.TryRecord(guestId, visitId, guestName, floor, dish, usedSeasoning, shortfalls, risks, protections, out _, details);
+        }
 
         /// <summary>정산 뒤 명부로 전리품·선물을 정한 오늘의 결과. 마감 정산이 명부를 갱신한 다음에 부른다. 하루를 열기 전이면 빈 목록.</summary>
         /// <param name="findGuest">손님 ID로 정산 뒤 명부 기록을 찾는다 (RelationshipManager.FindGuest).</param>

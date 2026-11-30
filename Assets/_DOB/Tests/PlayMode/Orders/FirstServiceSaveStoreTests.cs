@@ -229,6 +229,44 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void ReportDetailsSurviveReopeningAndASchemaEightReportLoadsWithoutThem()
+        {
+            var details = new VisitReportDetails { Race = "엘프", Job = "마법사", FloorName = "슬라임 숲", PortraitId = "Haru", AffinityBefore = 3, Remark = "또 올게." };
+            var described = new VisitResult("guest-v1", "v1", "하루", 1, "구운 빵", true, new[] { 1, 0, 0, 0, 0, 0 },
+                ExpeditionGrade.Success, Array.Empty<string>(), details: details).WithLoot(new[] { "들풀" });
+            store.SavePreparation(FirstServiceSaveSlot.Auto, 2, 59, Garlic(1), null, new[] { described });
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var saved), Is.True);
+            var report = saved.PendingReports.Single();
+            Assert.That(new[] { report.Race, report.Job, report.FloorName, report.PortraitId, report.Remark },
+                Is.EqualTo(new[] { "엘프", "마법사", "슬라임 숲", "Haru", "또 올게." }));
+            Assert.That(report.AffinityBefore, Is.EqualTo(3));
+            Assert.That(report.Loot, Is.EqualTo(new[] { "들풀" }), "전리품 사본도 설명 값을 유지한다");
+
+            // 새 항목을 지운 스키마 8 파일은 보고가 그대로 열리고 새 값만 비어 있다.
+            string primary = Path.Combine(directory, "autosave.json");
+            string valid = File.ReadAllText(primary);
+            // 항목이 객체 맨 앞이면 뒤 쉼표, 그 밖이면 앞 쉼표를 함께 지워야 JSON이 유지된다.
+            const string field = "\"(race|job|floorName|portraitId|affinityBefore|remark)\":(\"[^\"]*\"|\\d+)";
+            string schemaEight = Regex.Replace(Regex.Replace(valid, "(?<=\\{)" + field + ",", ""), "," + field, "")
+                .Replace("\"schemaVersion\":" + FirstServiceSaveData.CurrentSchemaVersion, "\"schemaVersion\":8");
+            Assert.That(schemaEight, Does.Not.Contain("Haru").And.Contain("\"schemaVersion\":8"));
+            File.WriteAllText(primary, schemaEight);
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var old), Is.True);
+            var oldReport = old.PendingReports.Single();
+            Assert.That(oldReport.VisitId, Is.EqualTo("v1"));
+            Assert.That(oldReport.Loot, Is.EqualTo(new[] { "들풀" }));
+            Assert.That(new[] { oldReport.Race, oldReport.Job, oldReport.FloorName, oldReport.PortraitId, oldReport.Remark }, Has.All.Null);
+            Assert.That(oldReport.AffinityBefore, Is.Null);
+
+            // 음수 누적 호감은 손상된 저장이다.
+            string broken = valid.Replace("\"affinityBefore\":3", "\"affinityBefore\":-1");
+            Assert.That(broken, Is.Not.EqualTo(valid));
+            File.WriteAllText(primary, broken);
+            File.WriteAllText(primary + ".bak", broken);
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out _), Is.False);
+        }
+
+        [Test]
         public void SettlementCarriesStockAndTodaysVisitsIntoTheNextDayOnce()
         {
             store.SavePreparation(FirstServiceSaveSlot.Auto, 1, 50, Garlic(2));

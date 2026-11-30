@@ -2,6 +2,10 @@
 // 거절 사유는 대사창에 표시한다. 수락 또는 닫기 후 마지막 페이드가 끝나면 화면 인스턴스를 정리한다.
 // 초상: 초상 목록(SO_GuestPortraitCatalog)에서 손님 이름이 같은 항목을 찾는다. 없으면 그림 없이 연다.
 //       기본 초상 위에 컨디션 레이어를 겹친다. 💡 지침 레이어를 아래, 개인 취약점 레이어를 위에 둔다 (2026-11-27 추가, 기획 확인 전).
+// 화면 데이터 (김언호 2026-11-29, 이슈 #64 8번):
+//   방문 단서마다 → 대사면 키워드, 관찰이면 초상 단서로 옮긴다.
+//   둘 다 cause = 단서를 만든 원인 id (수첩이 같은 원인끼리 묶는다). 옛 고정 손님 단서는 원인이 없어 비운다.
+//   관찰 단서는 원인 데이터의 짧은 이름을 tagName으로 넘긴다. 비어 있으면 화면이 설명 문장을 쓴다.
 using System;
 using System.Collections.Generic;
 using DOB.Define;
@@ -184,7 +188,7 @@ namespace DOB.Manager
                 memos[axis] = memo;
         }
 
-        private static GuestDialogueData BuildDisplayData(GuestDialogueVisit visit)
+        internal static GuestDialogueData BuildDisplayData(GuestDialogueVisit visit)
         {
             var keywords = new List<ClueKeywordData>();
             var markers = new List<ClueMarkerData>();
@@ -194,12 +198,12 @@ namespace DOB.Manager
                 if (clue.Channel == DialogueClueChannel.Dialogue)
                     keywords.Add(new ClueKeywordData
                     {
-                        key = clue.Key, phrase = clue.Text, risk = clue.Axis, delta = clue.Delta, recordTo = target
+                        key = clue.Key, cause = clue.CauseId, phrase = clue.Text, risk = clue.Axis, delta = clue.Delta, recordTo = target
                     });
                 else if (clue.Channel == DialogueClueChannel.Observation)
                     markers.Add(new ClueMarkerData
                     {
-                        key = clue.Key, description = clue.Text, risk = clue.Axis, delta = clue.Delta, recordTo = target,
+                        key = clue.Key, cause = clue.CauseId, tagName = clue.TagName, description = clue.Text, risk = clue.Axis, delta = clue.Delta, recordTo = target,
                         position = PortraitPosition(clue.Condition)
                     });
             }

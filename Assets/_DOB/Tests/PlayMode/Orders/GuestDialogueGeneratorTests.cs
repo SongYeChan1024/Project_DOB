@@ -43,6 +43,18 @@ namespace DOB.Tests
                 Assert.That(r.line, Does.Contain("[["), r.causeId);
         }
 
+        [Test]
+        public void TheVisitKeepsThePortraitIdAndTheAffinityFromBeforeTodaysSettlement()
+        {
+            input.Affinity = 3;
+            input.PortraitId = "Bori";
+            var visit = Generate();
+            Assert.That(visit.AffinityBefore, Is.EqualTo(3), "다음 아침 보고의 어제까지 호감");
+            Assert.That(visit.PortraitId, Is.EqualTo("Bori"));
+            input.PortraitId = null;
+            Assert.That(Generate().PortraitId, Is.Null);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void AliasesAndSignedCausesAreIndependentOfDiscoveryOrder(bool blessingFirst)
