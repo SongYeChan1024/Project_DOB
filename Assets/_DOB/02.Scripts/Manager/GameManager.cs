@@ -15,7 +15,8 @@
 //              시장은 준비 단계에서만 열리게 연결한다.
 //              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 영업 좌석에 맞추고(💡 소유 소품 없음), 주방 기준에 이어 화구 외형·연출을 맞춘다.
 //              귀환 보고 화면의 Presenter가 있으면 보고 조회와 신규 재료 판별을 넘겨 준다.
-//              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부를 관계 총괄에 넘긴다.
+//              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부·찾은 단서(+수동 저장 진행의 그날 단서)를 관계 총괄에 넘긴다.
+//              응대(FirstGuestDialogue)는 수첩을 비우고 관계 총괄의 단서로 다시 채우며, 새로 찾은 단서를 관계 총괄에 보관하게 잇는다.
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
 //              새 게임이면 여기서 새로 정한다. 이전 스키마(1~3) 저장은 DaySeed가 저장 안의 값으로 계산한 같은 시드를 준다.
 //              DayCycle·방명록·Presenter를 만들어 구독한다. 자동 슬롯이 없으면 1일차 시작을 저장한다(파일 오류는 경고만).
@@ -40,7 +41,7 @@
 //              (김언호 2026-11-30) 마감 확인 버튼은 쓰지 않는다. 마감 단계에 플레이어가 방명록을 E로 열어 보고 닫으면 Settle로 하루를 마무리한다.
 //              순서: 마지막 손님 나감 → 방명록 확인 → 다음 날 아침 귀환 보고(또는 데모 엔딩). 정산 저장이 실패하면 방명록을 다시 닫을 때 재시도한다.
 //   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
-//              지금 단계·확정한 보고·금화·마늘·그 시점까지의 그날 수입과, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
+//              지금 단계·확정한 보고·금화·마늘·그 시점까지의 그날 수입·그날 찾은 단서와, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
 //              불러오면 그날 수입도 진행의 값에서 이어 센다(복원은 수입으로 세지 않는다).
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
@@ -213,7 +214,10 @@ namespace DOB.Manager
             kitchen.Served += RecordMeal;
             ConnectSignals(true);
 
-            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, startDay, start?.Guestbook);
+            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, startDay, start?.Guestbook,
+                start?.Clues, start?.Progress?.Clues);
+            // 수첩은 화면 쪽 기록이라 비우고 보관소의 단서로 다시 채운다. 응대 화면이 열리기 전인 지금만 한다.
+            hud.Dialogue.BeginDay(relationship.Clues, clue => relationship.RecordClue(clue));
             daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
             guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
@@ -308,7 +312,7 @@ namespace DOB.Manager
             var confirmed = settlement.ConfirmedReports;
             if (cycle.Phase != DayPhase.Service)
                 return new DayProgress(cycle.Phase, confirmed, economy.Gold, economy.Spices.All(), burners: kitchenManager.OwnedBurners,
-                    income: economy.TodayIncome);
+                    income: economy.TodayIncome, clues: relationship.TodaysClues);
             var roster = guests.Roster;
             // 식당이 아직 준비되지 않았으면 영업에서 바뀐 것이 없으므로 일차 시작으로 충분하다.
             if (roster == null)
@@ -318,7 +322,7 @@ namespace DOB.Manager
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex));
             return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),
                 new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue, visits), orders, relationship.Guestbook.Snapshot(),
-                settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome);
+                settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome, relationship.TodaysClues);
         }
 
         // 저장된 확정 보고를 다시 확정하고(전리품·층 진행이 한 번씩 반영된다) 누른 시점의 금화·양념으로 바꾼 뒤 저장된 단계까지 넘긴다.
@@ -419,7 +423,7 @@ namespace DOB.Manager
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
                     nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),
-                    economy.TodayIncome, seats: dayStartSeats, props: dayStartProps);
+                    economy.TodayIncome, relationship.Clues, seats: dayStartSeats, props: dayStartProps);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

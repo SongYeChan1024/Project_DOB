@@ -82,7 +82,10 @@ namespace DOB.Tests
         [UnityTest]
         public IEnumerator NewGameGoesThroughLoadingToRestaurantAndUi()
         {
+            // found-clues: 앞선 플레이의 수첩이 메모리에 남아 있어도 새 게임의 수첩은 빈 채로 시작한다.
+            NotebookRecord.Session.Add("stale-guest", new FoundClue { key = "line:stale", tag = "남은 단서" }, null, null, null);
             yield return StartFromTitle();
+            Assert.That(NotebookRecord.Session.AllClues(), Is.Empty, "새 게임 수첩은 비어 있다");
             Assert.That(SceneManager.GetSceneByName(TitleScene).isLoaded, Is.False, "Title은 게임 진입 후 남지 않는다");
             Assert.That(SceneManager.GetSceneByName(BasementComposition.BaseScene).isLoaded, Is.True);
             Assert.That(SceneManager.GetSceneByName(BasementComposition.RestaurantScene).isLoaded, Is.True);
@@ -140,6 +143,11 @@ namespace DOB.Tests
             yield return ClickClue(marker);
             Assert.That(visit.IsDiscovered(observation.Key), Is.True);
             Assert.That(NotebookRecord.Session.Has(visit.GuestId, observation.Key), Is.True);
+            // found-clues: 응대에서 찾은 단서는 관계 총괄의 보관소에도 손님 ID와 함께 한 번씩 남는다.
+            var relationship = UnityEngine.Object.FindAnyObjectByType<RelationshipManager>();
+            Assert.That(relationship.TodaysClues.Count, Is.EqualTo(2));
+            Assert.That(relationship.TodaysClues.All(c => c.GuestId == visit.GuestId), Is.True);
+            Assert.That(relationship.TodaysClues.Select(c => c.Key), Does.Contain(observation.Key));
             int? known = visit.NotebookRisk(lineClue.Axis);
 
             yield return Click("CloseButton");
@@ -154,6 +162,12 @@ namespace DOB.Tests
             Assert.That(lineText.text, Does.Contain("<u>").And.Contain(lineClue.Text));
             Assert.That(view.GetComponentsInChildren<ClueTooltip>().First().transform.Find("FoundMark").gameObject.activeSelf, Is.True);
             Assert.That(visit.NotebookRisk(lineClue.Axis), Is.EqualTo(known));
+            // 다시 연 응대 화면의 단서 알림 구독은 하나이고, 찾은 단서를 또 눌러도 보관소는 그대로다.
+            var clueFound = (Delegate)typeof(GuestDialogueView)
+                .GetField(nameof(GuestDialogueView.ClueFound), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(view);
+            Assert.That(clueFound?.GetInvocationList().Length, Is.EqualTo(1), "다시 열어도 단서 알림 구독은 하나");
+            yield return ClickClue(view.GetComponentsInChildren<ClueTooltip>().First());
+            Assert.That(relationship.TodaysClues.Count, Is.EqualTo(2));
             yield return Click("FollowButton");
             yield return Until(() => !hud.Dialogue.BlocksWorldInput, "동행 시작");
             Transform seat = layout.GetSeat(0);
@@ -227,9 +241,20 @@ namespace DOB.Tests
             // 하단 중앙 영수증 글자는 화면에 띄우지 않는다 (홍준우 2026-11-30). 글자 내용은 위에서 확인한다
             Assert.That(hud.Receipt.gameObject.activeInHierarchy, Is.False, "영수증 글자는 숨김");
             yield return Until(() => ClosingReached(), "정산 버튼 활성화");
+            int codexEntries = CodexEntries();
+            // 수첩 기록은 메모리에만 있다. 비워 두면 2일차 수첩은 저장된 단서로만 다시 채워진다.
+            NotebookRecord.ResetSession();
             loadedScenes.Clear();
             yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
+            // found-clues: 정산이 단서를 다음 일차 시작에 싣고, 하루를 열 때 수첩·도감을 다시 채운다.
+            var dayTwoRelationship = UnityEngine.Object.FindAnyObjectByType<RelationshipManager>();
+            Assert.That((dayTwoRelationship.Clues.Count, dayTwoRelationship.TodaysClues.Count), Is.EqualTo((2, 0)));
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var dayTwoSave), Is.True);
+            Assert.That(dayTwoSave.Clues.Count, Is.EqualTo(2));
+            Assert.That(NotebookRecord.Session.CluesOf(visit.GuestId).Count, Is.EqualTo(2));
+            Assert.That(NotebookRecord.Session.Has(visit.GuestId, observation.Key), Is.True);
+            Assert.That(CodexEntries(), Is.EqualTo(codexEntries), "도감도 같은 만큼 다시 적힌다");
             Assert.That(loadedScenes, Does.Contain("Loading"));
             Assert.That(UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId, Is.Not.EqualTo(firstVisit));
             kitchen = UnityEngine.Object.FindAnyObjectByType<FirstGuestKitchen>();
@@ -274,6 +299,15 @@ namespace DOB.Tests
             yield return OpenDoorAndStartService();
             Assert.That(game.Phase, Is.EqualTo(DOB.Define.DayPhase.Service));
             yield return Until(() => UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId != null, "2일차 영업에서 손님 입장");
+
+            // 게임을 다시 켠 것처럼 수첩을 비우고 이어하기: 2일차 시작 저장의 어제 번 금화·단서가 그대로 돌아온다.
+            NotebookRecord.ResetSession();
+            yield return LoadTitle();
+            yield return Click("ContinueButton");
+            yield return Until(() => ReadyDay(2), "이어하기로 2일차 진입");
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().YesterdayIncome, Is.EqualTo(paid), "이어하기도 같은 어제 번 금화");
+            Assert.That(NotebookRecord.Session.CluesOf(visit.GuestId).Count, Is.EqualTo(2), "이어하기로 연 수첩");
+            Assert.That(CodexEntries(), Is.EqualTo(codexEntries));
         }
 
         [UnityTest]
@@ -423,6 +457,8 @@ namespace DOB.Tests
         public IEnumerator ContinueLoadsTheSavedSecondDay()
         {
             SeedAutosave(2, 59, 1);
+            // 이전 플레이의 수첩이 메모리에 남아 있어도, 단서 칸이 없는 이전 스키마(1) 저장으로 연 하루의 수첩은 비어 있다.
+            NotebookRecord.Session.Add("stale-guest", new FoundClue { key = "line:stale", tag = "남은 단서" }, null, null, null);
             yield return LoadTitle();
             yield return Until(() => FindActiveButton("ContinueButton"), "저장이 있으면 이어하기 표시");
             var label = FindActiveButton("ContinueButton").transform.Find("Detail").GetComponent<TMPro.TMP_Text>();
@@ -435,6 +471,8 @@ namespace DOB.Tests
             Assert.That(kitchen.Gold, Is.EqualTo(59));
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(kitchen.HasServed, Is.False);
+            Assert.That(NotebookRecord.Session.AllClues(), Is.Empty, "이전 스키마 저장은 찾은 단서 없음");
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().YesterdayIncome, Is.Null, "이전 스키마 저장은 어제 번 금화 없음");
             // camera-bounds: 2일차는 아침 보고부터라 식당 연결은 보고를 넘겨 준비 단계가 된 뒤다. 새 게임과 같은 범위여야 한다.
             yield return ConfirmMorningReport();
             yield return AssertCameraBounds(CameraBoundsBefore, "이어하기");
@@ -735,6 +773,9 @@ namespace DOB.Tests
         private static MaterialCount[] Garlic(int count) => new[] { new MaterialCount("garlic", count) };
 
         // 저장 로더가 읽는 기존 DataContract JSON 형식으로 이전 진행을 준비한다.
+        private static int CodexEntries() =>
+            NotebookRecord.Session.Races.Concat(NotebookRecord.Session.Jobs).Concat(NotebookRecord.Session.Floors).Sum(e => e.Clues.Count);
+
         private void SeedAutosave(int day, int gold, int garlic)
         {
             Directory.CreateDirectory(directory);

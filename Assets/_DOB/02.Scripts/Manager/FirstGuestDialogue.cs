@@ -7,6 +7,12 @@
 //   방문 단서마다 → 대사면 키워드, 관찰이면 초상 단서로 옮긴다.
 //   둘 다 cause = 단서를 만든 원인 id (수첩이 같은 원인끼리 묶는다). 옛 고정 손님 단서는 원인이 없어 비운다.
 //   관찰 단서는 원인 데이터의 짧은 이름을 tagName으로 넘긴다. 비어 있으면 화면이 설명 문장을 쓴다.
+// 찾은 단서 저장 (스키마 11, 김언호 2026-11-30):
+//   BeginDay(저장된 단서, 보관 요청) — 하루를 열 때(화면이 열리기 전) GameManager가 부른다. 수첩(NotebookRecord.Session)을 비우고
+//     저장된 단서를 찾은 순서대로 다시 적는다. 도감은 Add가 다시 만든다. 보관 요청 함수를 기억한다.
+//   방문 응대 화면을 열 때 화면의 ClueFound를 구독하고, 화면을 없앨 때(CancelDialogue) 푼다. 화면 인스턴스마다 한 번만 구독하므로
+//     닫았다 다시 열거나 씬에 다시 들어와도 두 번 받지 않는다. 받은 단서는 그 방문의 손님 ID·종족·직업·층 이름과 함께 저장 형식으로 바꿔 넘긴다.
+//   옛 고정 손님 원고(튜토리얼 경로)는 종족·직업이 따로 없어 저장하지 않는다.
 using System;
 using System.Collections.Generic;
 using DOB.Define;
@@ -32,6 +38,7 @@ namespace DOB.Manager
         private Func<string, string> requestFollow;
         private Func<string, string> requestSendHome;
         private GuestPortraitCatalog portraitCatalog;
+        private Action<ClueRecord> recordClue;
 
         public string FirstGuestId => guests.Length > 0 && guests[0] ? guests[0].GuestId : null;
         public bool FirstGuestCanSendHome => guests.Length > 0 && guests[0] && guests[0].CanSendHome;
@@ -42,6 +49,21 @@ namespace DOB.Manager
         {
             requestFollow = follow;
             requestSendHome = sendHome;
+        }
+
+        /// <summary>하루를 열 때 수첩을 비우고 저장된 단서를 찾은 순서대로 다시 적은 뒤, 새로 찾은 단서를 넘길 함수를 기억한다. 화면이 열리기 전에 부른다.</summary>
+        public void BeginDay(IEnumerable<ClueRecord> savedClues, Action<ClueRecord> record)
+        {
+            recordClue = record;
+            NotebookRecord.ResetSession();
+            if (savedClues == null)
+                return;
+            foreach (var clue in savedClues)
+                NotebookRecord.Session.Add(clue.GuestId, new FoundClue
+                {
+                    key = clue.Key, tag = clue.Tag, risk = clue.Risk, delta = clue.Delta, cause = clue.Cause,
+                    source = (ClueSource)clue.Source, recordTo = (ClueRecordTarget)clue.RecordTo
+                }, clue.Race, clue.Job, clue.Floor);
         }
 
         public bool TryOpenGuest(string guestId)
@@ -124,6 +146,8 @@ namespace DOB.Manager
                 activeView.ClueClicked += OnClue;
                 activeView.MemoChanged += OnMemo;
             }
+            else
+                activeView.ClueFound += OnClueFound;
             if (activeView.Open(display))
                 return true;
             CancelDialogue();
@@ -147,6 +171,7 @@ namespace DOB.Manager
                 activeView.CloseClicked -= activeView.Close;
                 activeView.ClueClicked -= OnClue;
                 activeView.MemoChanged -= OnMemo;
+                activeView.ClueFound -= OnClueFound;
                 activeView.gameObject.SetActive(false);
                 Destroy(activeView.gameObject);
             }
@@ -173,6 +198,10 @@ namespace DOB.Manager
             else
                 activeView.ShowNotice(reason);
         }
+
+        // 화면이 수첩에 처음 적은 단서만 알린다. 찾은 때의 종족·직업·층 이름을 함께 남겨 다시 불러와도 같은 도감에 적히게 한다.
+        private void OnClueFound(FoundClue clue) => recordClue?.Invoke(new ClueRecord(display.guestId, display.race, display.job, display.destinationLabel,
+            clue.key, clue.tag, clue.risk, clue.delta, clue.cause, (int)clue.source, (int)clue.recordTo));
 
         private void OnClue(string phrase) => activeView.ShowDictionaryEntry(phrase, legacyGuest.LookupClue(phrase));
 
