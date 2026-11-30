@@ -146,7 +146,7 @@ namespace DOB.Manager
         /// <summary>로딩 화면이 떠 있는 동안 하루를 준비한다. 연결이 빠졌으면 아무것도 바꾸지 않고 false.</summary>
         public bool Prepare(FirstServiceSaveStore store, FirstServiceSaveData start, bool startsNewTimeline, BasementHud hud)
         {
-            // 일시 정지 메뉴는 BasementUI의 같은 Canvas에 붙어 있다 (BasementSceneBuilder.CreateHud).
+            // 일시 정지 메뉴는 BasementUI 씬에서 BasementHud와 같은 Canvas에 붙어 있다.
             var menu = hud ? hud.GetComponent<BasementPauseMenu>() : null;
             if (!service || !kitchen || !guests || !relationship || !settlement || !economy || !Settings || store == null || !menu
                 || !hud.HasDayFlowViews)

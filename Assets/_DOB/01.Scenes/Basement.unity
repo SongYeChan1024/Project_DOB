@@ -752,6 +752,7 @@ MonoBehaviour:
   guests: {fileID: 338973290}
   worldCamera: {fileID: 147420775}
   overview: {fileID: 397287667}
+  cameraBounds: {fileID: 1673161755}
   guidance: {fileID: 0}
   dialogue: {fileID: 0}
   guestSpeed: 3
@@ -816,6 +817,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1673161754}
   - component: {fileID: 1673161753}
+  - component: {fileID: 1673161755}
   m_Layer: 2
   m_Name: CameraBounds
   m_TagString: Untagged
@@ -859,6 +861,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1673161755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1673161752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ddcb1559186fee4ca5310cd422e7087, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.Manager::DOB.Manager.CameraBoundsFitter
+  margin: {x: 3, y: 2.25}
+  centerOffset: {x: -2.7580373, y: -5.5270615}
 --- !u!1 &2035097303
 GameObject:
   m_ObjectHideFlags: 0
