@@ -10,12 +10,13 @@
 // [매 프레임 끝] 연결이 없거나 다른 화면(준비 · 요리 · 방명록)이 열려 있거나 손님 얼굴로 줌인한 동안(UIManager.IsCloseUp)이거나
 //               아침 보고 · 데모 엔딩 단계(UIManager.IsDayScreenShown)이면 HUD를 숨긴다
 //               → 보이기 → 일차 · 금화 · 오늘 온 손님 수
-//               → 주문서 맞추기 시작 → 먼저 온 주문부터: 식별자 · 얼굴(T_UI_Portrait_{id}) · 이름 ·
+//               → 주문서 맞추기 시작 → 먼저 온 주문부터: 식별자 · 얼굴(T_UI_Portrait_{id}, 목록에 없으면 손님 외형 목록) · 이름 ·
 //                 요리(T_UI_Dish{id}, 없으면 "?") · 상태 · 든 접시의 주인인지(식별자가 HeldOrderId와 같은지)
 //               → 맞추기 끝(안 불린 주문서는 View가 떼어 낸다) → 손에 든 접시(없으면 칸 숨김)
 // =====================================================================
 using System;
 using System.Linq;
+using DOB.Define;
 using DOB.UI;
 using UnityEngine;
 
@@ -29,6 +30,7 @@ namespace DOB.Manager
         [SerializeField] private Sprite[] portraits = Array.Empty<Sprite>();
         /// <summary>요리 그림 (07.UI/Sprites/Items의 T_UI_Dish○○). 이름으로 찾는다.</summary>
         [SerializeField] private Sprite[] dishIcons = Array.Empty<Sprite>();
+        private GuestPortraitCatalog portraitCatalog;
 
         private void LateUpdate()
         {
@@ -57,8 +59,18 @@ namespace DOB.Manager
             view.SetHeld(Dish(status.HeldDishId));
         }
 
-        private Sprite Portrait(string id) =>
-            string.IsNullOrEmpty(id) ? null : portraits.FirstOrDefault(sp => sp && sp.name == "T_UI_Portrait_" + id);
+        // 인스펙터 목록에 없으면 손님 외형 목록의 기본 초상을 쓴다 (무작위 손님 27종, 이기혁 2026-11-30).
+        private Sprite Portrait(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+                return null;
+            var listed = portraits.FirstOrDefault(sp => sp && sp.name == "T_UI_Portrait_" + id);
+            if (listed)
+                return listed;
+            if (!portraitCatalog)
+                portraitCatalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            return portraitCatalog && portraitCatalog.EntryOfPortrait(id, out var entry) ? entry.basePortrait : null;
+        }
 
         private Sprite Dish(string id) =>
             string.IsNullOrEmpty(id) ? null : dishIcons.FirstOrDefault(sp => sp && sp.name == "T_UI_Dish" + id);

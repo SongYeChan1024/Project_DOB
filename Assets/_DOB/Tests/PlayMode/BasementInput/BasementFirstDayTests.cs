@@ -170,7 +170,8 @@ namespace DOB.Tests
             var portraits = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
             Assert.That(portraits.PortraitIdOf("하루"), Is.EqualTo("Haru"));
             Assert.That(portraits.PortraitIdOf("다온"), Is.Null);
-            Assert.That(visit.PortraitId, Is.EqualTo(portraits.PortraitIdOf(visit.GuestName)));
+            // 무작위 손님은 이름 대신 종족·직업 외형의 초상 id를 받는다 (이기혁 2026-11-30).
+            Assert.That(visit.PortraitId, Is.EqualTo(portraits.PortraitIdOf(visit.GuestName, visit.Race, visit.Job)));
             Assert.That(((IServiceStatus)kitchen).PortraitIdAt(0), Is.EqualTo(visit.PortraitId), "주문표 칸의 초상 id = 방문의 초상 id");
             Assert.That(orders.TryStartCooking(visit.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
             Assert.That(UIManager.KitchenBurners.CookSecondsAt(0), Is.EqualTo(6f));

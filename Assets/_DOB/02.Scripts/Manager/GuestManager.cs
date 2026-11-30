@@ -14,9 +14,9 @@
 //   Tick(Δ)     — 명단에 입장·대기 Δ를 넘긴다(대기 이탈은 명단이 확정하고 VisitEnded로 알린다).
 //                  명단이 입장을 허락하는 동안 그날 손님 목록의 다음 신원으로 방문 원고를 만들어 등록하고 에이전트를 입구에 세운다.
 //                  재방문 손님은 명부의 신원과 누적 호감을, 처음 온 손님은 호감 0을 대사 생성기에 넘긴다. 피로는 방문마다 뽑는다.
-//   Spawn       — 방문의 종족·직업으로 외형 표에서 프리팹을 찾아 템플릿과 같은 부모 아래에 생성한다. 첫 손님도 생성한다.
-//                  찾지 못하면 꺼 둔 템플릿(기본 외형)을 복제하고, 그 종족·직업 조합의 오류는 한 번만 남긴다.
-//   EndService  — 구독을 풀고 생성한 손님을 모두 파괴하고 템플릿은 꺼 둔 채 남긴다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
+//                  손님 외형 목록(SO_GuestPortraitCatalog)에서 이름, 없으면 종족·직업으로 고른 프리팹을 세운다
+//                  (이기혁 2026-11-30). 목록에 없으면 첫 손님은 씬의 템플릿을 그대로 쓰고 이후 손님은 템플릿을 복제한다.
+//   EndService  — 구독을 풀고 복제한 손님을 파괴하고 템플릿을 끈다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
 // 손님·방문 ID, 입장 간격, 대사 추첨이 모두 그날 난수를 쓰므로 같은 일차 시작 스냅샷으로 열면 같은 손님이 같은 순서로 온다.
 // 방문 원고를 만들 수 없으면(Resources 누락) 오류를 남기고 그 입장을 미룬 채 둔다.
 using System;
@@ -39,10 +39,8 @@ namespace DOB.Manager
 
         // 통합 테스트가 손님 수·간격을 줄이려고 씬 기준값 대신 넣는다. 게임 코드는 쓰지 않는다.
         internal static ServiceRosterSettings SettingsOverride;
-        // 통합 테스트가 외형이 없는 경우를 보려고 씬의 외형 표 대신 넣는다. 게임 코드는 쓰지 않는다.
-        internal static GuestBodyCatalog BodiesOverride;
-        // 같은 손님이 매일 와도 로그가 쌓이지 않게, 외형이 없다고 알린 「종족/직업」을 기억한다.
-        private readonly HashSet<string> reportedMissingBodies = new HashSet<string>();
+        // 통합 테스트가 손님 흐름(입장·착석 위치)을 씬의 기본 템플릿으로 검증할 때 켠다. 게임 코드는 쓰지 않는다.
+        internal static bool TemplateOnlyOverride;
         private readonly List<GuestAgent> agents = new List<GuestAgent>();
         private List<GuestRecord> todaysGuests = new List<GuestRecord>();
         private System.Random random;
@@ -191,26 +189,23 @@ namespace DOB.Manager
 
         private void Spawn(GuestDialogueVisit visit)
         {
-            var prefab = BodyOf(visit);
-            var source = prefab ? prefab : template.gameObject;
-            var body = Instantiate(source, template.parent);
-            body.name = source.name + "_" + (agents.Count + 1);
-            // 캐릭터 프리팹을 고치지 않도록 이동 컴포넌트가 없으면 실행 중에 붙인다.
-            var agent = body.TryGetComponent<GuestAgent>(out var found) ? found : body.AddComponent<GuestAgent>();
+            var body = SpawnModel(visit) ?? (agents.Count == 0 ? template : Instantiate(template, template.parent));
+            if (body != template) body.name = body.name.Replace("(Clone)", "") + "_" + (agents.Count + 1);
+            // 캐릭터 프리팹을 고치지 않도록 이동 컴포넌트는 실행 중에 붙인다.
+            var agent = body.TryGetComponent<GuestAgent>(out var found) ? found : body.gameObject.AddComponent<GuestAgent>();
             agent.Begin(visit, entrance);
             agents.Add(agent);
         }
 
-        // 방문의 종족·직업에 대응하는 외형 프리팹. 없으면 null이고, 표는 있는데 조합이 없으면 그 조합마다 한 번 오류를 남긴다.
-        private GameObject BodyOf(GuestDialogueVisit visit)
+        // 손님 외형 목록에서 이름, 없으면 종족·직업으로 고른 프리팹을 템플릿 옆에 세운다. 없으면 null(기본 템플릿을 쓴다).
+        private Transform SpawnModel(GuestDialogueVisit visit)
         {
-            var catalog = Bodies;
-            if (!catalog)
-                return null; // 표가 없다는 오류는 BeginService에서 한 번 남겼다.
-            var prefab = catalog.Find(visit.Race, visit.Job);
-            if (!prefab && reportedMissingBodies.Add(visit.Race + "/" + visit.Job))
-                Debug.LogError($"[DOB] 손님 외형 표에 「{visit.Race} {visit.Job}」 외형이 없어 기본 외형으로 입장합니다.", this);
-            return prefab;
+            if (TemplateOnlyOverride)
+                return null;
+            var catalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            if (!catalog || !catalog.Find(visit.GuestName, visit.Race, visit.Job, out var entry) || !entry.model)
+                return null;
+            return Instantiate(entry.model, template.parent).transform;
         }
 
         /// <summary>영업이 끝나거나 식당이 내려가면 손님 오브젝트를 정리한다.</summary>
@@ -253,7 +248,7 @@ namespace DOB.Manager
                 Affinity = guest.Affinity,
                 IsTired = pool.DrawTired(day, random),
                 PersonalWeakness = guest.Weakness,
-                PortraitId = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName)?.PortraitIdOf(guest.Name)
+                PortraitId = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName)?.PortraitIdOf(guest.Name, guest.Race, guest.Job)
             };
             return GuestDialogueGenerator.Generate(rules, input, random);
         }
