@@ -374,6 +374,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: PF_Guest_Dwarf_Warrior
       objectReference: {fileID: 0}
+    - target: {fileID: 7684784279488418888, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.06
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
