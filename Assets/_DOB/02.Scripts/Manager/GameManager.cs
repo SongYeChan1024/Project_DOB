@@ -496,6 +496,8 @@ namespace DOB.Manager
             }
 
             if (settleButton)
+                settleButton.gameObject.SetActive(!UIManager.IsCloseUp);
+            if (settleButton)
                 settleButton.interactable = cycle.Phase == DayPhase.Closing && !paused;
         }
 

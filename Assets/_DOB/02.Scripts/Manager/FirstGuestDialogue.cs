@@ -252,6 +252,15 @@ namespace DOB.Manager
                 canSendHome = guest.CanSendHome,
                 clues = new ClueMarkerData[guest.ObservationCount]
             };
+            // 명부는 마감 정산 때만 늘어나므로 영업 중 기록이 있으면 재방문이다 (홍준우 시안 31)
+            var record = UIManager.Relationship ? UIManager.Relationship.FindGuest(guest.GuestId) : null;
+            if (record != null)
+            {
+                var rules = UIManager.Relationship.AffinityRules;
+                data.returning = true;
+                data.affinity = record.Affinity;
+                data.affinityRatio = rules && rules.AffinityCap > 0 ? record.Affinity / (float)rules.AffinityCap : 0f;
+            }
             for (int i = 0; i < data.clues.Length; i++)
             {
                 var clue = guest.GetObservation(i);

@@ -310,6 +310,8 @@ namespace DOB.UI
                 var ticket = Spawn(ticketTemplate, orderRail);
                 ticket.transform.Find("Name").GetComponent<TMP_Text>().text = order.guestName;
                 ticket.transform.Find("Status").GetComponent<TMP_Text>().text = $"{order.seatLabel} · {StatusText(order.status)}";
+                var tag = ticket.transform.Find("ReturningTag");
+                if (tag) tag.gameObject.SetActive(order.returning);
                 bool selected = order.id == data.selectedOrderId;
                 var glow = ticket.transform.Find("Selected").GetComponent<Image>();
                 glow.gameObject.SetActive(selected);

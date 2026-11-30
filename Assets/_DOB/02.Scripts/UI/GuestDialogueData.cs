@@ -27,6 +27,12 @@ namespace DOB.UI
         /// <summary>직업 도감에 적을 이름 (예: 마법사). 비어 있으면 raceJob의 뒷부분을 쓴다.</summary>
         public string job;
         public bool isRegular;
+        /// <summary>전에 온 적 있는 손님 (이름판 「다시 왔어요」 꼬리표, 시안 31 ②).</summary>
+        public bool returning;
+        /// <summary>어제까지 누적 호감(점). 처음 온 손님이면 -1 (호감 줄을 숨긴다).</summary>
+        public int affinity = -1;
+        /// <summary>누적 호감 막대 비율 0~1 (🔴 단골 기준값 전까지 호감 상한 기준).</summary>
+        public float affinityRatio;
         /// <summary>목적지 간판 문구 (예: "1층 슬라임 숲"). 층별 위험 도감의 이름으로도 쓴다.</summary>
         public string destinationLabel;
         /// <summary>기본 초상 그림. null이면 프리팹의 「그림 대기」 상자를 그대로 보여 준다.</summary>

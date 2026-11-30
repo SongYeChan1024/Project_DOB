@@ -281,6 +281,7 @@ namespace DOB.Manager
             }
             RestoreCamera();
             zoomTimer = 0f;
+            UIManager.IsCloseUp = false;
             pendingOpen = false;
             if (guidance)
                 guidance.text = string.Empty;
@@ -294,6 +295,8 @@ namespace DOB.Manager
         {
             if (!layout || Time.timeScale <= 0f || SceneLoadService.IsLoading)
                 return;
+            // 줌인 · 응대 · 줌아웃 동안 화면 HUD를 숨긴다 (이슈 #76 홍준우 10)
+            UIManager.IsCloseUp = observing || zoomTimer > 0f;
             OpenRosterInService();
             // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
             TickServedMood(Time.deltaTime);
