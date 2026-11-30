@@ -14,7 +14,8 @@
 //              스냅샷의 금화·양념·던전 재료·어제 번 금화·얻은 적 있는 재료로 경제를(새 게임은 시장 기준의 시작 값), 미처리 귀환 보고·층 진행과
 //              경제의 일차 시작 재료 기록으로 오늘 아침 보고를 연다(처음 얻는 재료 판별).
 //              시장은 준비 단계에서만 열리게 연결한다.
-//              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 영업 좌석에 맞추고(💡 소유 소품 없음), 주방 기준에 이어 화구 외형·연출을 맞춘다.
+//              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 맞추고, 주방 기준에 이어 화구 외형·연출을 맞춘다.
+//              (이슈 #82 PR 3b) 경제가 스냅샷의 좌석 수·소품으로 가진 좌석·소품을 열고, 배치에 SetOpenSeats(가진 좌석 수) → ApplySeats(가진 소품).
 //              귀환 보고 화면의 Presenter가 있으면 보고 조회와 신규 재료 판별을 넘겨 준다.
 //              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부·찾은 단서(+수동 저장 진행의 그날 단서)를 관계 총괄에 넘긴다.
 //              응대(FirstGuestDialogue)는 수첩을 비우고 관계 총괄의 단서로 다시 채우며, 새로 찾은 단서를 관계 총괄에 보관하게 잇는다.
@@ -23,6 +24,8 @@
 //              DayCycle·방명록·Presenter를 만들어 구독한다. 자동 슬롯이 없으면 1일차 시작을 저장한다(파일 오류는 경고만).
 //              모든 준비가 성공한 마지막에 UIManager에 경제·주방 규칙·정산·관계·손님을 잇는다. 준비·보고 화면은 이 연결로 실제 값을 읽는다.
 //              준비가 중간에 실패하면 잇지 않는다. 꺼질 때(OnDisable) 자기가 이은 것만 푼다.
+//   TryBuySeat·TryBuyProp — 준비 화면의 좌석·소품 구매 요청(화면 연결은 홍준우 인계). 경제에 맡기고 성공하면 바로 외형·열린 좌석을 갱신한다.
+//              다음 좌석의 기준점이 식당 배치에 없으면 팔지 않고(NotForSale) 경고를 한 번 남긴다.
 //   StartService — 로딩 화면이 닫힌 뒤 일시 정지 메뉴를 잇고 DayCycle.Begin(일차). 1일차는 영업, 이후는 아침보고부터.
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
@@ -43,6 +46,7 @@
 //              순서: 마지막 손님 나감 → 방명록 확인 → 다음 날 아침 귀환 보고(또는 데모 엔딩). 정산 저장이 실패하면 방명록을 다시 닫을 때 재시도한다.
 //   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
 //              지금 단계·확정한 보고·금화·마늘·그 시점까지의 그날 수입·그날 찾은 단서와, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
+//              좌석 수·소품은 진행 칸이 없어(스키마 11 그대로) 진행을 함께 쓸 때만 지금 가진 값을 스냅샷 칸에 쓴다. 진행이 없으면 일차 시작 값.
 //              불러오면 그날 수입도 진행의 값에서 이어 센다(복원은 수입으로 세지 않는다).
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
@@ -52,7 +56,7 @@
 //              데모 완료 슬롯으로 연 하루(다시 플레이)는 첫 자동 저장·정산 저장·수동 저장을 하지 않고, 마감 확인에서 서빙 인원과 관계없이 엔딩으로 끝낸다.
 //              수동 저장 요청은 IOException으로 거절한다(💡 전용 안내 문구는 홍준우 인계).
 //              정산에는 지금의 금화·마늘·던전 재료와 오늘의 방문 결과(다음 아침의 미처리 보고)가 들어간다.
-//              (스키마 11) 오늘 서빙 수입은 다음 일차의 어제 번 금화로, 좌석 수·소품은 일차 시작 값 그대로 들어간다(💡 좌석·소품 구매 전).
+//              (스키마 11) 오늘 서빙 수입은 다음 일차의 어제 번 금화로, 좌석 수·소품은 지금 가진 값으로 들어간다.
 //              스냅샷을 만들기 직전에 관계 총괄이 명단과 방문 결과로 방문 호감·다음 영업 추가 인원을 한 번 확정해 함께 넣는다.
 //              같은 때 그날 손님 신원으로 명부(누적 호감·영구 거절·부상 휴식)를 한 번 확정하고, 다음 일차의 시드를 새로 정해 함께 넣는다.
 //              명부를 확정한 뒤 SettlementManager가 누적 호감 9 이상(거절 아님) 손님의 방문에만 전리품을 담아 미처리 보고로 넘긴다.
@@ -105,9 +109,14 @@ namespace DOB.Manager
         private IReadOnlyList<string> dayStartRecipes;
         // 일차 시작의 화구 수(수동 저장의 일차 시작 스냅샷용). 준비 단계에서 산 화구는 진행(DayProgress)에 남는다.
         private int dayStartBurners;
-        // 일차 시작의 좌석 수·소품(스키마 11). 💡 좌석·소품 구매(PR 3b) 전이라 저장의 값, 없으면 식당 배치의 시작 좌석 수와 빈 목록을 그대로 다음 저장에 넘긴다.
-        private int? dayStartSeats;
+        // 일차 시작의 좌석 수·소품(스키마 11, 경제가 보정한 값). 진행 없이 일차 시작 스냅샷만 쓸 때 넣는다. 준비 단계에서 산 것은 경제에 있다.
+        // shortcut: 진행에 좌석 칸이 없어 수동 저장(진행 포함)은 산 좌석을 스냅샷 칸에 쓴다. 그 저장을 불러온 하루는 산 좌석이 일차 시작 값이 된다.
+        //   진행 없이 다시 쓰는 경로(첫 자동 저장·데모 완료·식당 준비 전 수동 저장)에서 구매 전 금화와 섞일 수 있다. 진행에 좌석 칸을 둘 때 고친다.
+        private int dayStartSeats;
         private IReadOnlyList<string> dayStartProps = Array.Empty<string>();
+        // 식당 배치. 좌석 구매 때 외형·열린 좌석을 갱신한다. 씬이 없으면 null.
+        private RestaurantLayout restaurant;
+        private bool warnedMissingSeat;
         // 수동 저장을 불러와 확정 보고를 다시 반영하는 동안에는 효과음을 내지 않는다.
         private bool restoring;
         // 수동 저장이 일차 시작 상태를 그대로 다시 쓰도록 보관한다. 새 게임이면 null.
@@ -174,7 +183,7 @@ namespace DOB.Manager
                 return false;
             }
             // 재고를 먼저 열어야 귀환 보고가 전리품을 넣을 곳이 생긴다. 보상·층 기준이 빠졌으면 여기서 실패한다.
-            economy.BeginDay(start?.Gold, start?.Spices, start?.Materials, start?.YesterdayIncome, start?.SeenMaterials);
+            economy.BeginDay(start?.Gold, start?.Spices, start?.Materials, start?.YesterdayIncome, start?.SeenMaterials, start?.Seats, start?.Props);
             if (!settlement.BeginDay(start?.PendingReports, economy.Materials, start?.Floors, economy.DayStartSeenMaterials))
                 return false;
             kitchenManager = GetComponent<KitchenManager>();
@@ -185,14 +194,14 @@ namespace DOB.Manager
                 Debug.LogError("[DOB] 주방 기준을 확인하세요. " + kitchenError, kitchenManager);
                 return false;
             }
-            // 식당 외형을 가진 화구 수·영업 좌석에 맞춘다(이슈 #64 3번). 💡 소품 구매가 아직 없어 소유 소품은 없다.
-            var restaurant = RestaurantLayoutInScene();
-            if (restaurant) restaurant.ApplySeats(Array.Empty<string>());
+            // 식당 외형을 가진 화구 수·가진 좌석·소품에 맞춘다(이슈 #64 3번, 이슈 #82 PR 3b).
+            restaurant = RestaurantLayoutInScene();
+            ShowSeats();
             kitchenManager.ConnectRestaurant(restaurant);
             dayStartRecipes = kitchenManager.Unlocked;
             dayStartBurners = kitchenManager.OwnedBurners;
-            dayStartSeats = start?.Seats ?? (restaurant ? restaurant.SeatCount : (int?)null);
-            dayStartProps = start?.Props ?? Array.Empty<string>();
+            dayStartSeats = economy.OwnedSeats;
+            dayStartProps = economy.OwnedProps.ToArray();
             saveManager = GetComponent<SaveManager>();
             if (!saveManager) saveManager = gameObject.AddComponent<SaveManager>();
             saveManager.Begin(store);
@@ -278,6 +287,45 @@ namespace DOB.Manager
         /// <summary>준비 화면의 화구 구매 요청(화면 연결은 홍준우 인계). 준비 단계에서만 금화를 쓰고 화구를 하나 늘린다.</summary>
         public PurchaseResult TryBuyBurner() => kitchenManager ? kitchenManager.TryBuyBurner(economy) : PurchaseResult.MarketClosed;
 
+        /// <summary>준비 화면의 좌석 구매 요청(화면 연결은 홍준우 인계). 준비 단계에서만 다음 좌석을 열고 바로 식당에 보인다.
+        /// 다음 좌석의 기준점이 식당 배치에 없으면 팔지 않는다.</summary>
+        public PurchaseResult TryBuySeat()
+        {
+            if (!economy || economy.Seats == null)
+                return PurchaseResult.MarketClosed;
+            if (economy.NextSeatPrice != null && (!restaurant || restaurant.TotalSeats <= economy.OwnedSeats))
+            {
+                if (!warnedMissingSeat)
+                    Debug.LogWarning($"[DOB] {economy.OwnedSeats + 1}번 좌석의 기준점(LayoutAnchors/Seat0{economy.OwnedSeats + 1})이 없어 좌석을 팔지 않습니다.", this);
+                warnedMissingSeat = true;
+                return PurchaseResult.NotForSale;
+            }
+            var result = economy.TryBuySeat();
+            if (result == PurchaseResult.Purchased)
+                ShowSeats();
+            return result;
+        }
+
+        /// <summary>준비 화면의 자리 소품 구매 요청(화면 연결은 홍준우 인계). 준비 단계에서만 사고 바로 그 자리에 보인다.</summary>
+        public PurchaseResult TryBuyProp(string id)
+        {
+            if (!economy)
+                return PurchaseResult.MarketClosed;
+            var result = economy.TryBuyProp(id);
+            if (result == PurchaseResult.Purchased)
+                ShowSeats();
+            return result;
+        }
+
+        // 가진 좌석 수만큼 열고 그 좌석의 가구와 가진 소품만 보인다.
+        private void ShowSeats()
+        {
+            if (!restaurant)
+                return;
+            restaurant.SetOpenSeats(economy.OwnedSeats);
+            restaurant.ApplySeats(economy.OwnedProps);
+        }
+
         /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 manualIndex번 수동 슬롯(1부터)에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
         public void SaveManual(int manualIndex = 1)
         {
@@ -299,10 +347,12 @@ namespace DOB.Manager
         // 금화·양념·재료·미처리 보고·전날 호감·입소문 인원·층 진행은 일차 시작 스냅샷의 값을 쓴다. 아침에 이미 받은 전리품은 진행의 확정 보고로 남겨,
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
         // 어제 번 금화·찾은 단서·얻은 적 있는 재료도 일차 시작 값이다. 그날 수입·그날 찾은 단서는 진행에 따로 담는다.
+        // 좌석 수·소품은 진행 칸이 없어, 진행(누른 시점의 금화)과 함께 쓸 때만 지금 가진 값을 쓴다. 진행이 없으면 구매 전 금화와 맞는 일차 시작 값.
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
             dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook,
-            dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials, dayStartSeats, dayStartProps);
+            dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials,
+            progress != null ? economy.OwnedSeats : dayStartSeats, progress != null ? economy.OwnedProps.ToArray() : dayStartProps);
 
         private DayProgress CaptureProgress()
         {
@@ -424,7 +474,7 @@ namespace DOB.Manager
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
                     nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),
-                    economy.TodayIncome, relationship.Clues, economy.SeenMaterials, dayStartSeats, dayStartProps);
+                    economy.TodayIncome, relationship.Clues, economy.SeenMaterials, economy.OwnedSeats, economy.OwnedProps.ToArray());
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
