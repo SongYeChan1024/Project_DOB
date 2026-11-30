@@ -570,7 +570,15 @@ namespace DOB.Manager
                 flavor = flavor,
                 priceText = $"금화 {p.Price}개 예상",
                 canCook = b.state == BurnerState.Empty && p.Check == CookStartResult.Started,
+                seatEffect = SeatEffectOf(real.OrderId),
             };
+        }
+
+        // 그 주문 손님이 앉은 자리의 소품 효과 (#95: 미리보기 보호 칸에 이미 +1). 화면은 어느 칸이 자리 덕인지만 표시한다
+        private static string SeatEffectOf(string orderId)
+        {
+            var guest = UIManager.Guests ? UIManager.Guests.Find(orderId) : null;
+            return guest && UIManager.Economy is EconomyManager economy ? economy.Seats?.EffectAt(guest.SeatIndex) : null;
         }
 
         // 위험 축 → 그 축을 막는 요리 효과 이름

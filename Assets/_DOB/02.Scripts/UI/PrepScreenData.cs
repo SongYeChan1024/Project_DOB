@@ -24,6 +24,8 @@ namespace DOB.UI
         Upgrade,
         /// <summary>입구 문패 (영업 시작 확인)</summary>
         DoorSign,
+        /// <summary>자리 소품 (상점 세 번째 탭)</summary>
+        SeatProps,
     }
 
     /// <summary>준비 화면 전체 표시 값.</summary>
@@ -41,6 +43,8 @@ namespace DOB.UI
         public int recipeTotal;
 
         public UpgradeItemData[] upgrades = Array.Empty<UpgradeItemData>();
+        /// <summary>자리 소품 카드 (상점 「자리 소품」 탭, 자리 번호 순). 카드 모양은 개량 카드와 같다.</summary>
+        public UpgradeItemData[] seatProps = Array.Empty<UpgradeItemData>();
 
         /// <summary>층 목록 (수첩 '층별 위험' 쪽). 아직 못 간 층은 opened = false.</summary>
         public FloorItemData[] floors = Array.Empty<FloorItemData>();
@@ -147,6 +151,12 @@ namespace DOB.UI
         /// <summary>지금 살 수 있는지 (백엔드 판정 결과를 그대로 받는다).</summary>
         public bool canBuy;
         public Sprite picture;
+        /// <summary>버튼 동사 (예: 놓기). 비우면 「개량」.</summary>
+        public string verb;
+        /// <summary>다 샀을 때 버튼 글자 (예: 놓음). 비우면 「완료」.</summary>
+        public string doneLabel;
+        /// <summary>살 수 없는 이유 (예: 좌석을 늘리면 열려요). 비우면 카드의 기본 안내(금화가 모자라요).</summary>
+        public string lockReason;
     }
 
     /// <summary>던전 층 하나.</summary>
