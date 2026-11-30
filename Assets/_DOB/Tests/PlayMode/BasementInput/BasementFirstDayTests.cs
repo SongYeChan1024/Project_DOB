@@ -217,17 +217,8 @@ namespace DOB.Tests
             // 전리품 자격은 그날 정산 뒤 누적 호감으로 정하므로 서빙 시점에는 비어 있다.
             Assert.That(served.Loot, Is.Empty);
             Assert.That(UnityEngine.Object.FindAnyObjectByType<EconomyManager>().Materials.All(), Is.Empty, "전리품은 다음 아침에 받는다");
-            Canvas.ForceUpdateCanvases();
-            var receipt = hud.Receipt;
-            var settings = receipt.GetGenerationSettings(receipt.rectTransform.rect.size);
-            settings.verticalOverflow = VerticalWrapMode.Overflow;
-            using (var uncut = new TextGenerator())
-            {
-                uncut.Populate(receipt.text, settings);
-                Assert.That(uncut.lineCount, Is.GreaterThanOrEqualTo(3));
-                Assert.That(receipt.cachedTextGenerator.characterCountVisible, Is.EqualTo(uncut.characterCountVisible),
-                    "영수증의 맛 소감·각오·마지막 금화 줄까지 모두 렌더링");
-            }
+            // 하단 중앙 영수증 글자는 화면에 띄우지 않는다 (홍준우 2026-11-30). 글자 내용은 위에서 확인한다
+            Assert.That(hud.Receipt.gameObject.activeInHierarchy, Is.False, "영수증 글자는 숨김");
             yield return Until(() => ClosingReached(), "정산 버튼 활성화");
             loadedScenes.Clear();
             yield return EndDayByGuestbook();

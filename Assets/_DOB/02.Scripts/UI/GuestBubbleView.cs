@@ -44,6 +44,8 @@ namespace DOB.UI
 
         [Header("퇴장 표정 (좋아함 · 보통 · 싫어함 순서)")]
         [SerializeField] private string[] faces = { "^ㅁ^", "-_-", ">_<" };
+        /// <summary>💡 퇴장 한마디 (좋아함 · 보통 · 싫어함). 비우면 표정만 보인다.</summary>
+        [SerializeField] private string[] leavingLines = { "잘 먹었어요!", "그럭저럭이네요", "실망이에요… 다음엔 잘 부탁해요" };
         [SerializeField] private Color[] faceColors = { new Color32(220, 130, 40, 255), new Color32(70, 45, 25, 255), new Color32(210, 70, 50, 255) };
         [SerializeField] private Color inkColor = new Color32(70, 45, 25, 255);
 
@@ -86,7 +88,7 @@ namespace DOB.UI
         {
             pie.SetActive(false);
             SetText(mark, Pick(faces, reaction, ""), Pick(faceColors, reaction, inkColor));
-            SetText(line, null, inkColor);
+            SetText(line, Pick(leavingLines, reaction, null), Pick(complaintColors, reaction, inkColor));
             Place(canvasPoint);
         }
 

@@ -8,7 +8,7 @@
 //
 // 의사코드
 // [들어옴/나감] 위에 있음 표시를 바꾼다
-// [누름/뗌]     눌림 표시를 바꾼다 (효과음 요청은 사운드 시스템이 생기면 누름에서 보낸다)
+// [누름/뗌]     눌림 표시를 바꾼다 누를 수 있으면 누름에서 Pressed를 알린다 (효과음은 UIManager가 잇는다)
 // [매 프레임]   누를 수 있으면 눌림 > 위에 있음 > 기본 순으로 목표 크기 · 밀림을 정하고, 실제 시간으로 부드럽게 따라간다
 // [꺼짐]        표시를 지우고 원래 크기 · 위치로 돌려 둔다 (다시 켤 때 커진 채로 남지 않게)
 // =====================================================================
@@ -38,6 +38,9 @@ namespace DOB.UI
         private Vector2 homePos;
         private bool over, down;
 
+        /// <summary>누를 수 있는 버튼을 눌렀을 때. UI는 사운드를 모르므로 UIManager가 듣고 효과음을 요청한다.</summary>
+        public static event System.Action Pressed;
+
         private bool Moves => hoverShift != Vector2.zero || pressShift != Vector2.zero;
 
         private void Awake()
@@ -57,7 +60,11 @@ namespace DOB.UI
 
         public void OnPointerEnter(PointerEventData eventData) => over = true;
         public void OnPointerExit(PointerEventData eventData) => over = false;
-        public void OnPointerDown(PointerEventData eventData) => down = true;
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            down = true;
+            if (target == null || target.IsInteractable()) Pressed?.Invoke();
+        }
         public void OnPointerUp(PointerEventData eventData) => down = false;
 
         private void Update()

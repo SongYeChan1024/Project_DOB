@@ -144,8 +144,30 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1855615986496070288, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3335338044838626099}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5898184318144789586, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6592025752157183235}
   m_SourcePrefab: {fileID: 100100000, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
+--- !u!1 &78655103082183282 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5898184318144789586, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
+  m_PrefabInstance: {fileID: 5822590291947849248}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6592025752157183235
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 78655103082183282}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33acbf8f018454a4e85b87438910195b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: DOB.Manager::DOB.Manager.GuestAgent
+  seatHeight: 0.109
+  seatForward: 0.08
 --- !u!4 &5264012995378472112 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1855615986496070288, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}

@@ -12783,6 +12783,28 @@ MonoBehaviour:
   - {fileID: 21300000, guid: e5329855dd34c0f43ae2eb4809896060, type: 3}
   - {fileID: 21300000, guid: 70569b04d71631d43b583159a15938c5, type: 3}
   affinityRules: {fileID: 11400000, guid: 02e4bc3ff8feb3645b18067d1b4ac8bc, type: 2}
+  portraits:
+  - {fileID: 21300000, guid: 55afb0b1856cbed4883796e0360ee815, type: 3}
+  - {fileID: 21300000, guid: 58f79916ad4fb0143972492745e2a749, type: 3}
+  - {fileID: 21300000, guid: d094d5147e5d46b49a6c96eb537ede17, type: 3}
+  - {fileID: 21300000, guid: 2b521c783d3356741b9429778735f2f0, type: 3}
+  - {fileID: 21300000, guid: 8c186fc2e6e5cf5449723a03708365c5, type: 3}
+  - {fileID: 21300000, guid: 7a53cba59f0f1794db2c952e2d15b482, type: 3}
+  - {fileID: 21300000, guid: ad9e7786f46c94d4cb9677d9b59ea7c6, type: 3}
+  - {fileID: 21300000, guid: fd86cc204c6912b4493e3a475ef3199e, type: 3}
+  - {fileID: 21300000, guid: 775b5efdad3ca74459c9d31033a04394, type: 3}
+  - {fileID: 21300000, guid: e0a0cc6c24886e145a498c421b113dc7, type: 3}
+  - {fileID: 21300000, guid: d2868039bb867644ca74562b1436ab1f, type: 3}
+  - {fileID: 21300000, guid: fce6defd4bebbdd4c8fc1628194a02fd, type: 3}
+  - {fileID: 21300000, guid: dbbcea150c4215f4d931b73f37b94082, type: 3}
+  - {fileID: 21300000, guid: 0f10c52c823be894b97621ea5477c749, type: 3}
+  - {fileID: 21300000, guid: 43c946c796f697e4b87579206d52a0bd, type: 3}
+  - {fileID: 21300000, guid: 93821baaac4a2b34c9dd57559c6361db, type: 3}
+  - {fileID: 21300000, guid: 1b540feb6a20ce744936e273d83ed285, type: 3}
+  - {fileID: 21300000, guid: 9bb89262fd4fc8e46b6caf6bbbbfe6f7, type: 3}
+  - {fileID: 21300000, guid: a93abe9278c9b814590dc3c584d10353, type: 3}
+  - {fileID: 21300000, guid: b2e0acd3683433d408ca9194646f17be, type: 3}
+  - {fileID: 21300000, guid: 722f4eb569f620b4191eaa774741e8e1, type: 3}
 --- !u!1 &8064318674113608333
 GameObject:
   m_ObjectHideFlags: 0
