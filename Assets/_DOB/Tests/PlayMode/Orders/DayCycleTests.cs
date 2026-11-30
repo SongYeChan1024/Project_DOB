@@ -85,5 +85,22 @@ namespace DOB.Tests
             Assert.That(completed, Is.EqualTo(1));
             Assert.That(log.AllComplete, Is.True);
         }
+
+        [Test]
+        public void PastGuestbookLinesCarryOverAndOnlyCompletedLinesJoinTheArchive()
+        {
+            var log = new GuestbookLog(3f, new[] { new GuestbookProgress("haru", "day1-visit", "하루", "어제의 빵", 0f) });
+            Assert.That(log.Past.Count, Is.EqualTo(1));
+            Assert.That(log.Entries, Is.Empty, "지난 글은 오늘 글이 아니다");
+            Assert.That(log.AllComplete, Is.True, "지난 글은 마감을 막지 않는다");
+            Assert.That(log.Snapshot(), Is.Empty, "지난 글은 수동 저장 진행에 들지 않는다");
+            log.TryBegin("bori", "day2-a", "보리", "스튜");
+            log.Tick(3f);
+            log.TryBegin("sol", "day2-b", "솔", "쓰는 중");
+            var archive = log.Archive();
+            Assert.That(archive.ConvertAll(e => e.VisitId), Is.EqualTo(new[] { "day1-visit", "day2-a" }), "지난 글 뒤에 오늘 완성된 글만 붙는다");
+            Assert.That(archive[1].RemainingSeconds, Is.Zero);
+            Assert.That(log.Past.Count, Is.EqualTo(1), "Archive는 상태를 바꾸지 않는다");
+        }
     }
 }

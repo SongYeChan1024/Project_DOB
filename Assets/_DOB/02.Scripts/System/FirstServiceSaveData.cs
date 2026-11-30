@@ -20,6 +20,9 @@
 // 스키마 9에서 미처리 보고에 종족·직업·층 이름·초상 id·정산 전 누적 호감·한마디를 선택 항목으로 더했다 (김언호 2026-11-29, 이슈 #64 11·12번).
 //   스키마 8 이하 보고는 이 값들이 null로 읽히고 나머지는 그대로 쓴다. 정산 전 누적 호감이 있으면 0 이상이어야 한다.
 //   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이 변경을 되돌린 이전 빌드는 스키마 9 저장을 유효하지 않은 저장으로 본다.
+// 스키마 10에서 지난 날의 방명록 글(guestbook)을 일차 시작 스냅샷의 선택 항목으로 더했다 (김언호 2026-11-30).
+//   마감 정산이 지난 글 뒤에 그날 완성된 글을 붙여 다음 일차로 넘긴다. 스키마 9 이하면 빈 목록으로 읽는다. 글마다 손님 ID·방문 ID가 있어야 한다.
+//   💡 보관 일수 제한 없음(송예찬 확정 전). 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 10 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -33,7 +36,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 9;
+        public const int CurrentSchemaVersion = 10;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.
@@ -66,6 +69,8 @@ namespace DOB.Systems
         // 스키마 7: 열린 레시피 id. 이전 스키마는 null이며 불러오는 쪽이 시작 레시피와 저장된 재료로 다시 연다.
         [DataMember(Name = "recipes")] private string[] recipes;
         [DataMember(Name = "burners")] private int? burners;
+        // 스키마 10: 지난 날의 방명록 글. 오늘 쓰는 글은 progress.guestbook에 따로 있다.
+        [DataMember(Name = "guestbook")] private GuestbookProgress[] guestbook;
 
         /// <summary>일차 시작 때의 던전 재료 재고.</summary>
         public IReadOnlyList<MaterialCount> Materials => materials ?? Array.Empty<MaterialCount>();
@@ -99,6 +104,8 @@ namespace DOB.Systems
         public IReadOnlyList<string> UnlockedRecipes => recipes;
         /// <summary>가진 화구 수. 이전 스키마면 null(시작 화구 수로 연다).</summary>
         public int? Burners => burners;
+        /// <summary>지난 날에 완성된 방명록 글(오래된 방문부터). 없으면 빈 목록.</summary>
+        public IReadOnlyList<GuestbookProgress> Guestbook => guestbook ?? Array.Empty<GuestbookProgress>();
 
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
@@ -114,7 +121,7 @@ namespace DOB.Systems
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
             IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
-            int manualIndex = 1)
+            int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null)
         {
             if (day < 1) throw new ArgumentOutOfRangeException(nameof(day));
             if (gold < 0) throw new ArgumentOutOfRangeException(nameof(gold));
@@ -135,8 +142,9 @@ namespace DOB.Systems
             this.guests = guests == null ? null : new List<GuestRecord>(guests).ToArray();
             this.daySeed = daySeed;
             this.progress = progress;
+            this.guestbook = guestbook == null ? null : new List<GuestbookProgress>(guestbook).ToArray();
             if (!ContentIsValid(knownSpices, knownRecipes))
-                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행 또는 레시피가 올바르지 않습니다.");
+                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피 또는 방명록이 올바르지 않습니다.");
         }
 
         /// <param name="knownSpices">시장 기준의 양념 id. null이면 id 검사를 건너뛴다.</param>
@@ -159,6 +167,9 @@ namespace DOB.Systems
                 return false;
             if (wordOfMouthBonus < 0 || progress != null && !progress.Validate() || !SpicesAreValid(Spices, knownSpices) || progress != null && !SpicesAreValid(progress.Spices, knownSpices) || floors != null && !floors.Validate())
                 return false;
+            foreach (var entry in Guestbook)
+                if (entry == null || string.IsNullOrEmpty(entry.GuestId) || string.IsNullOrEmpty(entry.VisitId))
+                    return false;
             var guestIds = new HashSet<string>();
             foreach (var guest in Guests)
                 if (guest == null || string.IsNullOrEmpty(guest.GuestId) || !guestIds.Add(guest.GuestId) ||

@@ -9,7 +9,7 @@
 //   보고 확인 — DayCycle에 아침보고 완료를 요청한다. 중복 클릭은 DayCycle이 거절한다.
 //   영업 시작 — 준비 화면 버튼이나 입구 문패 [문 열기] 모두 준비 완료로 요청한다.
 //   방명록   — (김언호 2026-11-29, 이슈 #64 2번 💡 송예찬 확정 전) 글이 완성돼도 저절로 띄우지 않는다.
-//             방명록 물건 E(ShowGuestbook)에 지금까지 완성된 글을 방문 순서대로 보인다. 닫기를 누르면 숨긴다. 시계는 멈추지 않는다.
+//             방명록 물건 E(ShowGuestbook)에 지난 날의 글과 오늘 완성된 글을 방문 순서대로 보인다(2026-11-30 누적). 닫기를 누르면 숨긴다. 시계는 멈추지 않는다.
 //   Dispose  — 구독을 모두 풀고 화면을 숨긴다. 화면을 다시 열어도 중복 구독하지 않는다.
 // 화면 교체: 각 View의 상속 클래스를 바꿔 BasementHud에 연결하면 이 클래스는 그대로 쓴다.
 // =====================================================================
@@ -66,10 +66,12 @@ namespace DOB.Manager
         private void OnReportConfirmed() => cycle.TryComplete(DayPhase.MorningReport, out _);
         private void OnStartRequested() => cycle.TryComplete(DayPhase.Preparation, out _);
 
-        /// <summary>방명록 물건 상호작용. 지금까지 완성된 글을 방명록 화면에 보인다.</summary>
+        /// <summary>방명록 물건 상호작용. 지난 날의 글과 오늘 완성된 글을 방명록 화면에 보인다.</summary>
         public void ShowGuestbook()
         {
             lines.Clear();
+            foreach (var entry in guestbook.Past)
+                lines.Add(new GuestbookLineData(entry.GuestName, entry.Line));
             foreach (var entry in guestbook.Entries)
                 if (entry.IsComplete)
                     lines.Add(new GuestbookLineData(entry.GuestName, entry.Line));

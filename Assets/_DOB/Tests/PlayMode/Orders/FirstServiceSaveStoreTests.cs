@@ -23,6 +23,37 @@ namespace DOB.Tests
             store = new FirstServiceSaveStore(directory);
         }
 
+        [Test]
+        public void PastGuestbookLinesRoundTripAndOlderSchemasReadAsEmpty()
+        {
+            var lines = new[] { new GuestbookProgress("g1", "v1", "하루", "어제의 빵", 0f), new GuestbookProgress("g2", "v2", "보리", "스튜", 0f) };
+            store.SavePreparation(FirstServiceSaveSlot.Auto, 2, 59, Garlic(1));
+            // 마감 정산과 일차 시작·수동 저장 모두 지난 글을 그대로 싣는다.
+            Assert.That(store.SettleDay(2, 68, Garlic(0), guestbook: lines).Guestbook.Count, Is.EqualTo(2));
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 3, 68, Garlic(0), guestbook: lines);
+            foreach (var slot in new[] { FirstServiceSaveSlot.Auto, FirstServiceSaveSlot.Manual })
+            {
+                Assert.That(new FirstServiceSaveStore(directory).TryLoad(slot, out var loaded), Is.True);
+                Assert.That(loaded.Guestbook.Select(e => (e.GuestId, e.VisitId, e.GuestName, e.Line)),
+                    Is.EqualTo(new[] { ("g1", "v1", "하루", "어제의 빵"), ("g2", "v2", "보리", "스튜") }), slot + ": 순서대로 돌아온다");
+            }
+
+            // 방명록 항목이 없는 스키마 9 파일은 빈 방명록으로 열린다.
+            string path = Path.Combine(directory, "manual.json");
+            string valid = File.ReadAllText(path);
+            string schemaNine = Regex.Replace(valid, ",\"guestbook\":\\[.*?\\]", "")
+                .Replace("\"schemaVersion\":" + FirstServiceSaveData.CurrentSchemaVersion, "\"schemaVersion\":9");
+            Assert.That(schemaNine, Does.Not.Contain("어제의 빵").And.Contain("\"schemaVersion\":9"));
+            File.WriteAllText(path, schemaNine);
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var old), Is.True);
+            Assert.That(old.Guestbook, Is.Empty);
+
+            // 방문 ID가 빈 글은 손상된 저장이다.
+            File.WriteAllText(path, valid.Replace("\"visitId\":\"v2\"", "\"visitId\":\"\""));
+            File.Delete(path + ".bak");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out _), Is.False);
+        }
+
         [TearDown]
         public void TearDown()
         {

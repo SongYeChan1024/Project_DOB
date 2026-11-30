@@ -118,7 +118,7 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
             yield return null;
             Assert.That((kael.GetBool("Carrying"), hand.gameObject.activeSelf), Is.EqualTo((false, false)), "서빙하면 접시 든 값이 꺼진다");
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            yield return Until(() => ClosingReached(), "마감");
             Assert.That(Object.FindAnyObjectByType<SettlementManager>().TodayResults.Count, Is.EqualTo(2), "두 접시 모두 정산");
         }
     }
