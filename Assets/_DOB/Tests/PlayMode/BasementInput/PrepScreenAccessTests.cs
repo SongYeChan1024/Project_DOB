@@ -150,7 +150,8 @@ namespace DOB.Tests
         {
             var s = FindScene();
             var book = (GuestbookBookView)s.Hud.Guestbook;
-            Assert.That(s.Hud.Settle.gameObject.activeInHierarchy, Is.False, "마감 확인 버튼은 보이지 않는다");
+            // 마감 확인 버튼은 BasementUI에서 지웠다 (홍준우 2026-11-30, PR #79 인계)
+            Assert.That(s.Hud.transform.Find("SettleDay"), Is.Null, "마감 확인 버튼은 없다");
             StandBeside(s, s.Layout.Guestbook);
             yield return null;
             yield return Press(Key.E);

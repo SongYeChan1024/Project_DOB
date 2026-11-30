@@ -14,6 +14,8 @@ namespace DOB.UI
 
         public abstract void Show(PreparationData data);
         public abstract void Hide();
+        /// <summary>마감 단계 안내 (마지막 손님이 나간 뒤 방명록 확인으로 하루를 마무리). 기본은 아무것도 하지 않는다.</summary>
+        public virtual void ShowClosing(int day) { }
 
         protected void RaiseStartRequested() => StartRequested?.Invoke();
     }
