@@ -1,11 +1,16 @@
 // RestaurantLayout — 식당 씬의 배치 기준점과 좌석 상태를 Gameplay에 전달한다.
-// 의사코드: 인스펙터의 좌석 순서로 영업용 좌석표를 만든다. 배치되지 않은 자리는 제외한다.
+// 의사코드: 인스펙터의 좌석 순서로 좌석표를 만든다. 배치되지 않은 자리는 제외한다.
 // 플레이어 위치에서 상호작용 반경 안에 있는 가장 가까운 좌석을 반환한다. 점유 여부는 별도로 확인한다.
+// (김언호 2026-11-30, 이슈 #82 PR 3b) 전체 자리와 열린 좌석을 나눈다.
+//   전체 자리 — 인스펙터 좌석 뒤로 Awake에서 자기 자식 Seat0{n+1}…을 이름으로 이어 찾는다(Dining 쪽 같은 이름은 보지 않는다).
+//               점유표는 전체 자리 수로 만든다. TotalSeats가 좌석을 팔 수 있는 상한이다(기준점 없는 자리는 팔지 않는다).
+//   열린 좌석 — SetOpenSeats(가진 좌석 수, 0 ~ 전체)로 받는다. 받기 전에는 인스펙터 좌석 수. GetSeat·HasFreeSeat·FindNearbySeat·
+//               TryAssign·ApplySeats의 "영업 좌석"은 인덱스 < 열린 수다. GameManager가 하루를 열 때와 구매 성공 때 부른다.
 // (김언호 2026-11-29, 이슈 #64 2번) 준비 물건(문패·주문 장부·방명록) 기준점을 낸다. 칸이 비어 있으면 Awake에서
 //   같은 씬의 이름(NoticeBoard·OrderLedger·Guestbook)으로 한 번 찾는다. 못 찾으면 null이고 그 물건의 E만 없다.
 // (김언호 2026-11-29, 이슈 #64 3번) 화구·좌석 외형을 낸다. 덮어쓰기 칸이 비어 있으면 Awake에서 이름으로 한 번 찾는다:
 //   화구는 Stove_01부터 이어지는 번호, 좌석 묶음은 Dining 아래 Seat01부터 이어지는 번호. 하나도 못 찾으면 경고 한 번.
-//   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(seats에 든 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
+//   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(열린 좌석 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
 //   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
 // (김언호 2026-11-29, 이슈 #64 6·7번) 픽업대(PickupCounter)도 같은 방법으로 찾고, 화구 i의 접시 자리 PlatePoint_0{i+1}을 낸다(한 자리 번호만).
 // (김언호 2026-11-30) 바닥 월드 범위(FloorBounds)를 읽기만 하게 낸다. 카메라 이동 범위(CameraBoundsFitter)가 이 범위에서 정해진다.
@@ -42,6 +47,8 @@ namespace DOB.Manager
         private const string PropPrefix = "EffectProp_";
         private const string SofaProp = "Sofa";
         private RestaurantSeating seating;
+        // 열린 좌석 수(0 ~ seats.Length). SetOpenSeats 전에는 인스펙터 좌석 수.
+        private int openSeats;
 
         /// <summary>찾은 화구 외형 수.</summary>
         public int BurnerVisualCount => burnerVisuals.Length;
@@ -49,8 +56,13 @@ namespace DOB.Manager
         public Transform BurnerVisual(int index) => index >= 0 && index < burnerVisuals.Length ? burnerVisuals[index] : null;
         /// <summary>찾은 좌석 묶음 수.</summary>
         public int SeatGroupCount => seatGroups.Length;
-        /// <summary>영업 좌석 수(인스펙터 좌석 순서의 길이).</summary>
-        public int SeatCount => seats.Length;
+        /// <summary>열린(영업) 좌석 수. SetOpenSeats 전에는 인스펙터 좌석 수.</summary>
+        public int SeatCount => openSeats;
+        /// <summary>기준점을 찾은 전체 자리 수(인스펙터 좌석 + 이름으로 이어 찾은 좌석). 좌석을 팔 수 있는 상한.</summary>
+        public int TotalSeats => seats.Length;
+
+        /// <summary>가진 좌석 수만큼 앞에서부터 연다. 0 ~ 전체 자리 수로 맞춘다.</summary>
+        public void SetOpenSeats(int count) => openSeats = Mathf.Clamp(count, 0, seats.Length);
 
         /// <summary>입구 문패. 없으면 null.</summary>
         public Transform NoticeBoard => noticeBoard;
@@ -79,8 +91,18 @@ namespace DOB.Manager
 
         private void Awake()
         {
-            seating = new RestaurantSeating(seats.Length);
+            openSeats = seats.Length;
             // shortcut: Restaurant 씬을 고치지 않으려고 이름으로 찾는다. 이기혁이 칸을 연결하면 이름을 보지 않는다.
+            // 좌석 기준점은 자기(LayoutAnchors) 직속 자식만 본다. Dining 아래에도 같은 이름 Seat04~06이 있다.
+            var extra = new List<Transform>(seats);
+            for (int n = seats.Length + 1; n <= 9; n++)
+            {
+                var next = transform.Find("Seat0" + n);
+                if (!next) break;
+                extra.Add(next);
+            }
+            seats = extra.ToArray();
+            seating = new RestaurantSeating(seats.Length);
             if (!noticeBoard) noticeBoard = Named("NoticeBoard");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
@@ -110,13 +132,14 @@ namespace DOB.Manager
         }
 
         /// <summary>영업 좌석의 가구와 소유한 효과 소품만 보인다. 소파가 보이는 자리는 의자를 숨긴다.</summary>
-        public void ApplySeats(ICollection<string> ownedProps)
+        public void ApplySeats(IEnumerable<string> ownedProps)
         {
+            var owned = new HashSet<string>(ownedProps ?? Array.Empty<string>());
             for (int i = 0; i < seatGroups.Length; i++)
             {
                 var group = seatGroups[i];
                 if (!group) continue;
-                bool active = i < seats.Length && seats[i];
+                bool active = i < openSeats && seats[i];
                 bool sofa = false;
                 Transform furniture = null;
                 foreach (Transform child in group)
@@ -124,7 +147,7 @@ namespace DOB.Manager
                     if (child.name == "Furniture") { furniture = child; continue; }
                     if (!child.name.StartsWith(PropPrefix)) continue;
                     string id = child.name.Substring(PropPrefix.Length);
-                    bool shown = active && ownedProps != null && ownedProps.Contains(id);
+                    bool shown = active && owned.Contains(id);
                     child.gameObject.SetActive(shown);
                     sofa |= shown && id == SofaProp;
                 }
@@ -162,20 +185,20 @@ namespace DOB.Manager
         /// <summary>바닥 충돌체 윗면에 발을 둔 캐릭터의 기준점 높이(m). 평평한 바닥 전제(단차 없음).</summary>
         public float GroundedPivotY(float footOffset) => floor.bounds.max.y - footOffset;
 
-        /// <summary>배치에서 현재 사용할 수 있는 빈 좌석이 하나라도 있는지 확인한다.</summary>
+        /// <summary>열린 좌석 중 지금 사용할 수 있는 빈 좌석이 하나라도 있는지 확인한다.</summary>
         public bool HasFreeSeat()
         {
-            for (int i = 0; i < seats.Length; i++)
+            for (int i = 0; i < openSeats; i++)
                 if (GetSeat(i) && !seating.IsOccupied(i))
                     return true;
 
             return false;
         }
 
-        /// <summary>존재하고 활성인 좌석 기준점. 제거된 자리와 잘못된 인덱스는 null이다.</summary>
+        /// <summary>열려 있고 존재하며 활성인 좌석 기준점. 열리지 않은·제거된 자리와 잘못된 인덱스는 null이다.</summary>
         public Transform GetSeat(int index)
         {
-            if (index < 0 || index >= seats.Length || !seats[index])
+            if (index < 0 || index >= openSeats || !seats[index])
                 return null;
             return seats[index].gameObject.activeInHierarchy ? seats[index] : null;
         }
@@ -185,7 +208,7 @@ namespace DOB.Manager
         {
             int nearest = -1;
             float nearestSquared = range * range;
-            for (int i = 0; i < seats.Length; i++)
+            for (int i = 0; i < openSeats; i++)
             {
                 var seat = GetSeat(i);
                 if (!seat)

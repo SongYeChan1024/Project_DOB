@@ -236,7 +236,7 @@ namespace DOB.Manager
                 guestId = visit.GuestId, guestName = visit.GuestName, race = visit.Race, job = visit.Job,
                 destinationLabel = visit.Floor == 1 ? "1층 슬라임 숲" : $"{visit.Floor}층",
                 line = visit.Line, keywords = keywords.ToArray(), clues = markers.ToArray(),
-                discover = visit.Discover, notebookRisk = visit.NotebookRisk
+                discover = visit.Discover, notebookRisk = visit.NotebookRisk, foundThisVisit = visit.IsDiscovered
             };
         }
 
@@ -282,6 +282,7 @@ namespace DOB.Manager
             {
                 var rules = UIManager.Relationship.AffinityRules;
                 data.returning = true;
+                data.visitNumber = record.Visits + 1;
                 data.affinity = record.Affinity;
                 data.affinityRatio = rules && rules.AffinityCap > 0 ? record.Affinity / (float)rules.AffinityCap : 0f;
             }

@@ -29,6 +29,8 @@ namespace DOB.UI
         public bool isRegular;
         /// <summary>전에 온 적 있는 손님 (이름판 「다시 왔어요」 꼬리표, 시안 31 ②).</summary>
         public bool returning;
+        /// <summary>오늘이 몇 번째 방문인지 (명부의 어제까지 방문 수 + 1, #92). 모르면 0 → 「다시 왔어요」.</summary>
+        public int visitNumber;
         /// <summary>어제까지 누적 호감(점). 처음 온 손님이면 -1 (호감 줄을 숨긴다).</summary>
         public int affinity = -1;
         /// <summary>누적 호감 막대 비율 0~1 (🔴 단골 기준값 전까지 호감 상한 기준).</summary>
@@ -56,6 +58,8 @@ namespace DOB.UI
         // 생성된 방문에서만 제공한다. 같은 원인의 위험 보정은 방문에서 한 번만 적용한다.
         [NonSerialized] public Func<string, bool> discover;
         [NonSerialized] public Func<string, int?> notebookRisk;
+        /// <summary>이 단서를 이번 방문에서 찾았는지. 수첩에는 지난 방문 단서도 남아 있어 「같은 원인」·위험 칸은 이번 방문 것만 센다. 비면 수첩 전체를 이번 방문으로 본다.</summary>
+        [NonSerialized] public Func<string, bool> foundThisVisit;
 
         /// <summary>튜토리얼 등에서 돌려보내기 버튼을 숨길 때 false.</summary>
         public bool canSendHome = true;

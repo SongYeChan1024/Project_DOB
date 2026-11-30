@@ -306,7 +306,12 @@ namespace DOB.UI
             // (단서를 찾으면 도감에만 적힌다).
             nameText.text = data.guestName;
             regularTag.SetActive(data.isRegular);
-            if (returningTag) returningTag.SetActive(data.returning);
+            if (returningTag)
+            {
+                returningTag.SetActive(data.returning);
+                var tagLabel = returningTag.GetComponentInChildren<TMP_Text>(true);
+                if (tagLabel) tagLabel.text = data.visitNumber > 1 ? $"{data.visitNumber}번째 방문" : "다시 왔어요";
+            }
             if (affinityRow)
             {
                 affinityRow.SetActive(data.affinity >= 0);
@@ -466,10 +471,12 @@ namespace DOB.UI
             string race = FirstNonEmpty(current.race, SplitRaceJob(current.raceJob, 0));
             string job = FirstNonEmpty(current.job, SplitRaceJob(current.raceJob, 1));
 
-            // 같은 원인을 이미 찾았으면 위험 칸은 그대로다 → 날아간 뒤 위험 줄을 톡 키우지 않는다
-            bool sameCause = !string.IsNullOrEmpty(clue.cause) && record.CluesOf(current.guestId).Any(c => c.cause == clue.cause);
-            current.discover?.Invoke(clue.key);
-            if (!record.Add(current.guestId, clue, race, job, current.destinationLabel))
+            // 이번 방문에서 같은 원인을 이미 찾았으면 위험 칸은 그대로다 → 날아간 뒤 위험 줄을 톡 키우지 않는다
+            bool sameCause = !string.IsNullOrEmpty(clue.cause)
+                && record.CluesOf(current.guestId).Any(c => c.cause == clue.cause && c.key != clue.key && FoundThisVisit(c));
+            bool newThisVisit = current.discover?.Invoke(clue.key) ?? false;
+            // 지난 방문에 찾은 표현을 다시 찾으면 수첩 줄은 그대로지만 이번 방문 위험 칸은 오르므로 다시 그린다
+            if (!record.Add(current.guestId, clue, race, job, current.destinationLabel) && !newThisVisit)
                 return; // 이미 찾은 단서
 
             RefreshDialogueText(keepPage: true);
@@ -597,8 +604,9 @@ namespace DOB.UI
         //          같은 위험의 단서를 또 찾으면 새 줄 대신 그 줄의 작은 칸이 하나 더 찬다.
         private void DrawRiskSlots(IReadOnlyList<FoundClue> clues)
         {
+            // 숫자가 이번 방문 값이므로 줄도 이번 방문에 찾은 위험만 적는다 (지난 방문만 찾은 위험이 「0」으로 남지 않게)
             var risks = clues
-                .Where(c => !string.IsNullOrEmpty(c.risk))
+                .Where(c => !string.IsNullOrEmpty(c.risk) && (current.notebookRisk == null || FoundThisVisit(c)))
                 .GroupBy(c => c.risk)          // 찾은 순서를 지키며 위험별로 묶는다
                 .ToList();
 
@@ -625,12 +633,12 @@ namespace DOB.UI
         {
             var line = clues.Where(c => c.source == ClueSource.Line).ToList();
             var portrait = clues.Where(c => c.source != ClueSource.Line).ToList();
-            foreach (var (clue, same) in GroupByCause(line, clues))
+            foreach (var (clue, same) in GroupByCause(line, clues, FoundThisVisit))
             {
                 var tag = SpawnTag(lineTagList, clue, same);
                 if (clue.key == flyKey) flyTag = tag;
             }
-            foreach (var (clue, same) in GroupByCause(portrait, clues))
+            foreach (var (clue, same) in GroupByCause(portrait, clues, FoundThisVisit))
             {
                 var tag = SpawnTag(portraitTagList, clue, same);
                 if (clue.key == flyKey) flyTag = tag;
@@ -657,6 +665,9 @@ namespace DOB.UI
             unknown.transform.SetAsLastSibling();
         }
 
+        // 위험을 낮추는 단서 태그의 테두리 · 글자 색 (시안 낮춤단서 A안)
+        private static readonly Color LowerColor = new Color32(0x4F, 0x8A, 0x3A, 255);
+
         // sameCause면 앞서 찾은 같은 원인 단서 아래에 매다는 작은 태그로 그린다 (위험 수치 없음)
         private ClueTagView SpawnTag(RectTransform parent, FoundClue clue, bool sameCause = false)
         {
@@ -665,6 +676,7 @@ namespace DOB.UI
             var kind = FindRiskKind(clue.risk);
             Color color = kind.HasValue ? Color.Lerp(kind.Value.color, Color.black, 0.3f) : new Color(0.45f, 0.35f, 0.25f);
             if (sameCause) tagView.SetSameCause(clue.tag, color);
+            else if (clue.Lowers) tagView.Set(clue.tag, clue.RiskLabel, LowerColor, kind?.icon, tintName: true);
             else tagView.Set(clue.tag, clue.RiskLabel, color, kind?.icon);
             spawned.Add(tagView.gameObject);
             return tagView;
@@ -674,12 +686,16 @@ namespace DOB.UI
         //   · 처음 찾은 단서 → 그대로 내보내고, 같은 section의 같은 원인 단서를 바로 뒤에 「같은 원인」으로 붙인다
         //   · 같은 원인인데 처음 것이 다른 section(대사 ↔ 초상화)에 있으면 제자리에서 「같은 원인」으로 내보낸다
         //   · 원인ID가 없으면 묶지 않는다
-        private static List<(FoundClue clue, bool same)> GroupByCause(IReadOnlyList<FoundClue> section, IEnumerable<FoundClue> all)
+        //   · counts가 있으면 그 단서들(이번 방문)만 묶는다. 나머지(지난 방문)는 묶지도 끌어오지도 않고 제자리에 보통 태그로 둔다
+        internal static List<(FoundClue clue, bool same)> GroupByCause(IReadOnlyList<FoundClue> section, IEnumerable<FoundClue> all,
+            Func<FoundClue, bool> counts = null)
         {
+            bool Counts(FoundClue c) => !string.IsNullOrEmpty(c.cause) && (counts == null || counts(c));
             var first = new Dictionary<string, string>();
             foreach (var c in all)
-                if (!string.IsNullOrEmpty(c.cause) && !first.ContainsKey(c.cause)) first[c.cause] = c.key;
-            bool Same(FoundClue c) => !string.IsNullOrEmpty(c.cause) && first[c.cause] != c.key;
+                if (Counts(c) && !first.ContainsKey(c.cause)) first[c.cause] = c.key;
+            bool Same(FoundClue c) => Counts(c) && first[c.cause] != c.key;
+            bool IsFirst(FoundClue c) => Counts(c) && first[c.cause] == c.key;
 
             var result = new List<(FoundClue, bool)>();
             var done = new HashSet<FoundClue>();
@@ -689,12 +705,15 @@ namespace DOB.UI
                 if (Same(c) && section.Any(p => p.key == first[c.cause])) continue; // 처음 것이 이 section에서 끌어온다
                 done.Add(c);
                 result.Add((c, Same(c)));
-                if (Same(c) || string.IsNullOrEmpty(c.cause)) continue;
+                if (!IsFirst(c)) continue;
                 foreach (var d in section)
-                    if (!done.Contains(d) && d.cause == c.cause) { done.Add(d); result.Add((d, true)); }
+                    if (!done.Contains(d) && d.cause == c.cause && Same(d)) { done.Add(d); result.Add((d, true)); }
             }
             return result;
         }
+
+        // 이번 방문에서 찾은 단서인지 (방문 정보가 없는 예전 화면은 수첩 전체를 이번 방문으로 본다)
+        private bool FoundThisVisit(FoundClue c) => current.foundThisVisit == null || current.foundThisVisit(c.key);
 
         // =================================================================
         // 단서 찾기 손맛 (시안 11 ①)

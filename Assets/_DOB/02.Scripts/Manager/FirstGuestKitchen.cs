@@ -11,7 +11,9 @@
 //   (김언호 2026-11-29, 이슈 #64 4번) 같은 Tick에서 화구마다 상태(빈·조리 중·완성)와 진행도(1 − 남은 / 조리 시간)를 KitchenManager 연출에 넘긴다.
 //   E(접시를 든 채 손님 자리 근처): 가장 가까운 착석 손님에게 서빙을 요청한다. 접시 주인이 아니면 장부가 거절한다.
 //   서빙이 성공하면 대금 = PriceJudge(레시피 기본가, 손님 입맛과 접시 맛의 맛 점수, 넣은 양념 수)을 경제에 한 번 더한다.
-//   판정의 보호 칸 = 레시피 효과 + 양념 효과 1칸(RecipeJudge.Protection). 미리보기와 같은 함수다.
+//   판정의 보호 칸 = 레시피 효과 + 양념 효과 1칸(RecipeJudge.Protection) + 그 방문이 앉은 자리의 소품 효과 1칸(경제의 Seats.EffectAt).
+//     (김언호 2026-11-30, 이슈 #82 PR 3b) 서빙 판정과 미리보기는 이 합을 내는 한 함수(Protection)만 부른다. 자리는 방문 손님의 좌석 번호다.
+//     서빙 순간의 값이 방문 결과(축별 보호 칸·부족)로 남으므로 뒤에 소품 소유가 바뀌어도 보고는 그대로다.
 //   축별 부족을 한 번 계산해 출발 한마디를 고르고, 같은 값을 Served로 알려
 //   GameManager가 방명록 글 등록·방문 결과 확정·명단의 파견 종료를 요청하게 한다.
 //   화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제): IServiceStatus(영업 HUD), IKitchenBurners(화구 표시), IKitchenOrders(요리 화면).
@@ -183,7 +185,7 @@ namespace DOB.Manager
             var check = CheckCooking(orderId, ingredients, spiceId, toolId, out var recipe);
             if (string.IsNullOrEmpty(recipe.id))
                 return new DishPreview(check, null, null, null, null, 0, 0);
-            var protections = ExpeditionJudge.PerAxis(axis => RecipeJudge.Protection(recipe, economy.Rules, spiceId, axis));
+            var protections = ExpeditionJudge.PerAxis(axis => Protection(orderId, recipe, spiceId, axis));
             string guestId = VisitOf(orderId)?.GuestId;
             int taste = service.Guests.FlavorScoreFor(economy.Rules, guestId, recipe.name, spiceId != null ? new[] { SpiceName(spiceId) } : null);
             return new DishPreview(check, recipe.id, recipe.name, recipe.tool, protections, taste, PaymentFor(orderId, recipe, spiceId));
@@ -285,6 +287,16 @@ namespace DOB.Manager
         public string CarriedDishId => book?.Carried?.RecipeId;
 
         private GuestDialogueVisit VisitOf(string visitId) => service.Guests.Find(visitId)?.Visit;
+
+        /// <summary>그 방문의 축별 보호 칸 = 레시피 + 양념 + 앉은 자리의 소품 효과. 서빙 판정과 미리보기가 함께 쓴다.</summary>
+        private int Protection(string visitId, RecipeEntry recipe, string spiceId, string axis)
+        {
+            int seat = service.Guests.Find(visitId)?.SeatIndex ?? -1;
+            string seatEffect = economy.Seats?.EffectAt(seat);
+            // 기획 4-5: 소품 자리 효과는 +1칸(🟡 송예찬 검증 항목). 자리 하나에 효과 하나라 중첩하지 않는다.
+            int fromSeat = seatEffect != null && RiskAxes.AxisOfEffect(seatEffect) == axis ? 1 : 0;
+            return RecipeJudge.Protection(recipe, economy.Rules, spiceId, axis) + fromSeat;
+        }
         private string NameOf(string visitId) => VisitOf(visitId)?.GuestName ?? "손님";
 
         /// <summary>오늘 금화·재고를 소유한 경제와 레시피를 소유한 주방 총괄을 연결한다. GameManager가 하루를 열 때 부른다.</summary>
@@ -429,10 +441,10 @@ namespace DOB.Manager
             {
                 line = TasteLine(visit, recipe, spice);
                 // 출발 한마디와 방문 결과의 등급이 어긋나지 않도록 부족을 한 번만 계산해 함께 쓴다.
-                shortfalls = ExpeditionJudge.Shortfalls(visit.ActualRisk, axis => RecipeJudge.Protection(recipe, economy.Rules, spice, axis));
+                shortfalls = ExpeditionJudge.Shortfalls(visit.ActualRisk, axis => Protection(order.VisitId, recipe, spice, axis));
                 // 보고 화면이 "막아냈다" 줄을 그릴 수 있도록 같은 입력의 위험과 효과 칸도 함께 넘긴다.
                 risks = ExpeditionJudge.PerAxis(visit.ActualRisk);
-                protections = ExpeditionJudge.PerAxis(axis => RecipeJudge.Protection(recipe, economy.Rules, spice, axis));
+                protections = ExpeditionJudge.PerAxis(axis => Protection(order.VisitId, recipe, spice, axis));
                 resolve = $"\n“{visit.DepartureLine(ExpeditionJudge.Total(shortfalls))}”";
             }
             receipt.text = $"{name}   “{line}”{resolve}\n서빙 +{payment}금화   ·   보유 {Gold}금화";

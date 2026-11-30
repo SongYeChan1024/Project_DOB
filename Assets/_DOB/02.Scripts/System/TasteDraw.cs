@@ -35,7 +35,7 @@ namespace DOB.Systems
             guest == null || guest.Tastes.Count > 0 ? guest : guest.WithTastes(Draw(rules, guest.GuestId, guest.Race));
 
         // FNV-1a 32비트. 실행·플랫폼과 관계없이 같은 값이 나온다.
-        private static int Seed(string text)
+        internal static int Seed(string text)
         {
             unchecked
             {
