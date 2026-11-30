@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-// preparation-screen-access 명세 (이슈 #64 2번): 준비 단계에는 식당 물건 E·Tab으로 준비 화면을 열고, 영업 시작은 입구 문패 한 경로로 한 번만 받는다.
+// preparation-screen-access 명세 (이슈 #64 2번): 준비 단계에는 식당 물건 E·Tab으로 준비 화면을 열고(수첩 Tab은 영업 중에도), 영업 시작은 입구 문패 한 경로로 한 번만 받는다.
 // 방명록은 마감 뒤 저절로 뜨지 않고 물건 E로 연다. 실제 Title → 이어하기 경로와 PlayMode 키보드를 쓴다.
 using System.Collections;
 using System.Linq;
@@ -105,6 +105,12 @@ namespace DOB.Tests
             Assert.That(UIManager.InteractionPrompt.Action, Is.Not.EqualTo("장부 보기"));
             yield return Press(Key.E);
             Assert.That(UIManager.IsPrepScreenOpen, Is.False, "영업 중 장부 E");
+
+            // 영업 중에도 Tab은 수첩을 연다. 수첩이 열려 있어도 시간은 멈추지 않는다.
+            yield return Press(Key.Tab);
+            Assert.That(notebook.Current, Is.EqualTo(PrepScreen.Notebook), "영업 중 Tab으로 수첩");
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+            UIManager.ClosePrepScreen();
         }
 
         [UnityTest]
