@@ -239,6 +239,9 @@ namespace DOB.Tests
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(kitchen.HasServed, Is.False);
             AssertCheckpoint("autosave", 2, 50 + paid, 1);
+            // 어제 방명록 글은 저장을 거쳐 2일차 방명록의 지난 글로 넘어온다.
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<RelationshipManager>().Guestbook.Past.Select(e => e.VisitId),
+                Is.EqualTo(new[] { firstVisit }));
 
             // 2일차는 아침보고 → 준비 → 영업 순서로 열리고, 영업 전에는 손님이 들어오지 않는다.
             var game = BasementComposition.Current.Game;

@@ -63,12 +63,12 @@ namespace DOB.Systems
             IEnumerable<MaterialCount> materials = null, IEnumerable<VisitResult> pendingReports = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null)
         {
             if (slot == FirstServiceSaveSlot.Manual && !IsManualIndex(manualIndex)) throw new ArgumentOutOfRangeException(nameof(manualIndex));
             lock (WriteGate)
             using (LockDirectory())
-                return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners);
+                return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, guestbook);
         }
 
         /// <summary>수입 대신 지급이 끝난 절대 잔액·재고와 그날의 방문 결과·방문 호감, 다음 영업의 입소문 추가 인원을 받아
@@ -77,7 +77,7 @@ namespace DOB.Systems
             IEnumerable<MaterialCount> materialsAfterReports = null, IEnumerable<VisitResult> visitResults = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null)
         {
             if (completedDay < 1 || completedDay == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(completedDay));
             lock (WriteGate)
@@ -86,7 +86,7 @@ namespace DOB.Systems
                 if (TryLoad(FirstServiceSaveSlot.Auto, out var previous) && previous.Day > completedDay)
                     return previous;
                 return Write(FirstServiceSaveSlot.Auto, 1, completedDay + 1, goldAfterPayment, spicesAfterService,
-                    materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners);
+                    materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners, guestbook);
             }
         }
 
@@ -128,13 +128,13 @@ namespace DOB.Systems
         private FirstServiceSaveData Write(FirstServiceSaveSlot slot, int manualIndex, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> pendingReports,
             IEnumerable<VisitAffinity> visitAffinities, int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? daySeed,
-            DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners)
+            DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners, IEnumerable<GuestbookProgress> guestbook = null)
         {
             DateTime timestamp = DateTime.UtcNow;
             if (TryLoadLatest(out var latest) && timestamp <= latest.SavedAtUtc && latest.SavedAtUtc < DateTime.MaxValue)
                 timestamp = latest.SavedAtUtc.AddTicks(1);
             var data = new FirstServiceSaveData(slot, day, gold, spices, timestamp, materials, pendingReports,
-                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex);
+                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex, guestbook);
             string path = SlotPath(slot, manualIndex);
             string backup = path + ".bak";
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
