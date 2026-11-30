@@ -1,19 +1,22 @@
 // GuestManager — 하루 영업의 손님 명단(ServiceRoster)과 그날 올 손님 목록, 식당 안 손님 오브젝트를 소유한다.
 // 호출자: GameManager(PrepareDay로 그날 입력 전달, 입장·대기 Δ로 Tick, 마감 판정, 정산 때 TodaysGuests),
 //         FirstGuestService(식당이 준비되면 BeginService, 끝나면 EndService), FirstGuestKitchen(VisitEnded로 주문 취소).
-// 호출  : DailyRoster(그날 명단 구성), ServiceRoster, GuestArrivalPool·GuestDialogueGenerator(Resources의 손님 후보·대사 규칙), GuestAgent.
-// 상태  : 기준값·손님 템플릿(직렬화), 그날 입력(일차·입소문 신규 인원·올 수 있는 손님·쓰는 이름·시드), 그날 난수,
+// 호출  : DailyRoster(그날 명단 구성), ServiceRoster, GuestArrivalPool·GuestDialogueGenerator(Resources의 손님 후보·대사 규칙),
+//         GuestBodyCatalog(종족·직업별 외형 프리팹 표, 인스펙터 연결), GuestAgent.
+// 상태  : 기준값·외형 표·기본 외형 템플릿(직렬화), 외형이 없다고 알린 종족·직업 조합, 그날 입력(일차·입소문 신규 인원·올 수 있는 손님·쓰는 이름·시드), 그날 난수,
 //         입장 순서대로의 그날 손님 신원, 입구 위치, 명단, 입장한 손님 에이전트 목록.
 // 의사코드:
 //   PrepareDay  — GameManager가 일차 시작 스냅샷에서 읽은 그날 입력을 보관한다. 명부(누가 올 수 있는지)는 RelationshipManager가 소유한다.
 //   BeginService — 이미 열렸거나 기준값·후보가 없으면 거절. 준비된 입력이 그 일차 것이 아니면 재방문 없음·새 시드로 연다.
 //                  그날 시드로 난수를 만들고 DailyRoster로 재방문 + 신규 손님의 신원과 입장 순서를 한 번에 정한다.
 //                  예정 수(= 그날 손님 수)로 새 명단을 열고 Tick(0)을 한 번 돌린다. 첫 손님은 첫 입장 대기 뒤 들어온다.
+//                  외형 표가 연결되지 않았으면 여기서 오류를 한 번 남기고 모든 손님을 기본 외형으로 연다(거절하지 않는다).
 //   Tick(Δ)     — 명단에 입장·대기 Δ를 넘긴다(대기 이탈은 명단이 확정하고 VisitEnded로 알린다).
 //                  명단이 입장을 허락하는 동안 그날 손님 목록의 다음 신원으로 방문 원고를 만들어 등록하고 에이전트를 입구에 세운다.
 //                  재방문 손님은 명부의 신원과 누적 호감을, 처음 온 손님은 호감 0을 대사 생성기에 넘긴다. 피로는 방문마다 뽑는다.
-//                  첫 손님은 씬의 템플릿을 그대로 쓰고 이후 손님은 템플릿을 복제한다.
-//   EndService  — 구독을 풀고 복제한 손님을 파괴하고 템플릿을 끈다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
+//   Spawn       — 방문의 종족·직업으로 외형 표에서 프리팹을 찾아 템플릿과 같은 부모 아래에 생성한다. 첫 손님도 생성한다.
+//                  찾지 못하면 꺼 둔 템플릿(기본 외형)을 복제하고, 그 종족·직업 조합의 오류는 한 번만 남긴다.
+//   EndService  — 구독을 풀고 생성한 손님을 모두 파괴하고 템플릿은 꺼 둔 채 남긴다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
 // 손님·방문 ID, 입장 간격, 대사 추첨이 모두 그날 난수를 쓰므로 같은 일차 시작 스냅샷으로 열면 같은 손님이 같은 순서로 온다.
 // 방문 원고를 만들 수 없으면(Resources 누락) 오류를 남기고 그 입장을 미룬 채 둔다.
 using System;
@@ -29,12 +32,17 @@ namespace DOB.Manager
     {
         /// <summary>손님 수·입장 간격·대기 기준값(08.Data/SO_ServiceRoster).</summary>
         [SerializeField] private ServiceRosterSettings settings;
-        /// <summary>복제할 손님 오브젝트(Basement의 PF_Guest). 첫 손님은 이 오브젝트 자체다.</summary>
-        // shortcut: 씬의 손님 인스턴스를 복제한다. 손님 외형 프리팹을 따로 두게 되면 프리팹 직렬화 참조로 바꾼다.
+        /// <summary>종족·직업 → 외형 프리팹 표(08.Data/SO_GuestBodyCatalog). 비어 있으면 모든 손님이 기본 외형이다.</summary>
+        [SerializeField] private GuestBodyCatalog bodies;
+        /// <summary>대응 외형이 없을 때 복제할 기본 외형이자 손님을 생성할 부모의 기준(Basement의 꺼 둔 PF_Guest). 손님으로 직접 쓰지 않는다.</summary>
         [SerializeField] private Transform template;
 
         // 통합 테스트가 손님 수·간격을 줄이려고 씬 기준값 대신 넣는다. 게임 코드는 쓰지 않는다.
         internal static ServiceRosterSettings SettingsOverride;
+        // 통합 테스트가 외형이 없는 경우를 보려고 씬의 외형 표 대신 넣는다. 게임 코드는 쓰지 않는다.
+        internal static GuestBodyCatalog BodiesOverride;
+        // 같은 손님이 매일 와도 로그가 쌓이지 않게, 외형이 없다고 알린 「종족/직업」을 기억한다.
+        private readonly HashSet<string> reportedMissingBodies = new HashSet<string>();
         private readonly List<GuestAgent> agents = new List<GuestAgent>();
         private List<GuestRecord> todaysGuests = new List<GuestRecord>();
         private System.Random random;
@@ -48,6 +56,7 @@ namespace DOB.Manager
         private int daySeed;
 
         private ServiceRosterSettings Settings => SettingsOverride ? SettingsOverride : settings;
+        private GuestBodyCatalog Bodies => BodiesOverride ? BodiesOverride : bodies;
         /// <summary>오늘 명단. 영업 전·후에는 null.</summary>
         public ServiceRoster Roster { get; private set; }
         /// <summary>입장한 순서의 손님 오브젝트.</summary>
@@ -127,6 +136,9 @@ namespace DOB.Manager
             Roster = new ServiceRoster(Settings, random, todaysGuests.Count);
             Roster.VisitEnded += OnVisitEnded;
             template.gameObject.SetActive(false);
+            // 표가 없는 테스트 씬·옛 씬에서도 영업이 열리도록 SetupError에 넣지 않고 알리기만 한다.
+            if (!Bodies)
+                Debug.LogError("[DOB] 손님 외형 표가 연결되지 않아 모든 손님이 기본 외형으로 입장합니다.", this);
             Tick(0f);
             return true;
         }
@@ -179,12 +191,26 @@ namespace DOB.Manager
 
         private void Spawn(GuestDialogueVisit visit)
         {
-            var body = agents.Count == 0 ? template : Instantiate(template, template.parent);
-            if (agents.Count > 0) body.name = template.name + "_" + (agents.Count + 1);
-            // 캐릭터 프리팹을 고치지 않도록 이동 컴포넌트는 실행 중에 붙인다.
-            var agent = body.TryGetComponent<GuestAgent>(out var found) ? found : body.gameObject.AddComponent<GuestAgent>();
+            var prefab = BodyOf(visit);
+            var source = prefab ? prefab : template.gameObject;
+            var body = Instantiate(source, template.parent);
+            body.name = source.name + "_" + (agents.Count + 1);
+            // 캐릭터 프리팹을 고치지 않도록 이동 컴포넌트가 없으면 실행 중에 붙인다.
+            var agent = body.TryGetComponent<GuestAgent>(out var found) ? found : body.AddComponent<GuestAgent>();
             agent.Begin(visit, entrance);
             agents.Add(agent);
+        }
+
+        // 방문의 종족·직업에 대응하는 외형 프리팹. 없으면 null이고, 표는 있는데 조합이 없으면 그 조합마다 한 번 오류를 남긴다.
+        private GameObject BodyOf(GuestDialogueVisit visit)
+        {
+            var catalog = Bodies;
+            if (!catalog)
+                return null; // 표가 없다는 오류는 BeginService에서 한 번 남겼다.
+            var prefab = catalog.Find(visit.Race, visit.Job);
+            if (!prefab && reportedMissingBodies.Add(visit.Race + "/" + visit.Job))
+                Debug.LogError($"[DOB] 손님 외형 표에 「{visit.Race} {visit.Job}」 외형이 없어 기본 외형으로 입장합니다.", this);
+            return prefab;
         }
 
         /// <summary>영업이 끝나거나 식당이 내려가면 손님 오브젝트를 정리한다.</summary>
@@ -194,7 +220,7 @@ namespace DOB.Manager
                 Roster.VisitEnded -= OnVisitEnded;
             Roster = null;
             foreach (var agent in agents)
-                if (agent && agent.transform != template)
+                if (agent)
                     Destroy(agent.gameObject);
             agents.Clear();
             if (template)

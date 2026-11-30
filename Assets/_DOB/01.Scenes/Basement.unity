@@ -521,6 +521,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: DOB.Manager::DOB.Manager.GuestManager
   settings: {fileID: 11400000, guid: 6abf29ec0527bbb468f97f1b96cad6a0, type: 2}
+  bodies: {fileID: 11400000, guid: e29661a93aedb0348a35fcae25d366fa, type: 2}
   template: {fileID: 617800610}
 --- !u!114 &338973291
 MonoBehaviour:
@@ -703,6 +704,10 @@ PrefabInstance:
     - target: {fileID: 5898184318144789586, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
       propertyPath: m_Name
       value: PF_Guest
+      objectReference: {fileID: 0}
+    - target: {fileID: 5898184318144789586, guid: 1fd5b0dcaf96cef48908d4153ceff013, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

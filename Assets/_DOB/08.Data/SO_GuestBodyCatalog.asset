@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4b569b68321682489ba0d2cda1b191d, type: 3}
+  m_Name: SO_GuestBodyCatalog
+  m_EditorClassIdentifier: DOB.Define::DOB.Define.GuestBodyCatalog
+  entries:
+  - race: "\uC778\uAC04"
+    job: "\uC804\uC0AC"
+    prefab: {fileID: 2182148091878468080, guid: 8f6eb763ec829a7468533ac4c8ff9f38, type: 3}
+  - race: "\uC778\uAC04"
+    job: "\uB9C8\uBC95\uC0AC"
+    prefab: {fileID: 4017499909724505313, guid: d9768f353fe44eb499d5d2dc0cfe3fee, type: 3}
+  - race: "\uC778\uAC04"
+    job: "\uB3C4\uC801"
+    prefab: {fileID: 7774481081554090594, guid: 4bace5266b7d37a4e9cb475f227fd197, type: 3}
+  - race: "\uC778\uAC04"
+    job: "\uC0AC\uC81C"
+    prefab: {fileID: 6686062871489786620, guid: 3a61cd72eb750df40843001d8d927a20, type: 3}
+  - race: "\uC778\uAC04"
+    job: "\uAD11\uBD80"
+    prefab: {fileID: 2127975080891636843, guid: 539250c4dbb56464cbd7effc0758c658, type: 3}
+  - race: "\uC778\uAC04"
+    job: "\uAD81\uC218"
+    prefab: {fileID: 2595013331572112034, guid: 3f337b9368c0b58429b5ce7506cf8e50, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uC804\uC0AC"
+    prefab: {fileID: 8380427676580419979, guid: 860d046ef815c6c43ae7883bf64763a6, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uB9C8\uBC95\uC0AC"
+    prefab: {fileID: 8070370021251522278, guid: 12f7f5caf6bc1ec4bbcbb398d80eb2bb, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uB3C4\uC801"
+    prefab: {fileID: 7061805869439475538, guid: 43dc9b29c21c7394980c5b62d7d7a137, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uC0AC\uC81C"
+    prefab: {fileID: 4525516720976307524, guid: 9953c6ac6ee833841a7d6b604db08f77, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uAD11\uBD80"
+    prefab: {fileID: 8530486033445741371, guid: 4817acbb1f8bb974fa31e40988cefee5, type: 3}
+  - race: "\uC218\uC778"
+    job: "\uAD81\uC218"
+    prefab: {fileID: 6187004057057424233, guid: 92420993659e37c458350948a6b41592, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uC804\uC0AC"
+    prefab: {fileID: 6734493000876882530, guid: 64ba773abea5d214d9a9fd0a13a1c575, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uB9C8\uBC95\uC0AC"
+    prefab: {fileID: 5090426114199372970, guid: 5b68bfb8147afe54d9a2f6d102ac50f8, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uB3C4\uC801"
+    prefab: {fileID: 78655103082183282, guid: 57f76804079475943b6cc672b2223e41, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uC0AC\uC81C"
+    prefab: {fileID: 192070279535261562, guid: 8c09565c04f76f749a67870110abe23f, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uAD11\uBD80"
+    prefab: {fileID: 1542601316680045411, guid: 5b44b1c54fa519a4f9c2730345ca5821, type: 3}
+  - race: "\uC5D8\uD504"
+    job: "\uAD81\uC218"
+    prefab: {fileID: 6740874237266269527, guid: 8f2e667f9c329b34796a72721c3fb8ba, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uC804\uC0AC"
+    prefab: {fileID: 3163066571446730344, guid: 9184c013e1174f14ea310202e18c2af9, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uB9C8\uBC95\uC0AC"
+    prefab: {fileID: 5358413068929288954, guid: 5412726559f77cc4a8144dbf294ff2d6, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uB3C4\uC801"
+    prefab: {fileID: 5832118286213100267, guid: 70d7004acd4e45d409b16df3d7ffad1c, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uC0AC\uC81C"
+    prefab: {fileID: 989329076620048593, guid: 9733c73da4c2b1a4299fa8487b218733, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uAD11\uBD80"
+    prefab: {fileID: 3401707569887947874, guid: 31915f5e0631a804d8d55ba421687bb4, type: 3}
+  - race: "\uB4DC\uC6CC\uD504"
+    job: "\uAD81\uC218"
+    prefab: {fileID: 5261854651567008355, guid: a0479de35a74e8f4a9b368ee8493a41e, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uC804\uC0AC"
+    prefab: {fileID: 7683439751740771928, guid: 5299e9801184b2944ae16b7576054209, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uB9C8\uBC95\uC0AC"
+    prefab: {fileID: 3385618576453612206, guid: d40d2afb9b3bbf24bb34f0f8d054d07d, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uB3C4\uC801"
+    prefab: {fileID: 4816895093021469911, guid: 8f0433b83cfe2e943adc3777b9170962, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uC0AC\uC81C"
+    prefab: {fileID: 8021990235965770666, guid: 5c060eba184ca924f85df7c959a8ee41, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uAD11\uBD80"
+    prefab: {fileID: 652583358469831949, guid: 49b6062e2a7af3041a06488086ad5227, type: 3}
+  - race: "\uD558\uD50C\uB9C1"
+    job: "\uAD81\uC218"
+    prefab: {fileID: 8384944761774206358, guid: 7327f864d35b3214fbb3f0be5d0ab3dd, type: 3}

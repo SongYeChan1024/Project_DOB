@@ -58,6 +58,9 @@ namespace DOB.Tests
             if (RelationshipManager.RulesOverride)
                 Object.DestroyImmediate(RelationshipManager.RulesOverride);
             RelationshipManager.RulesOverride = null;
+            if (GuestManager.BodiesOverride)
+                Object.DestroyImmediate(GuestManager.BodiesOverride);
+            GuestManager.BodiesOverride = null;
         }
     }
 
@@ -84,6 +87,21 @@ namespace DOB.Tests
                 .Single(obj => obj.name == "RuntimeCharacters").transform.Find("PF_Player").GetComponent<CharacterController>()
         };
 
+        private const string BodyCatalogPath = "Assets/_DOB/08.Data/SO_GuestBodyCatalog.asset";
+
+        // guest-appearance: 입장한 손님마다 그 방문의 종족·직업에 대응하는 외형 프리팹에서 생성되었는지(이름 = 프리팹_입장 순번).
+        private static void AssertBodiesMatchVisits(Dining s)
+        {
+            var bodies = UnityEditor.AssetDatabase.LoadAssetAtPath<GuestBodyCatalog>(BodyCatalogPath);
+            for (int i = 0; i < s.Guests.Agents.Count; i++)
+            {
+                var agent = s.Guests.Agents[i];
+                var prefab = bodies.Find(agent.Visit.Race, agent.Visit.Job);
+                Assert.That(prefab, Is.Not.Null, $"{agent.Visit.Race} {agent.Visit.Job} 외형이 표에 있다");
+                Assert.That(agent.name, Is.EqualTo(prefab.name + "_" + (i + 1)), $"{agent.Visit.Race} {agent.Visit.Job} 외형으로 입장");
+            }
+        }
+
         [UnityTest]
         public IEnumerator ThreeGuestsArriveAndEndAsServedSentHomeAndWaitedOut()
         {
@@ -98,15 +116,25 @@ namespace DOB.Tests
             var sentHome = s.Guests.Agents[1];
             var waitedOut = s.Guests.Agents[2];
             Assert.That(s.Guests.Agents.Select(a => a.VisitId).Distinct().Count(), Is.EqualTo(3));
+            AssertBodiesMatchVisits(s);
+            // guest-leave-reason: 퇴장 사유는 명단이 확정한 종료 방식 그대로다. 기다리는 동안은 None.
+            var moods = UIManager.GuestMoods;
+            Assert.That(Enumerable.Range(0, 3).Select(moods.EndAt), Has.All.EqualTo(ServiceVisitEnd.None), "줄에서 기다리는 손님");
 
             yield return Greet(s, sentHome);
             yield return Click("SendHomeButton");
             yield return Click("YesButton");
             Assert.That(roster.Find(sentHome.VisitId).End, Is.EqualTo(ServiceVisitEnd.SentHome));
+            Assert.That((moods.StateAt(1), moods.ReactionAt(1), moods.EndAt(1)),
+                Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike, ServiceVisitEnd.SentHome)), "돌려보낸 손님");
 
             yield return GreetAndSeat(s, served, 0);
             yield return CookAndServe(s, served);
+            yield return Until(() => served.Move == GuestAgent.Movement.ToStairs, "식사한 손님이 계단으로 감");
+            Assert.That(moods.EndAt(0), Is.EqualTo(ServiceVisitEnd.Dispatched), "식사 후 떠남");
             yield return Until(() => roster.Find(waitedOut.VisitId).End == ServiceVisitEnd.WaitedOut, "세 번째 손님 대기 이탈");
+            Assert.That((moods.StateAt(2), moods.ReactionAt(2), moods.EndAt(2)),
+                Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike, ServiceVisitEnd.WaitedOut)), "기다리다 떠난 손님");
             yield return Until(() => !waitedOut.gameObject.activeSelf, "대기 이탈한 손님이 문으로 나감");
 
             yield return Until(() => ClosingReached(), "방명록 완성 후 마감");
@@ -116,6 +144,55 @@ namespace DOB.Tests
             Assert.That(roster.Find(served.VisitId).WaitScore, Is.Not.Null);
             Assert.That(roster.ServedGuestCount, Is.EqualTo(1));
             Assert.That(Object.FindAnyObjectByType<SettlementManager>().TodayResults.Single().VisitId, Is.EqualTo(served.VisitId));
+        }
+
+        // guest-appearance: 외형 표에 대응 외형이 없으면 기본 외형(꺼 둔 PF_Guest의 복제)으로 입장하고,
+        // 종족·직업 조합마다 오류를 한 번만 남기며 입장·응대·서빙·퇴장·마감은 그대로 진행한다.
+        [UnityTest]
+        public IEnumerator GuestsWithoutABodyEnterAsTheDefaultAndTheServiceStillCloses()
+        {
+            TestGuestRoster.Use(guests: 3);
+            GuestManager.BodiesOverride = ScriptableObject.CreateInstance<GuestBodyCatalog>();
+            var missing = new System.Collections.Generic.List<string>();
+            var others = new System.Collections.Generic.List<string>();
+            Application.LogCallback record = (message, stack, type) =>
+            {
+                if (type != LogType.Error && type != LogType.Exception) return;
+                (message.Contains("손님 외형 표에") ? missing : others).Add(message);
+            };
+            // 외형 없음 오류는 의도한 결과라 실패로 보지 않고 직접 센다. 그 밖의 오류는 others로 실패시킨다.
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += record;
+            try
+            {
+                yield return StartFromTitle();
+                var s = FindScene();
+                yield return Until(() => s.Guests.Agents.Count == 3 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "세 손님 입장");
+                for (int i = 0; i < 3; i++)
+                    Assert.That(s.Guests.Agents[i].name, Is.EqualTo("PF_Guest_" + (i + 1)), "기본 외형으로 입장");
+                var combos = s.Guests.Agents.Select(a => a.Visit.Race + " " + a.Visit.Job).Distinct().ToArray();
+                Assert.That(missing.Count, Is.EqualTo(combos.Length), "조합마다 한 번만");
+                foreach (var combo in combos)
+                    Assert.That(missing.Count(m => m.Contains("「" + combo + "」")), Is.EqualTo(1), combo);
+
+                // 1일차 첫 손님은 돌려보낼 수 없으므로 둘째·셋째를 돌려보내고 첫 손님에게 서빙한다.
+                foreach (var guest in new[] { s.Guests.Agents[1], s.Guests.Agents[2] })
+                {
+                    yield return Greet(s, guest);
+                    yield return Click("SendHomeButton");
+                    yield return Click("YesButton");
+                }
+                yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
+                yield return CookAndServe(s, s.Guests.Agents[0]);
+                yield return Until(() => ClosingReached(), "기본 외형 손님만으로도 마감");
+                Assert.That(missing.Count, Is.EqualTo(combos.Length), "같은 손님이 움직여도 오류가 늘지 않는다");
+                Assert.That(others, Is.Empty, "그 밖의 오류 없음");
+            }
+            finally
+            {
+                Application.logMessageReceived -= record;
+                LogAssert.ignoreFailingMessages = false;
+            }
         }
 
         [UnityTest]
@@ -203,6 +280,7 @@ namespace DOB.Tests
             yield return Until(() => s.Guests.Agents.Count == 3 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "세 손님 입장");
             var agents = s.Guests.Agents.ToArray();
             var firstDay = agents.Select(a => a.GuestId + ":" + a.Visit.GuestName).ToArray();
+            var firstDayBodies = agents.ToDictionary(a => a.GuestId, BodyOf);
             int[] seats = { 0, 2, 0 };
             for (int i = 0; i < agents.Length; i++)
             {
@@ -222,6 +300,8 @@ namespace DOB.Tests
 
             yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
+            Assert.That(Object.FindObjectsByType<GuestAgent>(FindObjectsInactive.Include, FindObjectsSortMode.None), Is.Empty,
+                "다음 날 영업 전에는 어제 손님 오브젝트가 남지 않는다");
             var relationship = Object.FindAnyObjectByType<RelationshipManager>();
             Assert.That(relationship.WordOfMouthBonus, Is.EqualTo(expected));
             Assert.That(relationship.YesterdayTally, Is.EqualTo((sum, 3)));
@@ -234,6 +314,13 @@ namespace DOB.Tests
             var secondDay = RosterKey();
             CollectionAssert.IsSubsetOf(firstDay, secondDay.Select(k => k.Substring(0, k.LastIndexOf('/'))).ToArray(), "재방문 손님의 ID·이름 유지");
             Assert.That(secondDay.Length, Is.EqualTo(3 + expected));
+            // 재방문 손님은 명부의 종족·직업 그대로라 어제와 같은 외형으로 온다.
+            var guests = Object.FindAnyObjectByType<GuestManager>();
+            yield return Until(() => guests.Agents.Count >= 3, "2일차 손님 셋 입장");
+            AssertBodiesMatchVisits(FindScene());
+            var secondDayBodies = guests.Agents.Take(3).Select(a => a.GuestId + ":" + BodyOf(a)).ToArray();
+            foreach (var agent in guests.Agents.Where(a => firstDayBodies.ContainsKey(a.GuestId)))
+                Assert.That(BodyOf(agent), Is.EqualTo(firstDayBodies[agent.GuestId]), "재방문 손님은 어제와 같은 외형");
 
             // 2일차 시작 자동 저장을 이어하기로 다시 불러와도 같은 기록과 예정 인원을 얻는다.
             yield return LoadTitle();
@@ -244,7 +331,14 @@ namespace DOB.Tests
             CollectionAssert.AreEqual(yesterday, relationship.YesterdayAffinities.Select(a => (a.VisitId, a.Total)).ToArray());
             yield return OpenServiceAndExpectPlanned(3 + expected);
             CollectionAssert.AreEqual(secondDay, RosterKey(), "같은 스냅샷이면 신규 손님의 신원과 전체 입장 순서가 같다");
+            guests = Object.FindAnyObjectByType<GuestManager>();
+            yield return Until(() => guests.Agents.Count >= 3, "다시 불러온 2일차 손님 셋 입장");
+            CollectionAssert.AreEqual(secondDayBodies, guests.Agents.Take(3).Select(a => a.GuestId + ":" + BodyOf(a)).ToArray(),
+                "같은 스냅샷이면 같은 손님이 같은 순서로 같은 외형으로 입장한다");
         }
+
+        // 생성된 손님 이름(외형 프리팹_입장 순번)에서 외형 프리팹 이름만 뗀다.
+        private static string BodyOf(GuestAgent agent) => agent.name.Substring(0, agent.name.LastIndexOf('_'));
 
         // 그날 명단을 입장 순서대로 「손님ID:이름/종족·직업」으로 적는다.
         private static string[] RosterKey() => Object.FindAnyObjectByType<GuestManager>().TodaysGuests

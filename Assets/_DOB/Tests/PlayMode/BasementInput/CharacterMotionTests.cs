@@ -32,25 +32,19 @@ namespace DOB.Tests
             yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
             var first = s.Guests.Agents[0];
             var second = s.Guests.Agents[1];
-            // 지금 식당 손님 템플릿은 그레이박스 도형이라 애니메이터가 없다(모델 연결은 이기혁). 시험용 모델에 AC_Guest를 붙여 값을 읽는다.
-            var guestController = UnityEditor.AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/_DOB/05.Animations/Guest/AC_Guest.controller");
-            foreach (var agent in new[] { first, second })
-            {
-                Assert.That(agent.Animator, Is.Null, "템플릿에는 애니메이터가 없다(없어도 이동·응대는 그대로)");
-                var model = new GameObject("TestModel");
-                model.transform.SetParent(agent.transform, false);
-                var animator = model.AddComponent<Animator>();
-                animator.runtimeAnimatorController = guestController;
-                typeof(GuestAgent).GetField("pose", flags).SetValue(agent, new AnimatorParams(animator));
-            }
-            yield return null;
+            // 손님은 종족·직업 외형 프리팹으로 생성되어 그 외형의 애니메이터(AC_Guest)와 착석 보정값을 그대로 쓴다 (이슈 #82 PR 1).
+            Assert.That(first.Animator && second.Animator, Is.True, "외형 프리팹의 애니메이터");
+            float seatHeight = (float)typeof(GuestAgent).GetField("seatHeight", flags).GetValue(first);
+            float seatForward = (float)typeof(GuestAgent).GetField("seatForward", flags).GetValue(first);
+            Assert.That(seatHeight, Is.Not.EqualTo(0f), "외형 프리팹에 설정된 착석 높이");
 
-            // 첫 손님: 응대 중 Talking, 착석 뒤 Seated. 💡 보정 0.2·0.08로 의자 반대 방향·위·앞에 앉는다.
-            typeof(GuestAgent).GetField("seatHeight", flags).SetValue(first, 0.2f);
-            typeof(GuestAgent).GetField("seatForward", flags).SetValue(first, 0.08f);
+            // 첫 손님: 응대 중 Talking, 착석 뒤 Seated. 클로즈업은 그 외형의 얼굴 기준점을 정면에서 본다.
             yield return Greet(s, first);
             yield return null;
             Assert.That((first.Animator.GetBool("Talking"), second.Animator.GetBool("Talking")), Is.EqualTo((true, false)), "응대 화면이 다루는 손님만 대화");
+            Assert.That(first.Face, Is.Not.Null.And.SameAs(first.transform.Find("Anchors/FacePoint")), "그 손님 외형의 얼굴 기준점");
+            var closeUp = ((Component)typeof(FirstGuestService).GetField("closeUp", flags).GetValue(s.Service)).transform;
+            Assert.That(closeUp.position.y, Is.EqualTo(first.Face.position.y).Within(0.001f), "클로즈업은 얼굴 기준점 높이");
             yield return Click("FollowButton");
             yield return Until(() => !s.Hud.Dialogue.BlocksWorldInput, "동행 시작");
             var seat = s.Layout.GetSeat(0);
@@ -61,7 +55,7 @@ namespace DOB.Tests
             yield return null;
             Assert.That((first.Animator.GetBool("Seated"), first.Animator.GetBool("Talking")), Is.EqualTo((true, false)));
             var back = Vector3.ProjectOnPlane(-seat.forward, Vector3.up).normalized;
-            Assert.That(Vector3.Distance(first.transform.position, seat.position + Vector3.up * 0.2f + back * 0.08f), Is.LessThan(0.001f), "의자 + 보정");
+            Assert.That(Vector3.Distance(first.transform.position, seat.position + Vector3.up * seatHeight + back * seatForward), Is.LessThan(0.001f), "의자 + 외형 보정");
             Assert.That(Vector3.Angle(first.transform.forward, back), Is.LessThan(0.5f), "의자 반대 방향");
 
             // 화구 기준점(주방 기준점)에서는 멀지만 화구 InteractPoint 반경 안이면 E 대상은 그 화구다.
