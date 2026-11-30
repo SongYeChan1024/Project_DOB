@@ -59,7 +59,8 @@
 //              (스키마 11) 오늘 서빙 수입은 다음 일차의 어제 번 금화로, 좌석 수·소품은 지금 가진 값으로 들어간다.
 //              스냅샷을 만들기 직전에 관계 총괄이 명단과 방문 결과로 방문 호감·다음 영업 추가 인원을 한 번 확정해 함께 넣는다.
 //              같은 때 그날 손님 신원으로 명부(누적 호감·영구 거절·부상 휴식)를 한 번 확정하고, 다음 일차의 시드를 새로 정해 함께 넣는다.
-//              명부를 확정한 뒤 SettlementManager가 누적 호감 9 이상(거절 아님) 손님의 방문에만 전리품을 담아 미처리 보고로 넘긴다.
+//              명부를 확정한 뒤 SettlementManager가 그날 시드로 방문마다 전리품을 정해 미처리 보고로 넘긴다
+//              (성공·대성공은 던전 재료, 누적 호감 9 이상·거절 아닌 손님은 희귀 재료를 더함).
 //              정산 결과가 이미 있으면 재사용해 금화·전리품을 두 번 지급하지 않는다.
 // 보고 도중에는 자동 저장하지 않는다. 자동 슬롯을 불러오면 일차 시작으로 돌아가 아침 보고를 처음부터 다시 받는다.
 // 자동 저장은 당일 정산 뒤 다음 일차 시작 상태로만 갱신한다 (2026-11-24 송예찬 확인, PR #29).
@@ -469,8 +470,9 @@ namespace DOB.Manager
                 // 명단은 식당 씬이 내려갈 때 비워진다. 그 전에 한 번 확정하고, 저장 재시도는 보관한 값을 다시 받는다.
                 var (affinities, bonus) = relationship.SettleDay(guests.Roster?.Visits ?? Array.Empty<ServiceVisit>(), visits, guests.TodaysGuests);
                 var ledger = relationship.Guests;
-                // 전리품 자격은 그날 호감을 더한 누적 호감·거절로 정하므로 명부를 갱신한 뒤에 정한다.
-                var reports = settlement.SettledResults(relationship.FindGuest);
+                // 희귀 재료 자격은 그날 호감을 더한 누적 호감·거절로 정하므로 명부를 갱신한 뒤에 정한다.
+                // 그날 시드로 뽑아 같은 저장의 같은 하루를 다시 마감해도 같은 전리품이 나온다.
+                var reports = settlement.SettledResults(relationship.FindGuest, daySeed);
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
                     nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),

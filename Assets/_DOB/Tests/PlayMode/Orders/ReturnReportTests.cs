@@ -11,15 +11,30 @@ namespace DOB.Tests
     public sealed class ReturnReportTests
     {
         private const string Rare = "숲 송로";
-        private const int GiftMin = 9;
+        private static readonly string[] Common = { "슬라임 젤리", "숲버섯", "들풀", "숲 당근" };
+        // #81 시험안 수량(대성공 3 · 희귀 2~3, 성공 2 · 희귀 0~1). 7층은 희귀 재료만, 8층은 일반 재료만 있다. 9층은 등록되지 않았다.
+        private const string RewardsJson =
+            "{\"giftAffinityMin\":9," +
+            "\"grades\":[{\"grade\":0,\"materials\":3,\"rareMin\":2,\"rareMax\":3},{\"grade\":1,\"materials\":2,\"rareMin\":0,\"rareMax\":1}]," +
+            "\"floors\":[{\"floor\":1,\"materials\":[\"슬라임 젤리\",\"숲버섯\",\"들풀\",\"숲 당근\"],\"rareMaterial\":\"숲 송로\"}," +
+            "{\"floor\":7,\"materials\":[],\"rareMaterial\":\"칠층 보석\"},{\"floor\":8,\"materials\":[\"팔층 이끼\"],\"rareMaterial\":\"\"}]}";
+
+        private ExpeditionRewards rewards;
+
+        [SetUp]
+        public void CreateRewards() => rewards = ExpeditionRewardsTests.FromJson(RewardsJson);
+
+        [TearDown]
+        public void DestroyRewards() => UnityEngine.Object.DestroyImmediate(rewards);
 
         private static VisitResultLog NewLog() => new VisitResultLog();
 
-        private static string FloorGift(int floor) => floor == 1 ? Rare : null;
+        // 정산 뒤 누적 호감·영구 거절과 그날 시드로 전리품을 정한 보고 목록.
+        private IReadOnlyList<VisitResult> Gifted(VisitResultLog log, int affinity, bool rejected = false, int seed = 1) =>
+            log.WithGifts(id => new GuestRecord(id, "하루", "인간", "전사", null, affinity, rejected), rewards, seed);
 
-        // 손님 ID별 정산 뒤 누적 호감으로 전리품을 정한 보고 목록. 명부에 없는 손님은 null.
-        private static IReadOnlyList<VisitResult> Gifted(VisitResultLog log, int affinity, bool rejected = false, int count = 1) =>
-            log.WithGifts(id => new GuestRecord(id, "하루", "인간", "전사", null, affinity, rejected), GiftMin, FloorGift, count);
+        private static int Rares(VisitResult report) => report.Loot.Count(id => id == Rare);
+        private static string[] Commons(VisitResult report) => report.Loot.Where(id => id != Rare).ToArray();
 
         // 독 축에만 부족을 넣어 부족 합을 정한다.
         private static int[] Short(int total) => new[] { total, 0, 0, 0, 0, 0 };
@@ -67,30 +82,105 @@ namespace DOB.Tests
             Assert.That(Record(NewLog(), "v1", shortfall).Loot, Is.Empty);
         }
 
-        [TestCase(0)]
-        [TestCase(3)]
-        public void AGuestWithAffinityNineGetsOneRareMaterialOfTheFloorWhateverTheGrade(int shortfall)
+        // 기존 "자격이 있으면 등급과 관계없이 희귀 재료 1개"를 #81 시험안으로 바꿨다:
+        // 던전 재료는 누적 호감·영구 거절과 무관하게 성공 2 · 대성공 3, 간신히 돌아옴(부족 2)·부상(부족 3)은 0.
+        [TestCase(0, 3)]
+        [TestCase(1, 2)]
+        [TestCase(2, 0)]
+        [TestCase(3, 0)]
+        public void DungeonMaterialsOfTheFloorFollowTheGradeWhateverTheAffinity(int shortfall, int expected)
         {
             var log = NewLog();
             Record(log, "v1", shortfall);
-            Assert.That(Gifted(log, 9).Single().Loot, Is.EqualTo(new[] { Rare }), "정확히 9부터 자격, 부상 귀환도 받는다");
-            Assert.That(Gifted(log, 36).Single().Loot, Is.EqualTo(new[] { Rare }));
-            Assert.That(Gifted(log, 9, count: 2).Single().Loot, Is.EqualTo(new[] { Rare, Rare }), "개수는 기획 데이터를 따른다");
+            foreach (var (affinity, rejected) in new[] { (0, false), (8, false), (9, true) })
+            {
+                var loot = Gifted(log, affinity, rejected).Single().Loot;
+                Assert.That(loot.Count, Is.EqualTo(expected), $"호감 {affinity} 거절 {rejected}");
+                Assert.That(loot.All(Common.Contains), Is.True, "다녀온 층의 일반 재료에서만 나오고 희귀 재료는 없다");
+            }
+            Assert.That(log.WithGifts(_ => null, rewards, 1).Single().Loot.Count, Is.EqualTo(expected), "명부에 없는 손님도 던전 재료는 받는다");
             Assert.That(log.Results.Single().Loot, Is.Empty, "기록 자체는 바꾸지 않는다");
         }
 
         [Test]
-        public void NoGiftBelowNineForRejectedOrUnknownGuestsOrAFloorWithoutRareMaterial()
+        public void RegularsGetRareMaterialsOnTopByGrade()
+        {
+            // 자격 경계: 같은 층·같은 대성공에서 누적 호감 8과 9 — 둘 다 던전 재료 3개, 9만 희귀 재료 2~3개.
+            var great = NewLog();
+            Record(great, "v1", 0);
+            var eight = Gifted(great, 8).Single();
+            var nine = Gifted(great, 9).Single();
+            Assert.That((Commons(eight).Length, Rares(eight)), Is.EqualTo((3, 0)));
+            Assert.That(Commons(nine).Length, Is.EqualTo(3));
+            Assert.That(Rares(nine), Is.InRange(2, 3));
+            Assert.That(nine.Loot.Skip(3), Has.All.EqualTo(Rare), "던전 재료 다음에 희귀 재료");
+            Assert.That(Rares(Gifted(great, 36).Single()), Is.InRange(2, 3));
+
+            var success = NewLog();
+            Record(success, "v1", 1);
+            var regular = Gifted(success, 9).Single();
+            Assert.That(Commons(regular).Length, Is.EqualTo(2));
+            Assert.That(Rares(regular), Is.InRange(0, 1), "단골의 성공은 희귀 재료 0~1개");
+
+            foreach (int shortfall in new[] { 2, 3 })
+            {
+                var hurt = NewLog();
+                Record(hurt, "v1", shortfall);
+                Assert.That(Gifted(hurt, 36).Single().Loot, Is.Empty, "간신히 돌아옴·부상은 단골도 받지 않는다");
+            }
+
+            Assert.That(great.WithGifts(_ => null, rewards, 1).Single().Loot, Has.None.EqualTo(Rare), "명부에 없는 손님");
+            var rareOnly = NewLog();
+            Record(rareOnly, "v7", 0, floor: 7);
+            var rareLoot = Gifted(rareOnly, 9).Single().Loot;
+            Assert.That(rareLoot.Count, Is.InRange(2, 3), "일반 재료가 없는 층은 던전 재료 0개");
+            Assert.That(rareLoot, Has.All.EqualTo("칠층 보석"));
+            var commonOnly = NewLog();
+            Record(commonOnly, "v8", 0, floor: 8);
+            Assert.That(Gifted(commonOnly, 9).Single().Loot, Is.EqualTo(new[] { "팔층 이끼", "팔층 이끼", "팔층 이끼" }), "희귀 재료가 없는 층, 같은 재료가 여러 번");
+            var unknown = NewLog();
+            Record(unknown, "v9", 0, floor: 9);
+            Assert.That(Gifted(unknown, 9).Single().Loot, Is.Empty, "등록되지 않은 층");
+        }
+
+        [Test]
+        public void RareCountsStayInTheirRangeAndBothValuesAppear()
+        {
+            // 💡 범위 안 균등(각 50%). 비율은 재지 않고 고정 시드 여러 개에서 범위와 두 값의 등장만 본다.
+            foreach (var (shortfall, min, max) in new[] { (0, 2, 3), (1, 0, 1) })
+            {
+                var log = NewLog();
+                Record(log, "v1", shortfall);
+                var counts = Enumerable.Range(1, 40).Select(seed => Rares(Gifted(log, 9, seed: seed).Single())).ToArray();
+                Assert.That(counts, Has.All.InRange(min, max), "부족 " + shortfall);
+                Assert.That(counts.Distinct().OrderBy(c => c), Is.EqualTo(new[] { min, max }), "두 값이 모두 나온다 " + shortfall);
+            }
+        }
+
+        [Test]
+        public void TheSameDayAndVisitAlwaysGiveTheSameLootWhateverTheOtherVisits()
+        {
+            var alone = NewLog();
+            Record(alone, "v1", 0);
+            var crowded = NewLog();
+            Record(crowded, "v0", 1);
+            Record(crowded, "v2", 0);
+            Record(crowded, "v1", 0);
+
+            var first = Gifted(alone, 9, seed: 42).Single().Loot;
+            Assert.That(Gifted(alone, 9, seed: 42).Single().Loot, Is.EqualTo(first), "같은 시드·같은 방문을 다시 정산");
+            Assert.That(Gifted(crowded, 9, seed: 42).Single(r => r.VisitId == "v1").Loot, Is.EqualTo(first), "다른 방문의 수·순서와 무관");
+            Assert.That(Enumerable.Range(1, 20).Select(seed => string.Join(",", Gifted(alone, 9, seed: seed).Single().Loot)).Distinct().Count(),
+                Is.GreaterThan(1), "시드가 다르면 달라질 수 있다");
+        }
+
+        [Test]
+        public void ChangingTheDataChangesTheAmountsWithoutCode()
         {
             var log = NewLog();
-            Record(log, "v1", 0);
-            Assert.That(Gifted(log, 8).Single().Loot, Is.Empty, "8은 자격이 없다");
-            Assert.That(Gifted(log, 0).Single().Loot, Is.Empty);
-            Assert.That(Gifted(log, 9, rejected: true).Single().Loot, Is.Empty, "영구 거절된 방문의 전리품은 폐기한다");
-            Assert.That(log.WithGifts(_ => null, GiftMin, FloorGift, 1).Single().Loot, Is.Empty, "명부에 없는 손님");
-            var deep = NewLog();
-            Record(deep, "v9", 0, floor: 9);
-            Assert.That(Gifted(deep, 9).Single().Loot, Is.Empty, "희귀 재료가 등록되지 않은 층");
+            Record(log, "v1", 1);
+            UnityEngine.JsonUtility.FromJsonOverwrite("{\"grades\":[{\"grade\":1,\"materials\":1,\"rareMin\":0,\"rareMax\":0}]}", rewards);
+            Assert.That(Gifted(log, 9).Single().Loot.Count, Is.EqualTo(1), "성공 등급 던전 재료를 1로 바꾸면 1개");
         }
 
         [Test]
@@ -105,22 +195,25 @@ namespace DOB.Tests
             Assert.That(gifted.Shortfalls, Is.EqualTo(shortfalls));
             Assert.That(gifted.Risks, Is.EqualTo(risks));
             Assert.That(gifted.Protections, Is.EqualTo(protections));
-            Assert.Throws<ArgumentNullException>(() => log.WithGifts(null, GiftMin, FloorGift, 1));
-            Assert.Throws<ArgumentNullException>(() => log.WithGifts(_ => null, GiftMin, null, 1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => log.WithGifts(_ => null, GiftMin, FloorGift, -1));
+            Assert.Throws<ArgumentNullException>(() => log.WithGifts(null, rewards, 1));
+            Assert.Throws<ArgumentNullException>(() => log.WithGifts(_ => null, null, 1));
         }
 
         [Test]
-        public void AGiftGoesIntoStockOnceLikeAnyOtherLoot()
+        public void TheReportedLootIsExactlyWhatGoesIntoStockOnce()
         {
+            // 단골의 대성공: 던전 재료 3개 + 희귀 재료 2~3개가 보고 목록 그대로 재고에 한 번 들어간다.
             var log = NewLog();
             Record(log, "v1", 0);
+            var report = Gifted(log, 9).Single();
             var stock = new MaterialStock();
-            var reports = new ReturnReportLog(Gifted(log, 9), stock);
+            var reports = new ReturnReportLog(new[] { report }, stock);
             Assert.That(reports.Confirm("v1"), Is.EqualTo(ReportConfirmResult.Confirmed));
+            Assert.That(Total(stock), Is.EqualTo(report.Loot.Count).And.InRange(5, 6));
+            foreach (var group in report.Loot.GroupBy(id => id))
+                Assert.That(stock.Count(group.Key), Is.EqualTo(group.Count()), group.Key);
             Assert.That(reports.Confirm("v1"), Is.EqualTo(ReportConfirmResult.AlreadyConfirmed));
-            Assert.That(stock.Count(Rare), Is.EqualTo(1));
-            Assert.That(Total(stock), Is.EqualTo(1));
+            Assert.That(Total(stock), Is.EqualTo(report.Loot.Count), "다시 확정해도 재고는 그대로");
         }
 
         [Test]
@@ -186,7 +279,7 @@ namespace DOB.Tests
         {
             var log = NewLog();
             Record(log, "v1", 1);
-            var report = Gifted(log, 9, count: 2).Single();
+            var report = Gifted(log, 8).Single(); // 성공, 희귀 재료 자격 없음 → 던전 재료 2개
             var stock = new MaterialStock();
             var reports = new ReturnReportLog(new[] { report }, stock);
 
@@ -212,14 +305,14 @@ namespace DOB.Tests
         {
             var log = NewLog();
             Record(log, "v1", 0);
-            Record(log, "v2", 2);
+            Record(log, "v2", 1);
             var stock = new MaterialStock();
-            var reports = new ReturnReportLog(Gifted(log, 9, count: 2), stock);
+            var reports = new ReturnReportLog(Gifted(log, 8), stock); // 대성공 3 + 성공 2
 
             Assert.That(reports.Confirm("v1"), Is.EqualTo(ReportConfirmResult.Confirmed));
             Assert.That(reports.ConfirmAll(), Is.EqualTo(1));
             Assert.That(reports.ConfirmAll(), Is.Zero);
-            Assert.That(Total(stock), Is.EqualTo(2 + 2));
+            Assert.That(Total(stock), Is.EqualTo(3 + 2));
             Assert.That(reports.Reports.Select(r => r.VisitId), Is.EqualTo(new[] { "v1", "v2" }));
         }
 

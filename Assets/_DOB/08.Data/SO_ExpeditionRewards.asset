@@ -13,7 +13,15 @@ MonoBehaviour:
   m_Name: SO_ExpeditionRewards
   m_EditorClassIdentifier: DOB.Define::DOB.Define.ExpeditionRewards
   giftAffinityMin: 9
-  giftCount: 1
+  grades:
+  - grade: 0
+    materials: 3
+    rareMin: 2
+    rareMax: 3
+  - grade: 1
+    materials: 2
+    rareMin: 0
+    rareMax: 1
   floors:
   - floor: 1
     materials:
@@ -22,3 +30,24 @@ MonoBehaviour:
     - "\uB4E4\uD480"
     - "\uC232 \uB2F9\uADFC"
     rareMaterial: "\uC232 \uC1A1\uB85C"
+  - floor: 2
+    materials:
+    - "\uBB3C\uC774\uB07C"
+    - "\uBC15\uC950 \uB0A0\uAC1C"
+    - "\uD478\uB978\uACF0\uD321\uC774"
+    rareMaterial: "\uBC18\uB527\uBD88 \uC774\uB07C"
+  - floor: 3
+    materials:
+    - "\uC6A9\uC554 \uACE0\uCD94"
+    - "\uBD88\uB3C4\uB9C8\uBC40 \uAF2C\uB9AC"
+    rareMaterial: "\uD654\uC0B0 \uC18C\uAE08"
+  - floor: 4
+    materials:
+    - "\uC11C\uB9AC \uBCA0\uB9AC"
+    - "\uC5BC\uC74C \uAC00\uC7AC"
+    - "\uB2EC\uBE5B \uC11C\uB9AC\uAF43"
+    rareMaterial: "\uC11C\uB9AC \uC218\uC815"
+  - floor: 5
+    materials:
+    - "\uC2EC\uC5F0 \uBA39\uBB3C"
+    rareMaterial: "\uC2EC\uC5F0 \uC9C4\uC8FC"
