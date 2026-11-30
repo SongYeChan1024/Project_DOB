@@ -105,5 +105,7 @@ namespace DOB.UI
         public string priceText;
         /// <summary>조리를 시작할 수 있는지 (재료가 다 맞음).</summary>
         public bool canCook;
+        /// <summary>그 손님이 앉은 자리의 소품 효과 이름 (예: 해독). effects에 이미 +1로 들어 있다. 없으면 null.</summary>
+        public string seatEffect;
     }
 }

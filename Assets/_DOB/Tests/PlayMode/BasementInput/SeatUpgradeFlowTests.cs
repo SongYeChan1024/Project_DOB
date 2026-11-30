@@ -84,6 +84,43 @@ namespace DOB.Tests
             Assert.That(PropsShown(1), Is.EqualTo(new[] { "Curtain" }));
         }
 
+        // 화면 연결 (홍준우 2026-11-30, PR 3b 인계): 가게 개량 「좌석 늘리기」 카드와 「자리 소품」 탭 카드로 실제로 사고,
+        // 아직 없는 좌석의 소품은 「좌석을 늘리면 열려요」로 잠기며, 문패 「좌석」 칸은 가진 좌석 수를 보인다.
+        [UnityTest]
+        public IEnumerator TheShopCardsBuySeatsAndPropsAndTheDoorSignCountsSeats()
+        {
+            new FirstServiceSaveStore(directory).SavePreparation(FirstServiceSaveSlot.Auto, 2, 150, Garlic(1));
+            yield return ContinueToPreparation(2);
+            yield return ConfirmMorningReport();
+            var economy = Object.FindAnyObjectByType<EconomyManager>();
+            var shop = Object.FindObjectsByType<PrepScreensView>(FindObjectsInactive.Include).Single(v => v.Has(PrepScreen.SeatProps));
+            UnityEngine.UI.Button Buy(string panel, int card) => shop.transform.Find($"Content/Shop/{panel}/Card_{card}/BuyButton").GetComponent<UnityEngine.UI.Button>();
+            TMPro.TMP_Text Text(string panel, int card, string part) => shop.transform.Find($"Content/Shop/{panel}/Card_{card}/{part}").GetComponent<TMPro.TMP_Text>();
+
+            Assert.That(UIManager.OpenPrepScreen(PrepScreen.Upgrade), Is.True);
+            Assert.That(Buy("Upgrade", 2).interactable, Is.True, "좌석 늘리기 카드가 열려 있다");
+            Buy("Upgrade", 2).onClick.Invoke();
+            Assert.That((economy.OwnedSeats, economy.Gold), Is.EqualTo((4, 120)), "카드로 4번 좌석 30금");
+            Assert.That(Text("Upgrade", 2, "Detail").text, Is.EqualTo("4석 → 5석"));
+
+            shop.transform.Find("Content/Shop/SeatPropsTab").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.That(shop.Current, Is.EqualTo(PrepScreen.SeatProps), "자리 소품 탭");
+            Assert.That(Text("SeatProps", 2, "Name").text, Is.EqualTo("약초 화분"));
+            Buy("SeatProps", 2).onClick.Invoke();
+            Assert.That((economy.OwnedProps.Contains("HerbPot"), economy.Gold), Is.EqualTo((true, 80)), "카드로 약초 화분 40금");
+            Assert.That(PropsShown(2), Is.EqualTo(new[] { "HerbPot" }), "산 소품이 식당 2번 자리에 보인다");
+            Assert.That(shop.transform.Find("Content/Shop/SeatProps/Card_2/BuyButton/Label").GetComponent<TMPro.TMP_Text>().text, Is.EqualTo("놓음"));
+            Assert.That((Text("SeatProps", 5, "Lack").gameObject.activeSelf, Text("SeatProps", 5, "Lack").text), Is.EqualTo((true, "좌석을 늘리면 열려요")),
+                "5번 좌석이 없으면 소파는 잠김");
+            UIManager.ClosePrepScreen();
+            yield return null;
+
+            Assert.That(UIManager.OpenPrepScreen(PrepScreen.DoorSign), Is.True);
+            var doorSign = Object.FindObjectsByType<PrepScreensView>(FindObjectsInactive.Include).Single(v => v.Has(PrepScreen.DoorSign));
+            Assert.That(doorSign.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text), Has.Member("4석"), "문패 좌석 칸 = 가진 좌석 수");
+            UIManager.ClosePrepScreen();
+        }
+
         // 연속 두 번 요청은 한 번만, 영업 중에는 시장 닫힘, 저장하지 않고 일차 시작 저장을 불러오면 구매 전 상태다.
         [UnityTest]
         public IEnumerator ARepeatedSeatRequestBuysOnceAndTheDayStartSaveIsBeforeThePurchase()
