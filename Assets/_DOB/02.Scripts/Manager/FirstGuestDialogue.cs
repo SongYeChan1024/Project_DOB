@@ -7,6 +7,7 @@
 //   방문 단서마다 → 대사면 키워드, 관찰이면 초상 단서로 옮긴다.
 //   둘 다 cause = 단서를 만든 원인 id (수첩이 같은 원인끼리 묶는다). 옛 고정 손님 단서는 원인이 없어 비운다.
 //   관찰 단서는 원인 데이터의 짧은 이름을 tagName으로 넘긴다. 비어 있으면 화면이 설명 문장을 쓴다.
+//   목적지 글자는 방문의 층과 층 기준의 이름으로 만든다(「2층 곰팡이 동굴」, 이름이 없으면 「N층」, 이슈 #82 PR 4).
 // 찾은 단서 저장 (스키마 11, 김언호 2026-11-30):
 //   BeginDay(저장된 단서, 보관 요청) — 하루를 열 때(화면이 열리기 전) GameManager가 부른다. 수첩(NotebookRecord.Session)을 비우고
 //     저장된 단서를 찾은 순서대로 다시 적는다. 도감은 Add가 다시 만든다. 보관 요청 함수를 기억한다.
@@ -234,10 +235,18 @@ namespace DOB.Manager
             return new GuestDialogueData
             {
                 guestId = visit.GuestId, guestName = visit.GuestName, race = visit.Race, job = visit.Job,
-                destinationLabel = visit.Floor == 1 ? "1층 슬라임 숲" : $"{visit.Floor}층",
+                destinationLabel = DestinationLabel(visit.Floor),
                 line = visit.Line, keywords = keywords.ToArray(), clues = markers.ToArray(),
                 discover = visit.Discover, notebookRisk = visit.NotebookRisk, foundThisVisit = visit.IsDiscovered
             };
+        }
+
+        /// <summary>응대 화면의 목적지 글자. 층 기준(SO_FloorProgress)에 이름이 있으면 「N층 이름」, 없으면 「N층」.</summary>
+        internal static string DestinationLabel(int floor)
+        {
+            var rules = FloorProgressRules.Load();
+            string name = rules ? rules.NameOf(floor) : null;
+            return string.IsNullOrEmpty(name) ? $"{floor}층" : $"{floor}층 {name}";
         }
 
         private static ClueRecordTarget RecordTarget(DialogueCondition condition)
