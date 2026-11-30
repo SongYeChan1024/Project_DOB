@@ -50,7 +50,11 @@ namespace DOB.UI
         public int delta;
         /// <summary>원인ID. 앞서 찾은 단서와 같으면 위험 칸이 다시 오르지 않으므로 수첩에서 그 아래에 묶는다.</summary>
         public string cause;
-        public string RiskLabel => delta == 0 ? risk : $"{risk} {delta:+0;-0}";
+        /// <summary>위험 표시 (시안 낮춤단서 A안): 올리면 「독 ▲1」(▲ 빨강), 낮추면 「독 ▼1」(▼ 초록). TMP 서식 태그가 들어 있다.</summary>
+        public string RiskLabel => delta == 0 ? risk
+            : delta > 0 ? $"{risk} <color=#B0402C>▲</color>{delta}" : $"{risk} <color=#4F8A3A>▼</color>{-delta}";
+        /// <summary>위험을 낮추는 단서 (태그 테두리 · 글자를 초록으로).</summary>
+        public bool Lowers => delta < 0;
         public ClueSource source;
         public ClueRecordTarget recordTo;
     }

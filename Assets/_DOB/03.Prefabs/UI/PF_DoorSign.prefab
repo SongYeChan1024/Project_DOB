@@ -1926,6 +1926,7 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 662f8495dcc2eca47a3129719e5c9324, type: 3}
   - {fileID: 21300000, guid: 3f026e2fc4ef5eb4a993961426a05310, type: 3}
   - {fileID: 21300000, guid: 58d256eed9c298c41919ae8dadf147e5, type: 3}
+  burnerPicture: {fileID: 0}
   itemIcons:
   - {fileID: 21300000, guid: e6a9ae04647590448983e4732c98b8c9, type: 3}
   - {fileID: 21300000, guid: 6c00d6352bd1a95468452ea4c73e0fd1, type: 3}
@@ -2701,7 +2702,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: ef4c2f7e047e23a498b0cfea6594b958, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 6154c911d7400d44bb6856a68dee9fca, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -2710,7 +2711,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 2
+  m_PixelsPerUnitMultiplier: 2.6
 --- !u!114 &2990792704634619434
 MonoBehaviour:
   m_ObjectHideFlags: 0
