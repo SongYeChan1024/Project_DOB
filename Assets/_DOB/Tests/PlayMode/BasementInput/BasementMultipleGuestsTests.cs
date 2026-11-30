@@ -479,6 +479,8 @@ namespace DOB.Tests
             yield return StartFromTitle();
             yield return ServeTheOnlyGuestAndSettle();
             yield return Until(() => BasementComposition.Current.Game.Phase == DayPhase.DemoEnding, "데모 엔딩");
+            yield return null;
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<DOB.UI.ServiceHudView>().GetComponent<CanvasGroup>().alpha, Is.Zero, "데모 엔딩 위로 영업 HUD가 보이지 않는다");
             var saves = new FirstServiceSaveStore(directory);
             Assert.That(saves.TryLoad(FirstServiceSaveSlot.DemoComplete, out var demo), Is.True, "엔딩을 본 일차의 시작 보관");
             Assert.That((demo.Day, demo.Gold, demo.Progress), Is.EqualTo((1, 50, (DayProgress)null)));

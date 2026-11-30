@@ -59,6 +59,8 @@ namespace DOB.Manager
         private void OnPhaseChanged(DayPhase phase)
         {
             var (gold, garlic) = stock();
+            // 보고 · 엔딩 화면 위로 영업 HUD가 비치지 않게 한다 (홍준우 2026-11-30, #77 사후 확인)
+            UIManager.IsDayScreenShown = phase is DayPhase.MorningReport or DayPhase.DemoEnding;
             if (phase == DayPhase.MorningReport) report.Show(new MorningReportData(cycle.Day, gold, garlic));
             else report.Hide();
             if (phase == DayPhase.Preparation) preparation.Show(new PreparationData(cycle.Day, gold, garlic));
@@ -96,6 +98,7 @@ namespace DOB.Manager
         {
             cycle.PhaseChanged -= OnPhaseChanged;
             UIManager.StartBusinessRequested -= OnStartRequested;
+            UIManager.IsDayScreenShown = false;
             // 씬 종료 중이면 화면이 먼저 파괴됐을 수 있다.
             if (report) { report.Confirmed -= OnReportConfirmed; report.Hide(); }
             if (preparation) { preparation.StartRequested -= OnStartRequested; preparation.Hide(); }

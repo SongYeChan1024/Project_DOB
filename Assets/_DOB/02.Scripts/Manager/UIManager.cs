@@ -195,6 +195,9 @@ namespace DOB.Manager
         /// <summary>손님 얼굴로 줌인한 동안(줌인 · 응대 · 줌아웃) true. 영업 HUD · 마감 버튼을 숨긴다. FirstGuestService가 매 프레임 쓴다.</summary>
         public static bool IsCloseUp { get; set; }
 
+        /// <summary>아침 귀환 보고 · 데모 엔딩 단계인 동안 true. 영업 HUD를 숨긴다. DayFlowPresenter가 단계가 바뀔 때 쓴다.</summary>
+        public static bool IsDayScreenShown { get; set; }
+
         public static bool IsScreenOpen => IsPrepScreenOpen || IsKitchenOpen || GuestbookBookView.IsAnyOpen;
 
         /// <summary>준비 화면(시장 · 레시피 책 · 수첩 · 가게 개량 · 입구 문패) 중 하나가 열려 있는지.</summary>
@@ -223,6 +226,7 @@ namespace DOB.Manager
             instance = null;
             StartBusinessRequested = null;
             IsCloseUp = false;
+            IsDayScreenShown = false;
             // 도메인 재로드 없이 다시 실행해도 한 번만 구독되게 뺐다가 넣는다
             ButtonFeel.Pressed -= PlayButtonSound;
             ButtonFeel.Pressed += PlayButtonSound;
