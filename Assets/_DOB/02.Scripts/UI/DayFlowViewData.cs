@@ -36,11 +36,24 @@ namespace DOB.UI
     {
         public readonly string GuestName;
         public readonly string Line;
+        /// <summary>종족 · 직업 (이름에 마우스를 올리면 보인다). 모르면 null.</summary>
+        public readonly string RaceJob;
+        /// <summary>누적 호감(점). 모르면 -1.</summary>
+        public readonly int Affinity;
+        /// <summary>글을 쓴 일차. 모르면 0 (이 값이 생기기 전 저장의 지난 글).</summary>
+        public readonly int Day;
 
-        public GuestbookLineData(string guestName, string line)
+        /// <summary>그 손님이 전에도 방명록을 쓴 적 있는지 (쪽 안에서 「첫 방문 · 재방문」으로 나눈다).</summary>
+        public readonly bool Returning;
+
+        public GuestbookLineData(string guestName, string line, int day = 0, string raceJob = null, int affinity = -1, bool returning = false)
         {
             GuestName = guestName;
             Line = line;
+            Day = day;
+            RaceJob = raceJob;
+            Affinity = affinity;
+            Returning = returning;
         }
     }
 }

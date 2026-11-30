@@ -81,7 +81,7 @@ namespace DOB.Manager
         {
             ledger = new GuestLedger(savedGuests, Resources.Load<TasteRules>(TasteRules.ResourceName));
             day = serviceDay;
-            Guestbook = new GuestbookLog(guestbookWriteSeconds, pastGuestbook);
+            Guestbook = new GuestbookLog(guestbookWriteSeconds, pastGuestbook, serviceDay);
             YesterdayAffinities = yesterdayAffinities ?? Array.Empty<VisitAffinity>();
             WordOfMouthBonus = wordOfMouthBonus;
             settledAffinities = null;

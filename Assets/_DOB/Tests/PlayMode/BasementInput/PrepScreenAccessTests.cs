@@ -87,7 +87,7 @@ namespace DOB.Tests
             StandBeside(s, s.Layout.Guestbook);
             yield return Press(Key.E);
             Assert.That(book.IsOpen, Is.True, "준비 단계 방명록 E");
-            Assert.That(book.GetComponentsInChildren<TMP_Text>().Any(t => t.text == "어제의 빵"), "지난 날의 글이 준비 단계 방명록에 보인다");
+            Assert.That(book.GetComponentsInChildren<TMP_Text>().Any(t => t.text.Contains("어제의 빵")), "지난 날의 글이 준비 단계 방명록에 보인다");
             book.Hide();
             yield return null;
 
