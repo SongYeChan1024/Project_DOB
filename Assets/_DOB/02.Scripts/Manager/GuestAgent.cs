@@ -1,11 +1,19 @@
 // GuestAgent — 식당 안 손님 오브젝트 하나. 방문 ID와 생성된 방문 원고, 지금의 이동 목표와 배정 좌석만 가진다.
 // 호출자: GuestManager(입장 시 생성·초기화), FirstGuestService(매 프레임 목표 결정과 이동, 착석, 애니메이터 값).
-// 상태  : 방문·손님 ID, 방문 원고, 이동 단계, 좌석 번호, 외형별 착석 보정. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
+// 상태  : 방문·손님 ID, 방문 원고, 이동 단계, 좌석 번호, 외형별 착석 보정, 지난 이동의 걷기 비율. 방문 단계·대기 시간은 ServiceRoster가 소유한다.
 // 의사코드: 입장하면 입구에 놓고 Entering. WalkTo는 수평으로 목표를 바라보며 직선으로 걷고 도착 여부를 돌려준다.
 // (김언호 2026-11-29, 이슈 #64 6번)
 //   SitAt(좌석) — 의자 반대 방향(카메라 쪽)을 보게 돌리고, 좌석 위치에서 외형별 보정만큼 위·앞(바라보는 쪽)으로 옮긴 뒤 Seated.
 //     보정은 손님 프리팹의 이 컴포넌트 칸(외형 설정, 기획 수치 아님)이고 프리팹에 이 컴포넌트가 없으면 0이다.
 //   Animate(대화 중) — 애니메이터에 Seated = 착석 상태, Talking = 응대 화면이 이 손님을 다루는 중을 넣는다. 파라미터가 없으면 건너뛴다.
+// (이기혁 2026-11-30) 걷기 모션: 애니메이터 Locomotion은 Speed(0 = 서기, 1 = 걷기)로 섞는데 손님은 Speed를 넣지 않아 걸어도 서 있는 자세였다.
+//   WalkTo — 이번 호출에서 실제로 움직인 수평 거리 / (걷기 속도 × dt)를 0~1로 기억한다. dt가 0이면 0.
+//   Animate — 기억한 비율을 Speed로 넣고 0으로 되돌린다. 그 사이 WalkTo가 없으면(줄 끝 도착·따라가기 거리 안·화면 정지) 다음 Speed는 0.
+//     FirstGuestService는 Animate를 이동보다 먼저 부르므로 Speed는 한 프레임 전 이동을 따른다. 순간 이동(Begin·SitAt)은 WalkTo가 아니라 걷기로 세지 않는다.
+//   발 미끄러짐: 걷기 클립은 키 1 단위(humanScale 1)에서 walkClipSpeed(m/s)로 걸을 때 발이 맞는다. 휴머노이드 클립은 키에 비례해 보폭이 줄어든다.
+//     WalkTo — 실제 수평 속도(m/s) = 이동 거리 / dt도 기억한다.
+//     Animate — 걷는 중(비율 > 0)이면 WalkRate = 실제 속도 / (walkClipSpeed × 애니메이터 humanScale), 아니면 1(서기 클립은 원래 속도).
+//       휴머노이드가 아니거나 walkClipSpeed가 0 이하면 1. WalkRate 파라미터가 없는 컨트롤러는 건너뛴다.
 using DOB.Systems;
 using UnityEngine;
 
@@ -21,10 +29,17 @@ namespace DOB.Manager
         [SerializeField] private float seatHeight;
         /// <summary>앉을 때 바라보는 쪽으로 옮기는 거리(m). 💡 0.08 (이기혁 확인 전).</summary>
         [SerializeField] private float seatForward;
+        /// <summary>걷기 클립의 발이 미끄러지지 않는 속도(m/s, 키 1 단위 기준). 클립을 바꾸면 다시 잰다. 💡 A_Player_Walk 측정값 (이기혁 2026-11-30).</summary>
+        [SerializeField] private float walkClipSpeed = 0.79f;
 
         private AnimatorParams pose;
         private static readonly int SeatedId = Animator.StringToHash("Seated");
         private static readonly int TalkingId = Animator.StringToHash("Talking");
+        private static readonly int SpeedId = Animator.StringToHash("Speed");
+        private static readonly int WalkRateId = Animator.StringToHash("WalkRate");
+        // 마지막 WalkTo의 실제 이동 / 걷기 속도 이동(0~1)과 실제 수평 속도(m/s). Animate가 넣고 0으로 되돌린다.
+        private float walkRatio;
+        private float walkMetersPerSecond;
 
         public string VisitId { get; private set; }
         public string GuestId { get; private set; }
@@ -51,14 +66,20 @@ namespace DOB.Manager
             gameObject.SetActive(true);
         }
 
-        /// <summary>목표를 향해 수평으로 돌아 speed × dt만큼 걷는다. 도착하면 true.</summary>
+        /// <summary>목표를 향해 수평으로 돌아 speed × dt만큼 걷는다. 도착하면 true. 실제 이동 비율은 다음 Animate의 Speed가 된다.</summary>
         internal bool WalkTo(Vector3 target, float speed, float dt)
         {
-            var direction = target - transform.position;
+            var start = transform.position;
+            var direction = target - start;
             direction.y = 0f;
             if (direction.sqrMagnitude > 0.0001f)
                 transform.rotation = Quaternion.LookRotation(direction);
-            transform.position = Vector3.MoveTowards(transform.position, target, speed * dt);
+            transform.position = Vector3.MoveTowards(start, target, speed * dt);
+            var moved = transform.position - start;
+            moved.y = 0f;
+            float step = speed * dt;
+            walkRatio = step > 0f ? Mathf.Clamp01(moved.magnitude / step) : 0f;
+            walkMetersPerSecond = dt > 0f ? moved.magnitude / dt : 0f;
             return transform.position == target;
         }
 
@@ -71,11 +92,24 @@ namespace DOB.Manager
             Move = Movement.Seated;
         }
 
-        /// <summary>착석·대화 상태를 애니메이터에 넣는다. talking은 응대 화면이 이 손님을 다루는 중인지.</summary>
+        /// <summary>걷기·착석·대화 상태를 애니메이터에 넣는다. talking은 응대 화면이 이 손님을 다루는 중인지. 매 프레임 한 번 부른다.</summary>
         internal void Animate(bool talking)
         {
+            pose?.Set(SpeedId, walkRatio);
+            pose?.Set(WalkRateId, WalkRate());
+            walkRatio = 0f;
+            walkMetersPerSecond = 0f;
             pose?.Set(SeatedId, Move == Movement.Seated);
             pose?.Set(TalkingId, talking);
+        }
+
+        // 걷기 클립 재생 배율. 걷지 않거나 계산할 수 없으면 원래 속도(1).
+        private float WalkRate()
+        {
+            var animator = pose?.Animator;
+            if (walkRatio <= 0f || walkClipSpeed <= 0f || !animator || !animator.isHuman)
+                return 1f;
+            return walkMetersPerSecond / (walkClipSpeed * animator.humanScale);
         }
     }
 }

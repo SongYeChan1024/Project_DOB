@@ -1857,6 +1857,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.UI::DOB.UI.ServiceHudView
   dayText: {fileID: 2959162492855905135}
   dayFormat: "{0}\uC77C\uCC28"
+  phaseText: {fileID: 5608963336177069639}
   guestsText: {fileID: 5193156798990337934}
   guestsBump: {fileID: 3332410790948396709}
   goldText: {fileID: 613166243269282888}

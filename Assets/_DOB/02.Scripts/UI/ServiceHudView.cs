@@ -1,6 +1,6 @@
 // =====================================================================
 // ServiceHudView — 영업 중 HUD (시안 B · 스토리보드 ①~⑤)
-// 역할   : 왼쪽 위 「N일차 · 영업 중」 · 금화 · 오늘 온 손님 수, 오른쪽 위 줄에 걸린 주문서들,
+// 역할   : 왼쪽 위 「N일차 · 단계(준비 중 · 영업 중 · 마감)」 · 금화 · 오늘 온 손님 수, 오른쪽 위 줄에 걸린 주문서들,
 //          오른쪽 아래 손에 든 접시를 그린다. 왼쪽 아래 Tab · Esc 안내는 고정 글이라 코드가 없다.
 //          값은 계산하지 않고 받은 그대로 그린다.
 //          움직임: 금화는 바뀌면 세어 오르며 「+N」(줄면 빨간 「−N」)이 떠오르고, 손님 수는 오르면 잠깐 커진다.
@@ -31,6 +31,8 @@ namespace DOB.UI
         [Header("왼쪽 위")]
         [SerializeField] private TMP_Text dayText;
         [SerializeField] private string dayFormat = "{0}일차";
+        /// <summary>일차 옆 단계 글자 (준비 중 · 영업 중 · 마감).</summary>
+        [SerializeField] private TMP_Text phaseText;
         [SerializeField] private TMP_Text guestsText;
         /// <summary>손님 수가 오를 때 키우는 대상 (숫자 묶음).</summary>
         [SerializeField] private RectTransform guestsBump;
@@ -121,6 +123,9 @@ namespace DOB.UI
         }
 
         public void SetDay(int day) => SetText(dayText, string.Format(dayFormat, day));
+
+        /// <summary>일차 옆 단계 글자. null이면 그대로 둔다.</summary>
+        public void SetPhase(string phase) { if (phase != null) SetText(phaseText, phase); }
 
         /// <summary>금화. 바뀌면 세어 오르며 차이를 띄운다 (처음 한 번은 그대로 쓴다).</summary>
         public void SetGold(int value)
