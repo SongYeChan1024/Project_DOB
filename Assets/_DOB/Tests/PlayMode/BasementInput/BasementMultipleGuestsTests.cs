@@ -276,6 +276,9 @@ namespace DOB.Tests
             Assert.That(relationship.GuestsComingToday, Is.Empty);
             yield return OpenServiceAndExpectPlanned(1);
             CollectionAssert.DoesNotContain(sentHome, Object.FindAnyObjectByType<GuestManager>().TodaysGuests.Single().GuestId, "돌려보낸 손님은 다시 오지 않는다");
+            // 아침에 연 정산 창의 호감 최대도 입소문과 같은 분모: 돌려보낸 두 손님 몫이 들어간다 (#82 PR 1 홍준우 인계)
+            string max = $"/ {relationship.AffinityRules.VisitMaxPoints * 2}점";
+            Assert.That(Object.FindAnyObjectByType<ReturnReportView>(FindObjectsInactive.Include).GetComponentsInChildren<TMPro.TMP_Text>(true).Select(t => t.text), Has.Member(max));
         }
 
         // 아침 보고를 넘기고 영업을 시작해 명단이 열리면 예정 방문 수를 확인한다.

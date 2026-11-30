@@ -83,7 +83,7 @@ namespace DOB.Manager
             foreach (var entry in guestbook.Entries)
                 if (entry.IsComplete)
                     lines.Add(Line(entry.GuestId, entry.GuestName, entry.Line, cycle.Day, !writers.Add(entry.GuestId)));
-            guestbookView.Show(lines);
+            guestbookView.Show(lines, cycle.Day);
         }
 
         // 이름에 마우스를 올리면 보일 종족 · 직업 · 누적 호감 (명부에 있는 손님만. 오늘 처음 온 손님은 마감 정산 전까지 이름만)

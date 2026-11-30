@@ -35,5 +35,24 @@ namespace DOB.UI
             Object.Destroy(minus.gameObject);
             goldText.text = to.ToString();
         }
+
+        // 의사코드: 금화가 모자랄 때 지갑 숫자를 좌우로 짧게 흔들며 붉게 물들였다가 제자리 · 원래 색으로 돌린다
+        /// <summary>금화 부족을 알리는 흔들기. 실제 시간으로 움직인다.</summary>
+        public static IEnumerator Shake(TMP_Text goldText, float seconds = 0.35f)
+        {
+            var r = goldText.rectTransform;
+            Vector2 home = r.anchoredPosition;
+            Color color = goldText.color;
+            var warn = new Color32(220, 90, 60, 255);
+            for (float t = 0f; t < seconds; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
+            {
+                float k = t / seconds;
+                r.anchoredPosition = home + new Vector2(10f * (1f - k) * Mathf.Sin(k * Mathf.PI * 6f), 0f);
+                goldText.color = Color.Lerp(warn, color, k);
+                yield return null;
+            }
+            r.anchoredPosition = home;
+            goldText.color = color;
+        }
     }
 }
