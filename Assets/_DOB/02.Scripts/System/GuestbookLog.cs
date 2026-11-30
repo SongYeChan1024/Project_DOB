@@ -39,6 +39,8 @@ namespace DOB.Systems
     public sealed class GuestbookLog
     {
         private readonly float writeSeconds;
+        // 오늘 일차. Archive가 오늘 글에 적어 다음 날 방명록이 일차별로 묶을 수 있게 한다. 0이면 적지 않는다
+        private readonly int day;
         private readonly List<GuestbookEntry> entries = new List<GuestbookEntry>();
         private readonly List<GuestbookProgress> past = new List<GuestbookProgress>();
 
@@ -60,11 +62,12 @@ namespace DOB.Systems
             }
         }
 
-        public GuestbookLog(float writeSeconds, IEnumerable<GuestbookProgress> pastEntries = null)
+        public GuestbookLog(float writeSeconds, IEnumerable<GuestbookProgress> pastEntries = null, int day = 0)
         {
             if (writeSeconds < 0f)
                 throw new ArgumentOutOfRangeException(nameof(writeSeconds));
             this.writeSeconds = writeSeconds;
+            this.day = day;
             if (pastEntries != null)
                 past.AddRange(pastEntries);
         }
@@ -75,7 +78,7 @@ namespace DOB.Systems
             var all = new List<GuestbookProgress>(past);
             foreach (var entry in entries)
                 if (entry.IsComplete)
-                    all.Add(new GuestbookProgress(entry.GuestId, entry.VisitId, entry.GuestName, entry.Line, 0f));
+                    all.Add(new GuestbookProgress(entry.GuestId, entry.VisitId, entry.GuestName, entry.Line, 0f, day > 0 ? day : (int?)null));
             return all;
         }
 

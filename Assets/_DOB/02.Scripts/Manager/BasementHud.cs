@@ -20,10 +20,13 @@ namespace DOB.Manager
         [Header("하루 진행 화면"), SerializeField] private MorningReportView morningReport;
         [SerializeField] private PreparationView preparation;
         [SerializeField] private GuestbookView guestbook;
+        /// <summary>데모 엔딩 화면 (PF_DemoEnding). 비어 있으면 엔딩 때 바로 타이틀로 간다.</summary>
+        [SerializeField] private DemoEndingView demoEnding;
 
         public MorningReportView MorningReport => morningReport;
         public PreparationView Preparation => preparation;
         public GuestbookView Guestbook => guestbook;
+        public DemoEndingView DemoEnding => demoEnding;
         /// <summary>하루 진행 화면 세 개가 모두 연결됐는지. GameManager.Prepare가 확인한다.</summary>
         public bool HasDayFlowViews => morningReport && preparation && guestbook;
 

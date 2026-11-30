@@ -7,7 +7,8 @@
 // 상태   : 없음 (주문서 목록은 View가 갖는다)
 //
 // 의사코드
-// [매 프레임 끝] 연결이 없거나 다른 화면(준비 · 요리 · 방명록)이 열려 있거나 손님 얼굴로 줌인한 동안(UIManager.IsCloseUp)이면 HUD를 숨긴다
+// [매 프레임 끝] 연결이 없거나 다른 화면(준비 · 요리 · 방명록)이 열려 있거나 손님 얼굴로 줌인한 동안(UIManager.IsCloseUp)이거나
+//               아침 보고 · 데모 엔딩 단계(UIManager.IsDayScreenShown)이면 HUD를 숨긴다
 //               → 보이기 → 일차 · 금화 · 오늘 온 손님 수
 //               → 주문서 맞추기 시작 → 먼저 온 주문부터: 식별자 · 얼굴(T_UI_Portrait_{id}) · 이름 ·
 //                 요리(T_UI_Dish{id}, 없으면 "?") · 상태 · 든 접시의 주인인지(식별자가 HeldOrderId와 같은지)
@@ -32,7 +33,7 @@ namespace DOB.Manager
         private void LateUpdate()
         {
             var status = UIManager.ServiceStatus;
-            if (status == null || UIManager.IsScreenOpen || UIManager.IsCloseUp)
+            if (status == null || UIManager.IsScreenOpen || UIManager.IsCloseUp || UIManager.IsDayScreenShown)
             {
                 view.Hide();
                 return;
