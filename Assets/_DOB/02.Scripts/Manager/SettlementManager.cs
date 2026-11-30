@@ -7,7 +7,7 @@
 // 호출   : VisitResultLog, ReturnReportLog, FloorProgress, ExpeditionRewards(08.Data), FloorProgressRules(Resources/SO_FloorProgress)
 // 상태   : 없음 (System 두 개의 참조만 가진다)
 // 의사코드:
-//   BeginDay          — 보상·층 기준이 없으면 false. 일차 시작 스냅샷의 미처리 보고와 재료 재고로 보고를 열고,
+//   BeginDay          — 보상·층 기준이 없으면 false. 일차 시작 스냅샷의 미처리 보고·재료 재고·얻은 적 있는 재료 기록으로 보고를 열고,
 //                       저장된 층 진행(없으면 1층만 열림)과 오늘의 결과 기록을 새로 만든다.
 //   RecordVisit       — 서빙이 성공한 방문의 결과를 확정한다. 하루를 열기 전이거나 중복 방문이면 false.
 //                       보고 설명 값이 오면 층 이름을 층 기준에서 채워 함께 싣는다 (김언호 2026-11-29, 이슈 #64 12번).
@@ -44,13 +44,15 @@ namespace DOB.Manager
 
         /// <summary>하루를 연다. 보상·층 기준이나 재고가 없으면 아무것도 바꾸지 않고 false.</summary>
         /// <param name="savedFloors">일차 시작 스냅샷의 층 진행. 없으면 1층만 열림.</param>
-        public bool BeginDay(IEnumerable<VisitResult> pendingReports, MaterialStock stock, FloorProgressState savedFloors = null)
+        /// <param name="seenMaterials">일차 시작까지 얻은 적 있는 재료(EconomyManager.DayStartSeenMaterials). 「처음 얻는 재료」 판별 기준.</param>
+        public bool BeginDay(IEnumerable<VisitResult> pendingReports, MaterialStock stock, FloorProgressState savedFloors = null,
+            IEnumerable<string> seenMaterials = null)
         {
             floorRules = FloorProgressRules.Load();
             if (!rewards || stock == null || !floorRules || floorRules.Validate() != null)
                 return false;
             floors = new FloorProgress(floorRules, savedFloors);
-            reports = new ReturnReportLog(pendingReports, stock);
+            reports = new ReturnReportLog(pendingReports, stock, seenMaterials);
             results = new VisitResultLog();
             return true;
         }

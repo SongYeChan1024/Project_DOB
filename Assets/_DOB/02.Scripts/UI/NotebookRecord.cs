@@ -3,7 +3,8 @@
 // 역할   : 플레이어가 찾은 단서를 손님별로 기억하고,
 //          종족 · 직업 · 층별 도감에 무엇이 적혔는지 모아 둔다.
 // 호출자 : GuestDialogueView (단서를 찾을 때 Add, 화면을 그릴 때 읽기)
-// 상태   : 이번 플레이 동안만 기억한다. (게임을 껐다 켜면 비어 있음)
+// 상태   : 이번 플레이 동안만 기억한다. 저장은 백엔드가 단서 목록(ClueRecord)으로 따로 하고,
+//          하루를 열 때 FirstGuestDialogue가 ResetSession 뒤 Add로 다시 채운다 (스키마 11, 김언호 2026-11-30).
 // 비고   : 임시 기록 보관소. 💡 구성안(Docs/개발/FeatureManagerMap.md)에서는 수첩 기록을
 //          RelationshipManager 아래 NotebookRecords System이 갖는다 → 생기면 이 클래스는 화면용 읽기 창구로 줄인다.
 //          저장(세이브)은 SaveManager 데이터 계약(홍준우 · 김언호 공동)에 맞춰 붙인다.
@@ -71,9 +72,11 @@ namespace DOB.UI
         /// <summary>손님 응대 화면이 따로 기록을 받지 못했을 때 쓰는 공용 기록.</summary>
         public static NotebookRecord Session { get; private set; } = new NotebookRecord();
 
-        // Play를 누를 때마다 빈 수첩으로 시작한다.
+        /// <summary>공용 기록을 빈 수첩으로 바꾼다. Play 시작 때와, 하루를 열 때 저장된 단서로 다시 채우기 전에(FirstGuestDialogue) 부른다.
+        /// 화면이 열려 있지 않을 때만 부른다.</summary>
+        // 💡 저장 단서 복원용 공개 진입점 (김언호 2026-11-30, 홍준우 확인 전).
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetSession() => Session = new NotebookRecord();
+        public static void ResetSession() => Session = new NotebookRecord();
 
         // ---------------- 기록 ----------------
 

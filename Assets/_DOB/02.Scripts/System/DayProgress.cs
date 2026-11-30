@@ -2,7 +2,9 @@
 // 스키마 8부터 방문의 대기를 앞·뒤 두 구간과 「따라오세요」 여부로 담는다. 그 전의 대기 시간 하나는 착석·서빙 단계면 뒤 구간, 아니면 앞 구간으로 읽는다.
 // 저장(FirstServiceSaveData 스키마 5)이 담고, 불러올 때 GameManager가 일차 시작으로 하루를 연 뒤 각 System에 복원을 요청한다.
 // 재고는 따로 저장하지 않는다. 「시작 재고 + 확정한 보고의 전리품」으로 다시 계산되므로 같은 보고를 두 번 받지 않는다(FeatureManagerMap A·B 사례).
-// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘 ≥ 0, 확정 보고 ID 중복 없음.
+// 스키마 11부터 누른 시점까지의 그날 수입(income)과 그날 찾은 단서(clues)를 담는다. 그 전 진행은 수입 0·단서 없음으로 읽는다.
+//   얻은 적 있는 재료는 담지 않는다. 그날 새로 얻는 재료는 아침 보고 확정에서만 생기고, 불러올 때 확정 보고를 다시 확정하며 기록도 다시 생긴다.
+// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
 //           영업 단계면 명단이 있고, 방문 ID가 겹치지 않으며 대기·남은 시간이 0 이상, 주문·방명록·결과의 방문 ID가 모두 명단에 있어야 한다.
 using System;
 using System.Collections.Generic;
@@ -148,8 +150,14 @@ namespace DOB.Systems
         [DataMember(Name = "guestbook")] private GuestbookProgress[] guestbook;
         [DataMember(Name = "results")] private VisitResult[] results;
         [DataMember(Name = "burners")] private int? burners;
+        // 스키마 11. 이전 진행에는 없어서 0·null로 읽힌다.
+        /// <summary>누른 시점까지 그날 서빙으로 번 금화(금). 이전 스키마 진행이면 0.</summary>
+        [DataMember(Name = "income")] public int Income { get; private set; }
+        [DataMember(Name = "clues")] private ClueRecord[] clues;
 
         public DayPhase Phase => (DayPhase)phase;
+        /// <summary>그날 찾은 단서(찾은 순서). 일차 시작까지의 단서는 스냅샷에 있다. 이전 스키마 진행이면 빈 목록.</summary>
+        public IReadOnlyList<ClueRecord> Clues => clues ?? Array.Empty<ClueRecord>();
         /// <summary>누른 시점의 양념 재고. 스키마 5 진행이면 마늘만 있다.</summary>
         public IReadOnlyList<MaterialCount> Spices => spices ?? FirstServiceSaveData.LegacyGarlic(garlic);
         /// <summary>이미 확정한 귀환 보고의 방문 ID.</summary>
@@ -163,9 +171,11 @@ namespace DOB.Systems
 
         public DayProgress(DayPhase phase, IEnumerable<string> confirmedReports, int gold, IEnumerable<MaterialCount> spices, RosterProgress roster = null,
             IEnumerable<OrderProgress> orders = null, IEnumerable<GuestbookProgress> guestbook = null, IEnumerable<VisitResult> results = null,
-            int? burners = null)
+            int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null)
         {
             this.burners = burners;
+            Income = income;
+            this.clues = clues == null ? null : new List<ClueRecord>(clues).ToArray();
             this.phase = (int)phase;
             this.confirmedReports = confirmedReports == null ? null : new List<string>(confirmedReports).ToArray();
             Gold = gold;
@@ -181,7 +191,7 @@ namespace DOB.Systems
         {
             if (Phase != DayPhase.MorningReport && Phase != DayPhase.Preparation && Phase != DayPhase.Service)
                 return false;
-            if (Gold < 0 || garlic < 0 || burners < 1 || !FirstServiceSaveData.SpicesAreValid(Spices))
+            if (Gold < 0 || garlic < 0 || burners < 1 || Income < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
                 return false;
             var confirmed = new HashSet<string>();
             foreach (string id in ConfirmedReports)

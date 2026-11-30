@@ -2,15 +2,19 @@
 // 지금 대신하는 스크립트: 없음 (응대 중 수첩 메모는 FirstGuestDialogue)
 // 상태: 오늘의 방명록(GuestbookLog), 호감·입소문 기준(AffinityRules), 일차 시작 스냅샷의 전날 방문 호감 기록과
 //       오늘 적용하는 입소문 추가 인원, 오늘 마감 정산에서 확정한 방문 호감 기록과 다음 영업 추가 인원,
-//       손님 명부(GuestLedger: 신원·누적 호감·영구 거절·복귀 일차)와 오늘 일차.
+//       손님 명부(GuestLedger: 신원·누적 호감·영구 거절·복귀 일차·방문 수)와 오늘 일차,
+//       찾은 단서 보관소(ClueLog: 일차 시작까지 + 오늘 찾은 단서, 스키마 11 김언호 2026-11-30).
+//       수첩 기록 객체(NotebookRecord)는 화면 쪽에 그대로 있다. 여기서는 단서 목록만 보관·저장하고, 하루를 열 때 FirstGuestDialogue가 수첩을 다시 채운다.
 //       단골 전환·사연 같은 누적 호감의 효과는 후속 (Docs/개발/FeatureManagerMap.md F10).
-// 호출자: GameManager (SetupError, BeginDay, RecordMeal, Tick, SettleDay)
+// 호출자: GameManager (SetupError, BeginDay, RecordMeal, Tick, SettleDay, 저장 때 Clues·TodaysClues), FirstGuestDialogue (GameManager가 이은 RecordClue)
 // 읽는 쪽: GameManager·DayFlowPresenter (Guestbook), 아침 보고 화면 연결(YesterdayAffinities·YesterdayTally·WordOfMouthBonus, 홍준우 인계),
 //          GameManager (GuestsComingToday·KnownGuestNames를 GuestManager에, Guests를 저장에 넘김), 화면 연결(FindGuest, 홍준우 인계)
 // 의사코드:
 //   SetupError — 기준이 없거나 Validate가 오류를 내면 그 설명. GameManager.Prepare가 실패한다.
 //   BeginDay — 그날의 방명록을 새로 열어 스냅샷의 지난 방명록 글을 넘기고, 스냅샷의 전날 방문 호감 기록·입소문 추가 인원을 보관한다. 오늘 정산 결과를 비운다.
 //     스냅샷의 명부로 GuestLedger를 새로 열고 오늘 일차를 기억한다.
+//     스냅샷의 단서로 ClueLog를 새로 열고, 수동 저장의 진행에 그날 찾은 단서가 있으면 오늘 찾은 단서로 다시 넣는다.
+//   RecordClue — 응대 화면에서 찾은 단서를 보관한다. 같은 손님의 같은 단서는 한 번만 남는다(false).
 //   RecordMeal — 서빙이 끝난 방문의 글을 등록한다. 방명록이 열리지 않았거나 중복 방문이면 false.
 //   Tick — 정지 중이 아닐 때 GameManager가 넘긴 시간만큼 글 작성을 진행한다.
 //   SettleDay(명단의 방문, 오늘의 방문 결과) — 이미 정산했으면 보관한 결과를 그대로 돌려준다(저장 재시도에도 값이 같다).
@@ -40,6 +44,7 @@ namespace DOB.Manager
         internal static AffinityRules RulesOverride;
         private IReadOnlyList<VisitAffinity> settledAffinities;
         private GuestLedger ledger = new GuestLedger();
+        private ClueLog clues = new ClueLog();
         private int day = 1;
 
         private AffinityRules Rules => RulesOverride ? RulesOverride : rules;
@@ -71,14 +76,29 @@ namespace DOB.Manager
             }
         }
 
+        /// <summary>지금까지 찾은 모든 단서(일차 시작까지 + 오늘, 찾은 순서). 마감 정산과 수첩 복원이 읽는다.</summary>
+        public IReadOnlyList<ClueRecord> Clues => clues.All;
+        /// <summary>오늘 찾은 단서(찾은 순서). 수동 저장의 진행에 싣는다.</summary>
+        public IReadOnlyList<ClueRecord> TodaysClues => clues.Today;
+
         /// <summary>손님 ID로 명부 기록을 찾는다. 오늘 처음 온 손님은 정산 전까지 null이다.</summary>
         public GuestRecord FindGuest(string guestId) => ledger.Find(guestId);
 
-        /// <summary>그날의 방명록을 열고 일차 시작 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부를 받는다. 작성 시간은 DayCycleSettings 기준값(초).</summary>
+        /// <summary>응대 화면에서 찾은 단서를 보관한다. 잘못됐거나 이미 보관한 단서면 false.</summary>
+        public bool RecordClue(ClueRecord clue) => clues.Add(clue);
+
+        /// <summary>그날의 방명록을 열고 일차 시작 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부·찾은 단서를 받는다. 작성 시간은 DayCycleSettings 기준값(초).</summary>
         /// <param name="serviceDay">오늘 일차. 1 이상.</param>
+        /// <param name="savedClues">일차 시작까지 찾은 단서. 새 게임이면 null.</param>
+        /// <param name="todaysClues">수동 저장 진행의 그날 찾은 단서. 없으면 null.</param>
         public void BeginDay(float guestbookWriteSeconds, IReadOnlyList<VisitAffinity> yesterdayAffinities = null, int wordOfMouthBonus = 0,
-            IEnumerable<GuestRecord> savedGuests = null, int serviceDay = 1, IEnumerable<GuestbookProgress> pastGuestbook = null)
+            IEnumerable<GuestRecord> savedGuests = null, int serviceDay = 1, IEnumerable<GuestbookProgress> pastGuestbook = null,
+            IEnumerable<ClueRecord> savedClues = null, IEnumerable<ClueRecord> todaysClues = null)
         {
+            clues = new ClueLog(savedClues);
+            if (todaysClues != null)
+                foreach (var clue in todaysClues)
+                    clues.Add(clue);
             ledger = new GuestLedger(savedGuests, Resources.Load<TasteRules>(TasteRules.ResourceName));
             day = serviceDay;
             Guestbook = new GuestbookLog(guestbookWriteSeconds, pastGuestbook, serviceDay);

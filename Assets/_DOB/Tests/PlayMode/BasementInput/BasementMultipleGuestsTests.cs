@@ -80,6 +80,9 @@ namespace DOB.Tests
             public CharacterController Player;
         }
 
+        private static ClueRecord TestClue(string key) =>
+            new ClueRecord("clue-guest", "인간", "전사", "1층", key, "젖은 장화", "냉기", 1, "wet", 0, 0);
+
         private static Dining FindScene() => new Dining
         {
             Service = Object.FindAnyObjectByType<FirstGuestService>(),
@@ -482,8 +485,16 @@ namespace DOB.Tests
             yield return GreetAndSeat(s, second, 2);
             yield return StartCooking(s);
 
+            // found-clues·daily-income: 수동 저장은 그날 찾은 단서와 그때까지의 그날 수입을 진행에 담는다. 저장 뒤에 찾은 단서는 불러오면 없다.
+            var relationship = Object.FindAnyObjectByType<RelationshipManager>();
+            var economy = Object.FindAnyObjectByType<EconomyManager>();
+            Assert.That(relationship.RecordClue(TestClue("line:saved")), Is.True);
+            int income = economy.TodayIncome;
+            Assert.That(income, Is.GreaterThan(0), "첫 손님 서빙 대금");
+
             // 같은 프레임에서 저장하고 값을 적어 둔다(시계가 흐르기 전).
             BasementComposition.Current.Game.SaveManual();
+            Assert.That(relationship.RecordClue(TestClue("line:unsaved")), Is.True);
             var cooking = s.Kitchen.Orders.Single(o => o.State == FirstGuestOrderState.Cooking);
             Assert.That(cooking.VisitId, Is.EqualTo(second.VisitId));
             float remaining = cooking.RemainingSeconds;
@@ -505,6 +516,12 @@ namespace DOB.Tests
             yield return null;
             Assert.That(Object.FindAnyObjectByType<KitchenManager>().ShownCooking(0).State, Is.EqualTo(BurnerState.Cooking), "불러온 조리는 화구 연출도 조리 중");
             Assert.That((s.Kitchen.Gold, s.Kitchen.GarlicStock), Is.EqualTo((gold, garlic)));
+            relationship = Object.FindAnyObjectByType<RelationshipManager>();
+            economy = Object.FindAnyObjectByType<EconomyManager>();
+            CollectionAssert.AreEqual(new[] { "line:saved" }, relationship.TodaysClues.Select(c => c.Key).ToArray(), "저장 뒤에 찾은 단서는 없다");
+            Assert.That(NotebookRecord.Session.Has("clue-guest", "line:saved"), Is.True, "불러온 하루의 수첩에 그날 단서가 다시 적힌다");
+            Assert.That(NotebookRecord.Session.Has("clue-guest", "line:unsaved"), Is.False);
+            Assert.That(economy.TodayIncome, Is.EqualTo(income), "그날 수입은 저장 시점 값에서 잇는다(복원은 수입 아님)");
 
             // 이어서 서빙하고 마감하면 앞서 파견한 방문은 한 번만 정산된다.
             Place(s.Player, s.Layout.Kitchen.position);
@@ -512,6 +529,7 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
             Place(s.Player, s.Service.SeatOf(visits[1]).position);
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
+            Assert.That(economy.TodayIncome - income, Is.EqualTo(s.Kitchen.Gold - gold).And.GreaterThan(0), "불러와 이어 번 대금만 더한다");
             yield return Until(() => ClosingReached(), "마감");
             CollectionAssert.AreEquivalent(visits, Object.FindAnyObjectByType<SettlementManager>().TodayResults.Select(r => r.VisitId));
             Assert.That(s.Guests.Roster.ServedGuestCount, Is.EqualTo(2));
@@ -542,7 +560,11 @@ namespace DOB.Tests
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.MorningReport));
             Assert.That((settlement.IsReportConfirmed("visit-a"), settlement.IsReportConfirmed("visit-b")), Is.EqualTo((true, false)));
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 0)), "A만 받은 재고");
+            // seen-materials(설계 1 확인): 아침에 확정해 얻은 새 재료는 진행 칸 없이도 불러올 때 보고 재확정으로 기록에 다시 남는다.
+            CollectionAssert.AreEqual(new[] { "들풀" }, economy.SeenMaterials.ToArray());
+            Assert.That(settlement.IsNewMaterial("들풀"), Is.True, "판별은 일차 시작 기록 기준이라 불러와도 처음 얻는 재료");
             yield return ConfirmMorningReport();
+            CollectionAssert.AreEqual(new[] { "들풀", "숲버섯" }, economy.SeenMaterials.ToArray());
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 1)), "B는 한 번만 더해진다");
             // 층 진행도 보고마다 한 번씩: 1층 성공 A·B 두 번으로 2층이 열리고, A가 1층의 미확인 축(독·체력)을 공개했다.
             Assert.That(settlement.OpenFloors, Is.EqualTo(2), "다시 불러와도 A를 두 번 세지 않는다");
