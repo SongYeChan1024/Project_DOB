@@ -29,6 +29,8 @@ namespace DOB.UI
         public bool isRegular;
         /// <summary>전에 온 적 있는 손님 (이름판 「다시 왔어요」 꼬리표, 시안 31 ②).</summary>
         public bool returning;
+        /// <summary>오늘이 몇 번째 방문인지 (명부의 어제까지 방문 수 + 1, #92). 모르면 0 → 「다시 왔어요」.</summary>
+        public int visitNumber;
         /// <summary>어제까지 누적 호감(점). 처음 온 손님이면 -1 (호감 줄을 숨긴다).</summary>
         public int affinity = -1;
         /// <summary>누적 호감 막대 비율 0~1 (🔴 단골 기준값 전까지 호감 상한 기준).</summary>

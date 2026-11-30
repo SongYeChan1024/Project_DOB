@@ -163,13 +163,19 @@ namespace DOB.Manager
             shownSettlement.news = fresh.news;
             shownSettlement.newGuests = fresh.newGuests;
             shownSettlement.goldNow = fresh.goldNow;
+            shownSettlement.goldEarned = fresh.goldEarned;
         }
 
         // 실제 정산 창 값: 손님 보고에서 모은 값 + 새로 연 층(맨 위) · 오늘 새 손님 · 지금 금화
         private DaySettlementData RealSettle()
         {
             var settle = Settle(shownDay - 1, shownGuests);
-            if (UIManager.Economy is EconomyManager economy) settle.goldNow = economy.Gold.ToString();
+            if (UIManager.Economy is EconomyManager economy)
+            {
+                settle.goldNow = economy.Gold.ToString();
+                // 어제 서빙 대금 합 (#92). 기록이 없는 저장(null)은 0과 구분해 「없음」
+                settle.goldEarned = economy.YesterdayIncome is int income ? $"+{income}" : "없음";
+            }
             if (UIManager.Relationship is RelationshipManager relationship) settle.newGuests = $"+{relationship.WordOfMouthBonus}명";
             var opened = OpenedFloors();
             if (opened.Length > 0) settle.news = opened.Concat(settle.news).ToArray();
@@ -214,8 +220,8 @@ namespace DOB.Manager
 
         // ---------------- 전날 정산 창 (시안 27 · 28) ----------------
         // 의사코드: 손님 보고에 이미 있는 값만 모아 글자로 옮긴다 (등급별 수 · 가져온 재료 합 · 호감 합 · 수첩 기록 · 단골 · 쉬는 손님).
-        //           호감 막대의 최대 · 눈금은 SO_AffinityRules에서 읽는다. 층 개방 · 입소문 인원 · 어제 번 금화는 아직 화면으로 오는 값이 없어 숨긴다
-        //           (TODO(계약) SettlementManager.FloorOutcomeOf · RelationshipManager.WordOfMouthBonus · 전날 수입).
+        //           호감 막대의 최대 · 눈금은 SO_AffinityRules에서 읽는다. 층 개방 · 입소문 인원 · 지금 금화 · 어제 번 금화는 RealSettle이 실제 값으로 채운다
+        //           (SettlementManager.FloorOutcomeOf · RelationshipManager.WordOfMouthBonus · EconomyManager.Gold · YesterdayIncome).
         private DaySettlementData Settle(int day, IReadOnlyList<ReturnGuestData> guests)
         {
             var grades = new int[4];

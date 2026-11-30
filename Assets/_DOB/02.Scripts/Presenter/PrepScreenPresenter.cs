@@ -236,7 +236,7 @@ namespace DOB.Manager
 
         // 가진 던전 재료 (그림 이름 → 개수). 실제 게임: EconomyManager.Materials의 한글 이름을 아래 재료 표로 그림 이름에 맞춘다
         //   (표에 없는 재료는 뺀다). 연결 전이면 더미.
-        // shortcut: 「본 적 있음」을 지금 가진 재료로 본다 (다 쓰면 다시 ?), 백엔드가 본 재료 기록을 주면 그것으로 바꾼다
+        // 「본 적 있음」은 Seen()이 따로 판단한다 (실제 게임은 EconomyManager의 얻은 적 있는 재료 기록, #92)
         private static Dictionary<string, int> OwnedIngredients()
         {
             if (!(UIManager.Economy is EconomyManager economy) || economy.Materials == null)
@@ -250,6 +250,12 @@ namespace DOB.Manager
             }
             return result;
         }
+
+        // 얻은 적 있는 재료인지: 실제 게임은 경제의 재료 기록(다 써도 남음, 한글 이름), 연결 전 더미는 지금 가진 재료
+        private static bool Seen(string id, Dictionary<string, int> owned) =>
+            UIManager.Economy is EconomyManager economy
+                ? economy.HasSeen(IngredientName(id)) || economy.HasSeen(id)
+                : owned.ContainsKey(id);
 
         // 기획 10장 층 표 (기본 위험 수 · 나오는 재료). 연결 전(테스트 씬)에는 1 · 2층만 다녀온 상태로 가정
         // 실제 게임 (홍준우 2026-11-28): 정산 Manager가 이어져 있으면 열린 층 · 층 이름 · 위험 수는 SO_FloorProgress와 층 진행을,
@@ -284,7 +290,7 @@ namespace DOB.Manager
                         : Array.Empty<string>(),
                     ingredients = t.items.Select(id => new FloorIngredientData
                     {
-                        id = id, icon = Icon("Ing" + id), seen = owned.ContainsKey(id),
+                        id = id, icon = Icon("Ing" + id), seen = Seen(id, owned),
                         name = IngredientName(id), description = IngredientInfo(id),
                     }).ToArray(),
                 };

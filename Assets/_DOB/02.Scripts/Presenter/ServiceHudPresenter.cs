@@ -43,6 +43,7 @@ namespace DOB.Manager
 
             view.Show();
             view.SetDay(status.Day);
+            view.SetPhase(PhaseLabel());
             view.SetGold(status.Gold);
             view.SetGuests(status.GuestsArrived);
 
@@ -57,6 +58,20 @@ namespace DOB.Manager
             view.EndTickets();
 
             view.SetHeld(Dish(status.HeldDishId));
+        }
+
+        // 일차 옆 단계 글자. 준비 단계부터 HUD가 보이므로 「영업 중」으로 고정하지 않는다 (홍준우 2026-11-30)
+        private static string PhaseLabel()
+        {
+            var game = BasementComposition.Current ? BasementComposition.Current.Game : null;
+            if (!game) return null;
+            switch (game.Phase)
+            {
+                case Define.DayPhase.Preparation: return "준비 중";
+                case Define.DayPhase.Service: return "영업 중";
+                case Define.DayPhase.Closing: return "마감";
+                default: return null;
+            }
         }
 
         // 인스펙터 목록에 없으면 손님 외형 목록의 기본 초상을 쓴다 (무작위 손님 27종, 이기혁 2026-11-30).

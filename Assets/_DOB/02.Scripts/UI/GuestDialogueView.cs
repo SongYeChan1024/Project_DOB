@@ -306,7 +306,12 @@ namespace DOB.UI
             // (단서를 찾으면 도감에만 적힌다).
             nameText.text = data.guestName;
             regularTag.SetActive(data.isRegular);
-            if (returningTag) returningTag.SetActive(data.returning);
+            if (returningTag)
+            {
+                returningTag.SetActive(data.returning);
+                var tagLabel = returningTag.GetComponentInChildren<TMP_Text>(true);
+                if (tagLabel) tagLabel.text = data.visitNumber > 1 ? $"{data.visitNumber}번째 방문" : "다시 왔어요";
+            }
             if (affinityRow)
             {
                 affinityRow.SetActive(data.affinity >= 0);
