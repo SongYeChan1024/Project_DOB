@@ -4,11 +4,11 @@
 //          판정 · 재고 차감 · 조리 시간 · 결제는 구현하는 쪽(지금은 FirstGuestKitchen)이 한다.
 // 구현   : FirstGuestKitchen. 나중에 KitchenManager가 이어받는다.
 // 레시피  : 2026-11-27 김언호 — 재료·양념·도구 조합으로 미리보기·조리 시작을 요청하는 멤버를 더했다(첫 플레이 레시피 8개).
-//          기존 빵 전용 멤버(FlourRequired·GarlicRequired·Protection·Price·TryStartCooking(id, 밀가루, 마늘))는 화면이 옮겨 갈 때까지
-//          구운 빵 기준으로 남긴다. 💡 홍준우 리뷰 전.
-using System.Collections.Generic;
+//          2026-11-30 김언호 — 화면이 옮겨 가 빵 전용 옛 멤버(FlourRequired·GarlicRequired·GarlicStock·Protection·Price·
+//          TryStartCooking(id, 밀가루, 마늘))를 지웠다. 재고는 StockOf, 보호 칸·가격은 Preview로 읽는다. 💡 홍준우 리뷰 전.
 // 연결   : 구현하는 쪽이 켜질 때 UIManager.ConnectKitchenOrders, 꺼질 때 DisconnectKitchenOrders
 // =====================================================================
+using System.Collections.Generic;
 using DOB.Systems;
 
 namespace DOB.Manager
@@ -58,19 +58,8 @@ namespace DOB.Manager
         FirstGuestOrderState? State { get; }
         float CookSeconds { get; }
         float RemainingSeconds { get; }
-        /// <summary>구운 빵에 넣을 밀가루 수.</summary>
-        int FlourRequired { get; }
-        /// <summary>넣어야 하는 마늘 수. 마늘이 모자란 날은 0 (양념 없이 굽기).</summary>
-        int GarlicRequired { get; }
-        int GarlicStock { get; }
-        /// <summary>이 요리가 한 위험 축을 막는 칸 수.</summary>
-        int Protection(string axis, bool garlic);
-        /// <summary>서빙하면 받을 금화.</summary>
-        int Price(bool garlic);
         /// <summary>손님에게서 찾아 둔 위험 칸 수. 못 찾았으면 null.</summary>
         int? KnownRisk(string axis);
-        /// <summary>그 주문의 재료를 확정하고 조리를 시작한다. 재료 인자는 재료 id 통일 때 바꾼다.</summary>
-        CookStartResult TryStartCooking(string orderId, int flour, int garlic);
         /// <summary>열린 레시피 id(레시피 목록 순서).</summary>
         IReadOnlyList<string> UnlockedRecipes { get; }
         /// <summary>재료·양념 재고. 기본 재료(밀가루·감자·고기)는 int.MaxValue. 재료 id는 한글 이름, 양념은 시장 id(garlic 등).</summary>

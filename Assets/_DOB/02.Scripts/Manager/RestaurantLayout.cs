@@ -8,6 +8,7 @@
 //   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(seats에 든 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
 //   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
 // (김언호 2026-11-29, 이슈 #64 6·7번) 픽업대(PickupCounter)도 같은 방법으로 찾고, 화구 i의 접시 자리 PlatePoint_0{i+1}을 낸다(한 자리 번호만).
+// (김언호 2026-11-30) 바닥 월드 범위(FloorBounds)를 읽기만 하게 낸다. 카메라 이동 범위(CameraBoundsFitter)가 이 범위에서 정해진다.
 using System;
 using System.Collections.Generic;
 using DOB.Systems;
@@ -143,6 +144,9 @@ namespace DOB.Manager
                         return child;
             return null;
         }
+
+        /// <summary>바닥 충돌체의 월드 범위(m). 바닥 연결이 없으면 크기 0.</summary>
+        public Bounds FloorBounds => floor ? floor.bounds : default;
 
         /// <summary>평면 바닥의 경계에서 캐릭터 반지름만큼 여유를 두고 XZ 이동을 제한하고, 높이는 바닥 위에 선 높이로 맞춘다.</summary>
         /// <param name="footOffset">캐릭터 기준점에서 발(컨트롤러 바닥)까지의 높이(m). 기준점이 발이면 0.</param>

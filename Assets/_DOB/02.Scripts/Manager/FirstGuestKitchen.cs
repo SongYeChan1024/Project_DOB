@@ -8,6 +8,7 @@
 //   E(주방 근처): 완성된 접시가 있으면 먼저 연 완성 주문을 든다. 아니면 빈 화구가 있을 때 먼저 연 대기 주문으로 요리 화면을 연다.
 //   요리 화면은 재료·양념·도구 조합을 보내고, KitchenManager가 열린 레시피 중 재료가 정확히 같은 것을 고른다(kitchen-recipes).
 //   옛 레시피 패널(요리 화면이 없을 때)은 구운 빵만 굽고, 마늘이 있으면 넣는다(첫 플레이 E11).
+//     (김언호 2026-11-30) 확인은 요리 화면과 같은 조리 시작 요청(재료 사전 = 밀가루 레시피 수, 양념 = 마늘 또는 없음, 도구 검사 없음)이다.
 //   조리 시간은 GameManager가 넘기는 조리 Δ로만 흐른다(응대·재료 선택 중에도 흐르고, 일시 정지·전환에 멈춘다).
 //   (김언호 2026-11-29, 이슈 #64 4번) 같은 Tick에서 화구마다 상태(빈·조리 중·완성)와 진행도(1 − 남은 / 조리 시간)를 KitchenManager 연출에 넘긴다.
 //   E(접시를 든 채 손님 자리 근처): 가장 가까운 착석 손님에게 서빙을 요청한다. 접시 주인이 아니면 장부가 거절한다.
@@ -97,7 +98,7 @@ namespace DOB.Manager
             }
         }
 
-        // 빵 전용 옛 화면 약속·옛 레시피 패널이 다루는 레시피와 양념.
+        // 옛 레시피 패널과 구운 빵 맛 소감 원고가 다루는 레시피와 양념.
         private const string BreadId = "Bread";
         private const string GarlicId = "garlic";
         private const string Flour = "밀가루";
@@ -185,12 +186,6 @@ namespace DOB.Manager
         FirstGuestOrderState? IKitchenOrders.State => ScreenOrder?.State;
         float IKitchenOrders.CookSeconds => Rules.CookSeconds;
         float IKitchenOrders.RemainingSeconds => ScreenOrder?.RemainingSeconds ?? 0f;
-        int IKitchenOrders.FlourRequired => BreadFlour;
-        int IKitchenOrders.GarlicRequired => GarlicForBread;
-        int IKitchenOrders.GarlicStock => GarlicStock;
-        int IKitchenOrders.Protection(string axis, bool garlic) => RecipeJudge.Protection(Bread, economy.Rules, garlic ? GarlicId : null, axis);
-        // 서빙 대금과 같은 식이다. 맛 점수는 화면이 다루는 주문의 손님 입맛으로 정한다.
-        int IKitchenOrders.Price(bool garlic) => ScreenOrder is FirstGuestOrder order ? PaymentFor(order.VisitId, Bread, garlic ? GarlicId : null) : 0;
         IReadOnlyList<string> IKitchenOrders.UnlockedRecipes => kitchenManager ? kitchenManager.Unlocked : (IReadOnlyList<string>)System.Array.Empty<string>();
         int IKitchenOrders.StockOf(string id) =>
             id == null || economy == null ? 0 : Rules.IsBasic(id) ? int.MaxValue : economy.Rules.TryGet(id, out _) ? economy.SpiceCount(id) : economy.Materials.Count(id);
@@ -251,14 +246,6 @@ namespace DOB.Manager
             return spiceId != null && economy.SpiceCount(spiceId) < 1 ? CookStartResult.NotEnoughStock : CookStartResult.Started;
         }
         int? IKitchenOrders.KnownRisk(string axis) => ScreenOrder is FirstGuestOrder order ? VisitOf(order.VisitId)?.NotebookRisk(axis) : null;
-
-        /// <summary>빵 전용 옛 조리 시작 요청(요리 화면이 새 멤버로 옮겨 가면 지운다). 밀가루 수와 마늘 0·1개를 받아 오븐 검사 없이 구운 빵을 굽는다.</summary>
-        public CookStartResult TryStartCooking(string orderId, int flour, int garlic)
-        {
-            if (flour <= 0 || garlic < 0 || garlic > 1)
-                return HasRoster && book.Find(orderId) != null ? CookStartResult.WrongIngredients : CookStartResult.NoOrder;
-            return TryStartCooking(orderId, new Dictionary<string, int> { [Flour] = flour }, garlic > 0 ? GarlicId : null, null);
-        }
 
         /// <summary>요리 화면의 접시 들기 요청. 거절이면 든 접시를 바꾸지 않는다.</summary>
         public PickUpResult TryPickUp(string orderId)
@@ -493,8 +480,9 @@ namespace DOB.Manager
 
         private void Confirm()
         {
+            // 도구는 넘기지 않는다(옛 패널은 오븐 검사 없이 굽는다).
             if (recipePanel.activeSelf)
-                TryStartCooking(panelVisit, BreadFlour, GarlicForBread);
+                TryStartCooking(panelVisit, new Dictionary<string, int> { [Flour] = BreadFlour }, GarlicForBread > 0 ? GarlicId : null, null);
         }
 
         private void ClosePanel() => recipePanel.SetActive(false);

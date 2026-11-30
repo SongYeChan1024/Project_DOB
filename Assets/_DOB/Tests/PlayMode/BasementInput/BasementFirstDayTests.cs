@@ -87,6 +87,8 @@ namespace DOB.Tests
             Assert.That(SceneManager.GetSceneByName(BasementComposition.BaseScene).isLoaded, Is.True);
             Assert.That(SceneManager.GetSceneByName(BasementComposition.RestaurantScene).isLoaded, Is.True);
             Assert.That(SceneManager.GetSceneByName(BasementComposition.UiScene).isLoaded, Is.True);
+            // camera-bounds: 지금 식당과 처음 넣은 여백이면 카메라 이동 범위는 이 변경 전과 같다.
+            yield return AssertCameraBounds(CameraBoundsBefore, "새 게임");
         }
 
         [UnityTest]
@@ -172,7 +174,7 @@ namespace DOB.Tests
             Assert.That(portraits.PortraitIdOf("다온"), Is.Null);
             Assert.That(visit.PortraitId, Is.EqualTo(portraits.PortraitIdOf(visit.GuestName)));
             Assert.That(((IServiceStatus)kitchen).PortraitIdAt(0), Is.EqualTo(visit.PortraitId), "주문표 칸의 초상 id = 방문의 초상 id");
-            Assert.That(orders.TryStartCooking(visit.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
+            Assert.That(orders.TryStartCooking(visit.VisitId, BreadFlour(), "garlic", null), Is.EqualTo(CookStartResult.Started));
             Assert.That(UIManager.KitchenBurners.CookSecondsAt(0), Is.EqualTo(6f));
             UIManager.CloseKitchen();
             Assert.That(UIManager.IsKitchenOpen, Is.False);
@@ -427,6 +429,9 @@ namespace DOB.Tests
             Assert.That(kitchen.Gold, Is.EqualTo(59));
             Assert.That(kitchen.GarlicStock, Is.EqualTo(1));
             Assert.That(kitchen.HasServed, Is.False);
+            // camera-bounds: 2일차는 아침 보고부터라 식당 연결은 보고를 넘겨 준비 단계가 된 뒤다. 새 게임과 같은 범위여야 한다.
+            yield return ConfirmMorningReport();
+            yield return AssertCameraBounds(CameraBoundsBefore, "이어하기");
         }
 
         [UnityTest]
@@ -564,6 +569,9 @@ namespace DOB.Tests
             Assert.That(SceneManager.GetSceneByName("Loading").isLoaded, Is.False);
             AssertCheckpoint("autosave", 1, 50, 2);
         }
+
+        // 구운 빵 레시피의 재료(SO_Kitchen: 밀가루 2개). 요리 화면이 조리 시작 요청에 보내는 재료 사전과 같은 모양이다.
+        private static Dictionary<string, int> BreadFlour(int flour = 2) => new Dictionary<string, int> { ["밀가루"] = flour };
 
         private static bool TitleIsReady() =>
             SceneManager.GetActiveScene().name == TitleScene && SceneManager.GetActiveScene().isLoaded && EventSystem.current;

@@ -25,7 +25,7 @@ namespace DOB.Manager
     [DisallowMultipleComponent]
     public sealed class BasementPauseMenu : MonoBehaviour
     {
-        // 구 글꼴 참조. BasementSceneBuilder가 연결하므로 남겨 둔다 (화면은 스킨의 연성 글꼴을 쓴다).
+        // 구 글꼴 참조. 코드는 읽지 않지만 BasementUI 씬에 값이 저장돼 있어 칸을 남긴다 (화면은 스킨의 연성 글꼴을 쓴다).
         [SerializeField] private Font font;
         [Tooltip("비워 두면 Resources/UI/PauseMenuSkin을 쓴다")]
         [SerializeField] private PauseMenuSkin skin;

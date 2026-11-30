@@ -418,7 +418,7 @@ namespace DOB.Tests
             // E는 등록된 요리 화면을 연다. 화면 조작 대신 화면이 쓰는 같은 요청으로 굽고 닫는다.
             Assert.That(UIManager.IsKitchenOpen, Is.True, "주방 E는 요리 화면을 연다");
             var orders = UIManager.KitchenOrders;
-            Assert.That(orders.TryStartCooking(orders.OrderId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started));
+            Assert.That(orders.TryStartCooking(orders.OrderId, BreadFlour(), GarlicIfStocked(orders), null), Is.EqualTo(CookStartResult.Started));
             UIManager.CloseKitchen();
             yield return null;
         }
@@ -436,6 +436,54 @@ namespace DOB.Tests
             yield return CookAndCarry(s);
             Place(s.Player, s.Service.SeatOf(guest.VisitId).position);
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
+        }
+
+        // 옛 요리 패널과 같은 규칙: 마늘이 있으면 하나 넣고, 없으면 양념 없이 굽는다.
+        private static string GarlicIfStocked(IKitchenOrders orders) => orders.StockOf("garlic") > 0 ? "garlic" : null;
+
+        // kitchen-order-contract: 요리 화면이 등록되지 않은 구성이면 주방 E는 옛 패널을 열고, 확인은 대기 주문의 구운 빵을 굽는다.
+        // 마늘이 있으면 넣고, 마늘이 없는 날은 양념 없이 굽는다.
+        [UnityTest]
+        public IEnumerator WithoutTheKitchenScreenTheFallbackPanelBakesBreadWithGarlicOrPlain()
+        {
+            TestGuestRoster.Use(guests: 2);
+            yield return StartFromTitle();
+            var s = FindScene();
+            Object.FindAnyObjectByType<KitchenPresenter>().enabled = false;
+            Assert.That(UIManager.HasKitchenScreen, Is.False, "요리 화면 등록 해제");
+            yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
+            var first = s.Guests.Agents[0];
+            var second = s.Guests.Agents[1];
+            yield return GreetAndSeat(s, first, 0);
+            yield return GreetAndSeat(s, second, 2);
+
+            int garlic = s.Kitchen.GarlicStock;
+            Assert.That(garlic, Is.GreaterThan(0));
+            yield return BakeWithFallbackPanel(s);
+            var firstOrder = s.Kitchen.Orders.Single(o => o.VisitId == first.VisitId);
+            Assert.That((firstOrder.State, firstOrder.RecipeId, firstOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", "garlic")));
+            Assert.That(s.Kitchen.GarlicStock, Is.EqualTo(garlic - 1));
+
+            // 화구가 하나라 첫 접시를 서빙해 비운 뒤, 남은 마늘을 모두 써 버린 날로 만든다.
+            yield return Until(() => s.Service.MealGuidance().Contains("접시 들기"), "조리 완료");
+            Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
+            Place(s.Player, s.Service.SeatOf(first.VisitId).position);
+            Assert.That(s.Service.TryInteract(), Is.True, "서빙");
+            Object.FindAnyObjectByType<EconomyManager>().Spices.TryConsume("garlic", s.Kitchen.GarlicStock);
+            Assert.That(s.Kitchen.GarlicStock, Is.Zero);
+            yield return BakeWithFallbackPanel(s);
+            var secondOrder = s.Kitchen.Orders.Single(o => o.VisitId == second.VisitId);
+            Assert.That((secondOrder.State, secondOrder.RecipeId, secondOrder.Spice), Is.EqualTo((FirstGuestOrderState.Cooking, "Bread", (string)null)));
+        }
+
+        // 주방 E로 옛 패널을 열고 확인을 누른다. 조리가 시작되면 패널이 닫힌다.
+        private IEnumerator BakeWithFallbackPanel(Dining s)
+        {
+            Place(s.Player, s.Layout.Kitchen.position);
+            yield return Retry(s.Service.TryInteract, "주방 E");
+            Assert.That(s.Hud.RecipePanel.activeSelf, Is.True, "요리 화면이 없으면 옛 패널");
+            s.Hud.Confirm.onClick.Invoke();
+            Assert.That(s.Hud.RecipePanel.activeSelf, Is.False, "조리 시작 후 패널 닫힘");
         }
 
         [UnityTest]
@@ -690,10 +738,10 @@ namespace DOB.Tests
             Assert.That((status.StateAt(0), status.StateAt(1)), Is.EqualTo((OrderTicketState.Cooking, OrderTicketState.Waiting)));
             Assert.That((burners.Count, burners.StateAt(0), burners.DishIdAt(0), burners.CookSecondsAt(0)), Is.EqualTo((1, BurnerState.Cooking, "Bread", 6f)), "시작 화구는 한 칸");
             Assert.That(orders.OrderId, Is.EqualTo(first.VisitId), "빈 화구가 없으면 조리 중이 대기보다 먼저");
-            int garlic = orders.GarlicStock;
-            Assert.That(orders.TryStartCooking(second.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.BurnerBusy));
+            int garlic = orders.StockOf("garlic");
+            Assert.That(orders.TryStartCooking(second.VisitId, BreadFlour(), GarlicIfStocked(orders), null), Is.EqualTo(CookStartResult.BurnerBusy));
             Assert.That(orders.TryPickUp(first.VisitId), Is.EqualTo(PickUpResult.NotCooked));
-            Assert.That((orders.GarlicStock, status.HeldOrderId), Is.EqualTo((garlic, (string)null)), "거절이면 그대로");
+            Assert.That((orders.StockOf("garlic"), status.HeldOrderId), Is.EqualTo((garlic, (string)null)), "거절이면 그대로");
 
             yield return Until(() => burners.StateAt(0) == BurnerState.Done, "완성");
             Assert.That((orders.OrderId, orders.State), Is.EqualTo((first.VisitId, (FirstGuestOrderState?)FirstGuestOrderState.Ready)));
@@ -701,15 +749,15 @@ namespace DOB.Tests
             Assert.That(orders.TryPickUp(first.VisitId), Is.EqualTo(PickUpResult.PickedUp));
             Assert.That((status.HeldOrderId, status.HeldDishId), Is.EqualTo((first.VisitId, "Bread")));
             Assert.That(orders.TryPickUp(first.VisitId), Is.EqualTo(PickUpResult.AlreadyHolding));
-            Assert.That(orders.TryStartCooking(second.VisitId, orders.FlourRequired - 1, orders.GarlicRequired), Is.EqualTo(CookStartResult.WrongIngredients));
+            Assert.That(orders.TryStartCooking(second.VisitId, BreadFlour(1), GarlicIfStocked(orders), null), Is.EqualTo(CookStartResult.WrongIngredients));
             Assert.That(s.Kitchen.Orders.Single(o => o.VisitId == second.VisitId).State, Is.EqualTo(FirstGuestOrderState.Waiting));
-            Assert.That(orders.TryStartCooking(second.VisitId, orders.FlourRequired, orders.GarlicRequired), Is.EqualTo(CookStartResult.Started), "접시를 들면 칸이 빈다");
+            Assert.That(orders.TryStartCooking(second.VisitId, BreadFlour(), GarlicIfStocked(orders), null), Is.EqualTo(CookStartResult.Started), "접시를 들면 칸이 빈다");
 
             int gold = status.Gold;
             // 요리 화면의 예상 대금은 화면이 다루는 주문(둘째 손님) 기준이라, 서빙하는 첫 손님의 대금은 같은 식으로 따로 구한다.
             var market = MarketRules.Load();
             int price = PriceJudge.Payment(market, 8, s.Guests.FlavorScoreFor(market, s.Guests.Roster.Find(first.VisitId).GuestId, "구운 빵", new[] { "마늘" }), 1);
-            Assert.That(orders.Price(true), Is.EqualTo(PriceJudge.Payment(market, 8, s.Guests.FlavorScoreFor(market, s.Guests.Roster.Find(second.VisitId).GuestId, "구운 빵", new[] { "마늘" }), 1)));
+            Assert.That(orders.Preview(second.VisitId, BreadFlour(), "garlic", null).Price, Is.EqualTo(PriceJudge.Payment(market, 8, s.Guests.FlavorScoreFor(market, s.Guests.Roster.Find(second.VisitId).GuestId, "구운 빵", new[] { "마늘" }), 1)));
             var seat = s.Service.SeatOf(first.VisitId);
             Place(s.Player, seat.position);
             Assert.That((prompt.Target, prompt.Action), Is.EqualTo((seat, "서빙")));

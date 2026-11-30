@@ -1,7 +1,7 @@
 // FirstGuestService — 공용 Gameplay의 입력·카메라·응대를 Restaurant의 자리와 그날 손님들(GuestManager)에 연결한다.
 // 호출자: GameManager(ConnectHud, 영업 단계에서 켜고 끔), FirstGuestKitchen(식사 상호작용·안내 위임, 좌석 조회).
 // 호출  : GuestManager(명단 열기·닫기, 방문 단계 요청), FirstGuestDialogue(응대 화면), RestaurantLayout(좌석·기준점),
-//         PlayerMovementController(이동 잠금), Cinemachine(클로즈업).
+//         PlayerMovementController(이동 잠금), Cinemachine(클로즈업), CameraBoundsFitter(카메라 이동 범위).
 // 상태  : 식당 배치, 응대 중인 손님, 따라오는 손님(한 번에 하나), 카메라 줌 타이머, 마지막 퇴장 안내.
 // 의사코드:
 //   식당이 준비되면 GuestManager로 그날 명단을(GameManager가 GuestManager.PrepareDay로 넘긴 재방문 손님·입소문 신규 인원으로) 연다. 첫 손님은 로딩이 끝나 입장 시계가 흐른 뒤 첫 입장 대기가 지나면 입구에 선다.
@@ -24,6 +24,8 @@
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
+//   (김언호 2026-11-30) 식당을 연결할 때(TryBindRestaurant — 새 게임·이어하기·다음 날이 모두 지나는 곳) 플레이어 이동 범위와 함께
+//   전경 카메라의 이동 범위(CameraBounds)를 그 식당 바닥에 맞춘다. 연결이 없거나 맞출 수 없으면 씬에 저장된 범위를 쓴다.
 //   씬 종료 시 좌석·카메라·화면·손님 오브젝트를 정리한다.
 //   (김언호 2026-11-29, 이슈 #64 6·7번) 착석은 GuestAgent.SitAt(의자 반대 방향·외형별 보정)으로 한다. 매 프레임(일시 정지·로딩 제외,
 //   화면 잠금보다 먼저) 손님마다 착석·대화(응대 화면이 그 손님을 다루는 중) 값을 애니메이터에 넣는다.
@@ -58,6 +60,8 @@ namespace DOB.Manager
         [SerializeField] private Camera worldCamera;
         /// <summary>평소 화면을 잡는 전경 카메라(Basement의 FollowCamera). 비워 두면 메인 카메라 자리에 고정 전경 카메라를 만든다.</summary>
         [SerializeField] private CinemachineCamera overview;
+        /// <summary>전경 카메라 Confiner의 이동 범위(Basement의 CameraBounds). 비워 두면 씬에 저장된 범위를 그대로 쓴다.</summary>
+        [SerializeField] private CameraBoundsFitter cameraBounds;
         [SerializeField] private Text guidance;
         [SerializeField] private FirstGuestDialogue dialogue;
 
@@ -250,6 +254,8 @@ namespace DOB.Manager
                 player.SetPositionAndRotation(layout.PlayerSpawn.position, layout.PlayerSpawn.rotation);
                 controller.enabled = true;
                 movement.EnterRestaurant(worldCamera, layout, CanMovePlayer);
+                if (cameraBounds)
+                    cameraBounds.Fit(layout.FloorBounds);
                 OpenRosterInService();
                 return true;
             }
