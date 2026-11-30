@@ -8,10 +8,12 @@
 //          SettlementManager가 받는 던전 재료 재고도 여기서 만든 것이다
 // 호출   : Wallet, MaterialStock, Market, MarketRules(Resources/SO_Market)
 // 상태   : 일차 시작 금화·양념 (수동 저장이 일차 시작 스냅샷을 다시 쓸 때 쓴다),
-//          그날 서빙 수입 합과 일차 시작 스냅샷의 어제 번 금화 (스키마 11, 김언호 2026-11-30)
+//          그날 서빙 수입 합과 일차 시작 스냅샷의 어제 번 금화, 얻은 적 있는 던전 재료 기록(일차 시작 값 + 그 뒤 처음 얻은 것) (스키마 11, 김언호 2026-11-30)
 // 의사코드:
-//   BeginDay(금화, 양념, 재료, 어제 번 금화) — 저장값이 없으면(새 게임) 시장 기준의 시작 금화·양념 시작 재고로 연다.
+//   BeginDay(금화, 양념, 재료, 어제 번 금화, 얻은 적 있는 재료) — 저장값이 없으면(새 게임) 시장 기준의 시작 금화·양념 시작 재고로 연다.
 //                              그날 수입은 0에서 시작하고, 어제 번 금화는 스냅샷 값(없으면 없음, 0과 구분)을 보관한다.
+//                              얻은 적 있는 재료는 스냅샷 기록에 시작 재고 중 1개 이상인 재료를 더해 일차 시작 기록으로 둔다(기록이 없는 스키마 ≤10은 가진 재료).
+//                              그 뒤 던전 재료 재고에 처음 더해지는 재료(MaterialStock.Added)를 기록 끝에 붙인다. 다 써도 지우지 않는다.
 //   Restore(금화, 양념, 수입) — 수동 저장을 불러올 때 누른 시점의 금화·양념과 그 시점까지의 그날 수입으로 바꾼다. 수입으로 세지 않는다.
 //   Buy(장바구니)              — 시장이 열려 있지 않으면(준비 단계가 아니면) 시장 닫힘. 아니면 Market에 맡긴다. 구매로 쓴 금화는 수입에서 빼지 않는다.
 //   Earn                       — 지갑에 그대로 전달하고, 성공하면 그날 수입에 더한다. 그날 수입은 여기서만 늘어난다.
@@ -54,10 +56,21 @@ namespace DOB.Manager
         public int TodayIncome { get; private set; }
         /// <summary>어제 번 금화(금). 1일차·스키마 10 이하 저장이면 null(0과 구분한다). 화면 연결은 홍준우 인계.</summary>
         public int? YesterdayIncome { get; private set; }
+        /// <summary>일차 시작까지 얻은 적 있는 던전 재료(얻은 순서). 아침 보고의 「처음 얻는 재료」 판별 기준이다.</summary>
+        public IReadOnlyList<string> DayStartSeenMaterials { get; private set; } = Array.Empty<string>();
+        /// <summary>지금까지 얻은 적 있는 던전 재료(얻은 순서). 다 써도 빠지지 않는다. 마감 정산이 저장에 넘긴다. 화면 연결은 홍준우 인계.</summary>
+        public IReadOnlyList<string> SeenMaterials => seen;
+
+        private List<string> seen = new List<string>();
+
+        /// <summary>이 재료를 얻은 적 있는지(다 써서 0개여도 true).</summary>
+        public bool HasSeen(string material) => material != null && seen.Contains(material);
 
         /// <summary>일차 시작 값으로 하루를 연다. 금화·양념이 null이면 새 게임의 시작 값.</summary>
         /// <param name="yesterdayIncome">스냅샷의 어제 번 금화. 없으면 null.</param>
-        public void BeginDay(int? gold, IEnumerable<MaterialCount> spices, IEnumerable<MaterialCount> startMaterials, int? yesterdayIncome = null)
+        /// <param name="seenMaterials">스냅샷의 얻은 적 있는 재료. null이면 시작 재고에서 1개 이상 가진 재료로 본다.</param>
+        public void BeginDay(int? gold, IEnumerable<MaterialCount> spices, IEnumerable<MaterialCount> startMaterials, int? yesterdayIncome = null,
+            IEnumerable<string> seenMaterials = null)
         {
             DayStartGold = gold ?? Rules.StartGold;
             DayStartSpices = new List<MaterialCount>(spices ?? StartSpices());
@@ -66,6 +79,21 @@ namespace DOB.Manager
             Materials = new MaterialStock(startMaterials);
             TodayIncome = 0;
             YesterdayIncome = yesterdayIncome;
+            // 비우지 않고 새 목록을 만든다. 넘어온 기록이 이전 SeenMaterials 자체여도 잃지 않는다.
+            seen = new List<string>();
+            if (seenMaterials != null)
+                foreach (var id in seenMaterials) See(id);
+            foreach (var held in Materials.All())
+                if (held.Count > 0) See(held.Id);
+            DayStartSeenMaterials = seen.ToArray();
+            Materials.Added += See;
+        }
+
+        // 처음 얻은 재료만 기록 끝에 붙인다. 지우는 경로는 없다.
+        private void See(string material)
+        {
+            if (!string.IsNullOrEmpty(material) && !seen.Contains(material))
+                seen.Add(material);
         }
 
         /// <summary>수동 저장을 불러올 때 누른 시점의 금화·양념·그날 수입으로 바꾼다. 하루를 열기 전이거나 값이 잘못됐으면 false.</summary>

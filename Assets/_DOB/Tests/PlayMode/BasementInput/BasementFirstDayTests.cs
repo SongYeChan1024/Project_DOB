@@ -535,6 +535,10 @@ namespace DOB.Tests
             economy = UnityEngine.Object.FindAnyObjectByType<EconomyManager>();
             Assert.That(economy.Materials.Count("숲버섯"), Is.EqualTo(2));
             Assert.That(economy.Materials.Count("들풀"), Is.EqualTo(2));
+            // seen-materials: 스키마 11 저장이 없던 시작(숲버섯만 보유)에서 아침에 들풀을 처음 얻고, 마감을 거쳐 3일차 기록으로 넘어온다.
+            CollectionAssert.AreEquivalent(new[] { "숲버섯", "들풀" }, economy.DayStartSeenMaterials);
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var dayThree), Is.True);
+            CollectionAssert.AreEquivalent(new[] { "숲버섯", "들풀" }, dayThree.SeenMaterials);
         }
 
         [UnityTest]

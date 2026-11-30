@@ -233,6 +233,22 @@ namespace DOB.Tests
             Assert.That(stock.All(), Is.Empty);
         }
 
+        // seen-materials: 「처음 얻는 재료」는 일차 시작까지 얻은 적 있는 재료 기록으로 정한다(가진 수가 0이어도 얻은 적 있으면 처음이 아님).
+        [Test]
+        public void NewMaterialFollowsTheSeenRecordNotTheHeldCount()
+        {
+            var a = new VisitResult("g1", "a", "하루", 1, "구운 빵", true, Short(0), ExpeditionGrade.Success, new[] { "들풀", "숲 송로" });
+            var b = new VisitResult("g2", "b", "바람", 1, "구운 빵", true, Short(0), ExpeditionGrade.Success, new[] { "숲 송로" });
+            var stock = new MaterialStock(new[] { new MaterialCount("숲버섯", 1) });
+            var reports = new ReturnReportLog(new[] { a, b }, stock, new[] { "들풀" });
+
+            Assert.That(reports.IsNewMaterial("들풀"), Is.False, "전에 얻었다 다 쓴 재료");
+            Assert.That(reports.IsNewMaterial("숲버섯"), Is.False, "가진 재료");
+            Assert.That(reports.IsNewMaterial("숲 송로"), Is.True);
+            Assert.That(reports.Confirm("a"), Is.EqualTo(ReportConfirmResult.Confirmed));
+            Assert.That(reports.IsNewMaterial("숲 송로"), Is.True, "같은 날 두 보고의 같은 새 재료는 둘 다 처음");
+        }
+
         private static int Total(MaterialStock stock) => stock.All().Sum(entry => entry.Count);
     }
 }

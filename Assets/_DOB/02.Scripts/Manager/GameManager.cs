@@ -11,7 +11,8 @@
 // 상태   : 현재 일차의 DayCycle, 일차 시작 스냅샷, 새 진행 여부, 영업 정지 사유 (정산 결과는 SaveManager가 보관)
 // 의사코드:
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
-//              스냅샷의 금화·양념·던전 재료·어제 번 금화로 경제를(새 게임은 시장 기준의 시작 값), 미처리 귀환 보고·층 진행으로 오늘 아침 보고를 연다.
+//              스냅샷의 금화·양념·던전 재료·어제 번 금화·얻은 적 있는 재료로 경제를(새 게임은 시장 기준의 시작 값), 미처리 귀환 보고·층 진행과
+//              경제의 일차 시작 재료 기록으로 오늘 아침 보고를 연다(처음 얻는 재료 판별).
 //              시장은 준비 단계에서만 열리게 연결한다.
 //              (이슈 #64 3번) Restaurant 씬의 배치를 찾아 좌석 외형을 영업 좌석에 맞추고(💡 소유 소품 없음), 주방 기준에 이어 화구 외형·연출을 맞춘다.
 //              귀환 보고 화면의 Presenter가 있으면 보고 조회와 신규 재료 판별을 넘겨 준다.
@@ -173,8 +174,8 @@ namespace DOB.Manager
                 return false;
             }
             // 재고를 먼저 열어야 귀환 보고가 전리품을 넣을 곳이 생긴다. 보상·층 기준이 빠졌으면 여기서 실패한다.
-            economy.BeginDay(start?.Gold, start?.Spices, start?.Materials, start?.YesterdayIncome);
-            if (!settlement.BeginDay(start?.PendingReports, economy.Materials, start?.Floors))
+            economy.BeginDay(start?.Gold, start?.Spices, start?.Materials, start?.YesterdayIncome, start?.SeenMaterials);
+            if (!settlement.BeginDay(start?.PendingReports, economy.Materials, start?.Floors, economy.DayStartSeenMaterials))
                 return false;
             kitchenManager = GetComponent<KitchenManager>();
             if (!kitchenManager) kitchenManager = gameObject.AddComponent<KitchenManager>();
@@ -301,7 +302,7 @@ namespace DOB.Manager
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
             dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook,
-            dayStart?.YesterdayIncome, dayStart?.Clues, dayStart?.SeenMaterials, dayStartSeats, dayStartProps);
+            dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials, dayStartSeats, dayStartProps);
 
         private DayProgress CaptureProgress()
         {
@@ -423,7 +424,7 @@ namespace DOB.Manager
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
                     nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),
-                    economy.TodayIncome, relationship.Clues, seats: dayStartSeats, props: dayStartProps);
+                    economy.TodayIncome, relationship.Clues, economy.SeenMaterials, dayStartSeats, dayStartProps);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

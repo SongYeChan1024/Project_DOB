@@ -605,7 +605,11 @@ namespace DOB.Tests
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.MorningReport));
             Assert.That((settlement.IsReportConfirmed("visit-a"), settlement.IsReportConfirmed("visit-b")), Is.EqualTo((true, false)));
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 0)), "A만 받은 재고");
+            // seen-materials(설계 1 확인): 아침에 확정해 얻은 새 재료는 진행 칸 없이도 불러올 때 보고 재확정으로 기록에 다시 남는다.
+            CollectionAssert.AreEqual(new[] { "들풀" }, economy.SeenMaterials.ToArray());
+            Assert.That(settlement.IsNewMaterial("들풀"), Is.True, "판별은 일차 시작 기록 기준이라 불러와도 처음 얻는 재료");
             yield return ConfirmMorningReport();
+            CollectionAssert.AreEqual(new[] { "들풀", "숲버섯" }, economy.SeenMaterials.ToArray());
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 1)), "B는 한 번만 더해진다");
             // 층 진행도 보고마다 한 번씩: 1층 성공 A·B 두 번으로 2층이 열리고, A가 1층의 미확인 축(독·체력)을 공개했다.
             Assert.That(settlement.OpenFloors, Is.EqualTo(2), "다시 불러와도 A를 두 번 세지 않는다");

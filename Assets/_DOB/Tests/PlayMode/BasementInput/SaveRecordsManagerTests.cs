@@ -47,5 +47,24 @@ namespace DOB.Tests
             economy.BeginDay(50, null, null, 0);
             Assert.That(economy.YesterdayIncome, Is.EqualTo(0), "서빙 없는 날은 0(없음과 다르다)");
         }
+
+        // seen-materials 명세: 처음 얻으면 기록하고 다 써도 지우지 않는다. 기록이 없는 저장(스키마 ≤10)은 가진 재료만 기록으로 본다.
+        [Test]
+        public void SeenMaterialsAreRecordedOnFirstGainAndNeverRemoved()
+        {
+            var economy = host.AddComponent<EconomyManager>();
+            economy.BeginDay(50, null, new[] { new MaterialCount("숲버섯", 1), new MaterialCount("빈칸", 0) });
+            CollectionAssert.AreEqual(new[] { "숲버섯" }, economy.DayStartSeenMaterials, "기록이 없으면 1개 이상 가진 재료");
+
+            Assert.That(economy.Materials.TryAdd("들풀", 2), Is.True);
+            Assert.That(economy.Materials.TryAdd("들풀", 1), Is.True);
+            Assert.That(economy.Materials.TryConsume("들풀", 3), Is.True);
+            CollectionAssert.AreEqual(new[] { "숲버섯", "들풀" }, economy.SeenMaterials, "처음 얻은 순서, 한 번만, 다 써도 유지");
+            Assert.That((economy.HasSeen("들풀"), economy.HasSeen("빈칸")), Is.EqualTo((true, false)));
+            CollectionAssert.AreEqual(new[] { "숲버섯" }, economy.DayStartSeenMaterials, "일차 시작 기록은 그대로");
+
+            economy.BeginDay(50, null, null, null, economy.SeenMaterials);
+            CollectionAssert.AreEqual(new[] { "숲버섯", "들풀" }, economy.DayStartSeenMaterials, "다음 날 아침으로 넘어간 기록");
+        }
     }
 }
