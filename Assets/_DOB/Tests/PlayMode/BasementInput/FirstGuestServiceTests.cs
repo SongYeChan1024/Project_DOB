@@ -259,6 +259,118 @@ namespace DOB.Tests
             yield return SceneManager.LoadSceneAsync(SceneComposition.Title);
         }
 
+        // 쪽 넘김 연출 (홍준우 2026-11-30): 종이가 넘어가는 동안 두 번째 누름은 무시해 한 면만 넘어가고, 끝나면 글자가 다시 다 보인다.
+        [UnityTest]
+        public IEnumerator GuestbookPageFlipTurnsOneSpreadAndIgnoresClicksMidFlip()
+        {
+            var book = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_DOB/03.Prefabs/UI/PF_Guestbook.prefab"));
+            spawned.Add(book);
+            var view = book.GetComponentInChildren<DOB.UI.GuestbookBookView>(true);
+            view.Show(Enumerable.Range(1, 5).Select(day => new DOB.UI.GuestbookLineData("하루", "글 " + day, day)).ToArray());
+            var page = book.transform.Find("Guestbook/Book/LeftPage");
+            var title = page.Find("GuestName").GetComponent<TMPro.TMP_Text>();
+            var leaf = book.GetComponentInChildren<DOB.UI.PageCurlGraphic>(true).gameObject;
+            Assert.That(title.text, Is.EqualTo("5일차"), "가장 최근 면");
+
+            var prev = book.transform.Find("Guestbook/Book/PrevPage").GetComponent<Button>();
+            prev.onClick.Invoke();
+            prev.onClick.Invoke();
+            Assert.That(leaf.activeSelf, Is.True, "종이가 넘어간다");
+            yield return Until(() => !leaf.activeSelf, "넘김 끝");
+            Assert.That(title.text, Is.EqualTo("3일차"), "넘기는 중 두 번째 누름은 무시");
+            Assert.That(page.GetComponent<CanvasGroup>().alpha, Is.EqualTo(1f), "넘긴 뒤 글자가 다 보임");
+        }
+
+        // 방명록 빈 쪽 (시안 2026-11-30): 오늘 글이 없으면 「N일차」 쪽에 안내를 적고, 오늘 글이 있으면 빈 쪽을 더하지 않는다.
+        [Test]
+        public void GuestbookShowsAnEmptyTodayPageOnlyWhenTodayHasNoLines()
+        {
+            var book = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_DOB/03.Prefabs/UI/PF_Guestbook.prefab"));
+            spawned.Add(book);
+            var view = book.GetComponentInChildren<DOB.UI.GuestbookBookView>(true);
+            var right = book.transform.Find("Guestbook/Book/RightPage");
+            var lines = new[] { new DOB.UI.GuestbookLineData("하루", "잘 먹었어요", 1) };
+
+            view.Show(lines, 2);
+            Assert.That(right.Find("GuestName").GetComponent<TMPro.TMP_Text>().text, Is.EqualTo("2일차"));
+            StringAssert.Contains("오늘은 남긴 글이 없어요", right.Find("Line").GetComponent<TMPro.TMP_Text>().text);
+
+            view.Show(lines, 1);
+            Assert.That(right.Find("GuestName").GetComponent<TMPro.TMP_Text>().text, Is.Empty, "오늘 글이 있으면 빈 쪽 없음");
+        }
+
+        // 레시피 책 「신규」 (홍준우 2026-11-30): 플레이 중 알아낸 레시피에만 붙고, 자세히 보면 떨어진다. 처음부터 열린 레시피 · 잠긴 레시피에는 없다.
+        [UnityTest]
+        public IEnumerator RecipeBookMarksOnlyLearnedRecipesUntilTheyAreOpened()
+        {
+            var shop = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_DOB/03.Prefabs/UI/PF_Notebook.prefab"));
+            spawned.Add(shop);
+            var notebook = shop.transform.Find("Content/Notebook");
+            notebook.gameObject.SetActive(true);
+            var book = notebook.GetComponentInChildren<DOB.UI.RecipeBookView>(true);
+            book.gameObject.SetActive(true);
+            string learnedId = "Test_" + Guid.NewGuid().ToString("N"); // 실행 동안 본 레시피 기록과 겹치지 않게
+            book.Show(new DOB.UI.PrepViewData
+            {
+                recipes = new[]
+                {
+                    new DOB.UI.RecipeItemData { id = "Test_Start", name = "처음", unlocked = true },
+                    new DOB.UI.RecipeItemData { id = learnedId, name = "알아냄", unlocked = true, learned = true },
+                    new DOB.UI.RecipeItemData { id = "Test_Locked", name = "잠김", unlocked = false, learned = true },
+                },
+            });
+            yield return null;
+            var rows = book.GetComponentsInChildren<DOB.UI.RecipeRowView>(false);
+            bool Tagged(int i) => rows[i].transform.Find("NewTag").gameObject.activeSelf;
+            Assert.That(new[] { Tagged(0), Tagged(1), Tagged(2) }, Is.EqualTo(new[] { false, true, false }));
+            // 줄을 누르면 부르는 자세히 보기를 직접 부른다 (수첩 프리팹 전체의 입력 흐름은 이 검사 범위 밖)
+            typeof(DOB.UI.RecipeBookView).GetMethod("ShowDetail", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(book, new object[] { 1 });
+            Assert.That(Tagged(1), Is.False, "열어 보면 「신규」를 뗀다");
+        }
+
+        // 시장 금화 부족 (홍준우 2026-11-30): 금화를 넘는 [+]는 더하지 않고 「금화가 모자라요」를 보이며 지갑을 흔든다.
+        [UnityTest]
+        public IEnumerator MarketPlusBeyondGoldIsRejectedWithANotice()
+        {
+            var shop = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_DOB/03.Prefabs/UI/PF_Shop.prefab"));
+            spawned.Add(shop);
+            var market = shop.GetComponentInChildren<DOB.UI.MarketView>(true);
+            market.gameObject.SetActive(true);
+            market.Show(new DOB.UI.PrepViewData { gold = 3, spices = new[] { new DOB.UI.SpiceItemData { id = "garlic", name = "마늘", price = 2 } } });
+            yield return null;
+            var change = typeof(DOB.UI.MarketView).GetMethod("ChangeQuantity", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var spice = new DOB.UI.SpiceItemData { id = "garlic", price = 2 };
+            change.Invoke(market, new object[] { spice, 1 });
+            change.Invoke(market, new object[] { spice, 1 });
+            var texts = market.GetComponentsInChildren<TMPro.TMP_Text>(false).Select(t => t.text).ToArray();
+            Assert.That(texts, Has.Member("금화 2개"), "한 개만 담김 (합계)");
+            Assert.That(texts, Has.Member("금화가 모자라요."));
+        }
+
+        // 아침 보고 카엘 그림 (홍준우 2026-11-30): 그날 일러스트가 없으면 펼친 손님의 결과에 맞는 카엘 그림을 보인다.
+        [UnityTest]
+        public IEnumerator MorningReportShowsKaelForTheOpenedGuestsResult()
+        {
+            var go = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_DOB/03.Prefabs/UI/PF_ReturnReport.prefab"));
+            spawned.Add(go);
+            var view = go.GetComponentInChildren<DOB.UI.ReturnReportView>(true);
+            view.Show(new DOB.UI.MorningReportData(2, 50, 2));
+            view.ShowReport(new DOB.UI.ReturnReportViewData
+            {
+                guests = new[]
+                {
+                    new DOB.UI.ReturnGuestData { guestId = "a", visitId = "v1", name = "하루", result = DOB.UI.ReturnResult.Success },
+                    new DOB.UI.ReturnGuestData { guestId = "b", visitId = "v2", name = "보리", result = DOB.UI.ReturnResult.GreatFailure },
+                },
+            });
+            yield return null;
+            var picture = go.transform.Find("Content/Window/Illustration").GetComponent<Image>();
+            Assert.That(picture.sprite ? picture.sprite.name : null, Is.EqualTo("T_UI_Return_Kael_Success"));
+            ((Button)new SerializedObject(view).FindProperty("nextButton").objectReferenceValue).onClick.Invoke();
+            yield return null;
+            Assert.That(picture.sprite ? picture.sprite.name : null, Is.EqualTo("T_UI_Return_Kael_Injured"), "다음 손님(부상)");
+        }
+
         private static IEnumerator LoadDemo()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(DemoPath, new LoadSceneParameters(LoadSceneMode.Single));
