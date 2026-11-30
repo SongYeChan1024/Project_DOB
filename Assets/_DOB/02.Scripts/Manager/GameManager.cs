@@ -363,15 +363,22 @@ namespace DOB.Manager
                 BasementComposition.EnterDay(saveManager.Settled);
         }
 
-        // shortcut: 코드로 만든 임시 창이다. 실제 엔딩 화면이 생기면 DayPhase.DemoEnding을 받는 View로 바꾼다 (홍준우 인계).
+        // 데모 엔딩 화면(PF_DemoEnding, 홍준우 2026-11-30)에 그날 값을 넘긴다. 화면이 연결되지 않았으면 바로 타이틀로 간다.
         private void ShowDemoEnding()
         {
-            var view = new BasementPauseView(dayHud.transform, dayHud.Guidance.font);
-            view.Begin("데모 엔딩");
-            view.Label($"{Day}일차에 손님 {servedToday}명에게 서빙했습니다.\n금고 {kitchen.Gold}금", 23, 76);
-            view.Action("Title", "타이틀로", () => BasementComposition.GoToTitle());
-            view.Focus();
+            var view = dayHud.DemoEnding;
+            if (!view)
+            {
+                Debug.LogWarning("[DOB] BasementHud에 데모 엔딩 화면이 연결되지 않아 타이틀로 갑니다.", this);
+                BasementComposition.GoToTitle();
+                return;
+            }
+            view.TitleRequested -= GoToTitle;
+            view.TitleRequested += GoToTitle;
+            view.Show(Day, servedToday, kitchen.Gold);
         }
+
+        private static void GoToTitle() => BasementComposition.GoToTitle();
 
         // 엔딩을 본 일차의 시작을 보관한다. 실패해도 엔딩은 보여 준다(정산은 이미 자동 저장됐다).
         private void SaveDemoComplete()
