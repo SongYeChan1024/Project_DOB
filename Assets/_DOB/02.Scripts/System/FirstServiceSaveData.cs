@@ -23,6 +23,13 @@
 // 스키마 10에서 지난 날의 방명록 글(guestbook)을 일차 시작 스냅샷의 선택 항목으로 더했다 (김언호 2026-11-30).
 //   마감 정산이 지난 글 뒤에 그날 완성된 글을 붙여 다음 일차로 넘긴다. 스키마 9 이하면 빈 목록으로 읽는다. 글마다 손님 ID·방문 ID가 있어야 한다.
 //   💡 보관 일수 제한 없음(송예찬 확정 전). 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 10 저장을 유효하지 않은 저장으로 본다.
+// 스키마 11에서 일차 시작 스냅샷에 어제 번 금화(yesterdayIncome)·찾은 단서(clues)·얻은 적 있는 재료(seenMaterials)·가진 좌석 수(seats)·가진 소품(props)을,
+//   손님 명부 줄에 방문 수(visits)를, 수동 저장 진행에 그 시점까지의 그날 수입(income)·그날 찾은 단서(clues)를 선택 항목으로 더했다 (김언호 2026-11-30, 이슈 #82 PR 3a).
+//   스키마 10 이하는 어제 번 금화 없음(null, 0과 구분), 단서 없음, 얻은 적 있는 재료 = 그 저장의 재료 재고 중 수량 1 이상, 좌석 수 없음(시작 좌석 수로 연다), 소품 없음,
+//   명부 손님의 방문 수 1, 진행의 수입 0·단서 없음으로 읽는다. 기본값은 읽는 프로퍼티가 정하고 옛 파일은 다시 쓰지 않는다.
+//   좌석·소품은 좌석·소품 구매(PR 3b)가 쓸 칸이다. 이 단계에서는 시작 좌석 수와 빈 목록만 쓰고 게임 동작에 쓰지 않는다.
+//   음수인 어제 번 금화·방문 수·좌석 수·진행 수입, 손님 ID나 단서 구분 이름이 빈 단서, 이름이 비었거나 겹치는 얻은 재료·소품이 든 슬롯은 유효하지 않다.
+//   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 11 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -36,7 +43,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 10;
+        public const int CurrentSchemaVersion = 11;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.
@@ -71,6 +78,12 @@ namespace DOB.Systems
         [DataMember(Name = "burners")] private int? burners;
         // 스키마 10: 지난 날의 방명록 글. 오늘 쓰는 글은 progress.guestbook에 따로 있다.
         [DataMember(Name = "guestbook")] private GuestbookProgress[] guestbook;
+        // 스키마 11: 어제 번 금화·찾은 단서·얻은 적 있는 재료·가진 좌석 수·가진 소품. 이전 스키마에는 없다.
+        [DataMember(Name = "yesterdayIncome")] private int? yesterdayIncome;
+        [DataMember(Name = "clues")] private ClueRecord[] clues;
+        [DataMember(Name = "seenMaterials")] private string[] seenMaterials;
+        [DataMember(Name = "seats")] private int? seats;
+        [DataMember(Name = "props")] private string[] props;
 
         /// <summary>일차 시작 때의 던전 재료 재고.</summary>
         public IReadOnlyList<MaterialCount> Materials => materials ?? Array.Empty<MaterialCount>();
@@ -106,6 +119,16 @@ namespace DOB.Systems
         public int? Burners => burners;
         /// <summary>지난 날에 완성된 방명록 글(오래된 방문부터). 없으면 빈 목록.</summary>
         public IReadOnlyList<GuestbookProgress> Guestbook => guestbook ?? Array.Empty<GuestbookProgress>();
+        /// <summary>전날 서빙으로 번 금화(금). 1일차·스키마 10 이하면 null(0과 구분한다).</summary>
+        public int? YesterdayIncome => yesterdayIncome;
+        /// <summary>일차 시작까지 찾은 단서(찾은 순서). 없으면 빈 목록.</summary>
+        public IReadOnlyList<ClueRecord> Clues => clues ?? Array.Empty<ClueRecord>();
+        /// <summary>일차 시작까지 얻은 적 있는 던전 재료 이름. 스키마 10 이하면 그 저장의 재료 재고 중 수량 1 이상인 것.</summary>
+        public IReadOnlyList<string> SeenMaterials => SchemaVersion < 11 ? HeldMaterials() : (IReadOnlyList<string>)(seenMaterials ?? Array.Empty<string>());
+        /// <summary>가진 좌석 수. 없으면 null(시작 좌석 수로 연다). 좌석 구매 전에는 쓰지 않는다.</summary>
+        public int? Seats => seats;
+        /// <summary>가진 소품 id. 없으면 빈 목록. 소품 구매 전에는 쓰지 않는다.</summary>
+        public IReadOnlyList<string> Props => props ?? Array.Empty<string>();
 
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
@@ -121,7 +144,8 @@ namespace DOB.Systems
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
             IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
-            int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null)
+            int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null, int? yesterdayIncome = null, IEnumerable<ClueRecord> clues = null,
+            IEnumerable<string> seenMaterials = null, int? seats = null, IEnumerable<string> props = null)
         {
             if (day < 1) throw new ArgumentOutOfRangeException(nameof(day));
             if (gold < 0) throw new ArgumentOutOfRangeException(nameof(gold));
@@ -143,8 +167,13 @@ namespace DOB.Systems
             this.daySeed = daySeed;
             this.progress = progress;
             this.guestbook = guestbook == null ? null : new List<GuestbookProgress>(guestbook).ToArray();
+            this.yesterdayIncome = yesterdayIncome;
+            this.clues = clues == null ? null : new List<ClueRecord>(clues).ToArray();
+            this.seenMaterials = seenMaterials == null ? null : new List<string>(seenMaterials).ToArray();
+            this.seats = seats;
+            this.props = props == null ? null : new List<string>(props).ToArray();
             if (!ContentIsValid(knownSpices, knownRecipes))
-                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피 또는 방명록이 올바르지 않습니다.");
+                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피, 방명록, 수입, 단서, 얻은 재료, 좌석 또는 소품이 올바르지 않습니다.");
         }
 
         /// <param name="knownSpices">시장 기준의 양념 id. null이면 id 검사를 건너뛴다.</param>
@@ -170,10 +199,12 @@ namespace DOB.Systems
             foreach (var entry in Guestbook)
                 if (entry == null || string.IsNullOrEmpty(entry.GuestId) || string.IsNullOrEmpty(entry.VisitId))
                     return false;
+            if (yesterdayIncome < 0 || seats < 0 || !CluesAreValid(Clues) || !NamesAreValid(seenMaterials) || !NamesAreValid(props))
+                return false;
             var guestIds = new HashSet<string>();
             foreach (var guest in Guests)
                 if (guest == null || string.IsNullOrEmpty(guest.GuestId) || !guestIds.Add(guest.GuestId) ||
-                    string.IsNullOrEmpty(guest.Name) || guest.Affinity < 0 || guest.ReturnDay < 1)
+                    string.IsNullOrEmpty(guest.Name) || guest.Affinity < 0 || guest.ReturnDay < 1 || guest.Visits < 0)
                     return false;
             var affinityVisits = new HashSet<string>();
             foreach (var affinity in VisitAffinities)
@@ -258,6 +289,37 @@ namespace DOB.Systems
                     knownSpices != null && !knownSpices.Contains(spice.Id))
                     return false;
             return true;
+        }
+
+        /// <summary>단서 목록이 올바른지: 항목이 있고 손님 ID와 단서 구분 이름이 비지 않았다. 진행의 단서도 같은 기준으로 검사한다.</summary>
+        internal static bool CluesAreValid(IEnumerable<ClueRecord> list)
+        {
+            foreach (var clue in list)
+                if (clue == null || string.IsNullOrEmpty(clue.GuestId) || string.IsNullOrEmpty(clue.Key))
+                    return false;
+            return true;
+        }
+
+        // 얻은 재료·소품 이름은 비거나 겹치지 않아야 한다. 칸이 없으면(null) 통과한다.
+        private static bool NamesAreValid(IEnumerable<string> names)
+        {
+            if (names == null)
+                return true;
+            var seen = new HashSet<string>();
+            foreach (string name in names)
+                if (string.IsNullOrEmpty(name) || !seen.Add(name))
+                    return false;
+            return true;
+        }
+
+        // 스키마 10 이하의 얻은 적 있는 재료: 그때 가진 재료(수량 1 이상).
+        private IReadOnlyList<string> HeldMaterials()
+        {
+            var held = new List<string>();
+            foreach (var material in Materials)
+                if (material != null && material.Count > 0 && !held.Contains(material.Id))
+                    held.Add(material.Id);
+            return held;
         }
 
         /// <summary>파일 이름이자 저장 데이터의 slot 값. 수동 1번은 이전 수동 저장과 같은 "manual"이다.</summary>

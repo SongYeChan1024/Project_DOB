@@ -101,6 +101,9 @@ namespace DOB.Manager
         private IReadOnlyList<string> dayStartRecipes;
         // 일차 시작의 화구 수(수동 저장의 일차 시작 스냅샷용). 준비 단계에서 산 화구는 진행(DayProgress)에 남는다.
         private int dayStartBurners;
+        // 일차 시작의 좌석 수·소품(스키마 11). 💡 좌석·소품 구매(PR 3b) 전이라 저장의 값, 없으면 식당 배치의 시작 좌석 수와 빈 목록을 그대로 다음 저장에 넘긴다.
+        private int? dayStartSeats;
+        private IReadOnlyList<string> dayStartProps = Array.Empty<string>();
         // 수동 저장을 불러와 확정 보고를 다시 반영하는 동안에는 효과음을 내지 않는다.
         private bool restoring;
         // 수동 저장이 일차 시작 상태를 그대로 다시 쓰도록 보관한다. 새 게임이면 null.
@@ -184,6 +187,8 @@ namespace DOB.Manager
             kitchenManager.ConnectRestaurant(restaurant);
             dayStartRecipes = kitchenManager.Unlocked;
             dayStartBurners = kitchenManager.OwnedBurners;
+            dayStartSeats = start?.Seats ?? (restaurant ? restaurant.SeatCount : (int?)null);
+            dayStartProps = start?.Props ?? Array.Empty<string>();
             saveManager = GetComponent<SaveManager>();
             if (!saveManager) saveManager = gameObject.AddComponent<SaveManager>();
             saveManager.Begin(store);
@@ -277,7 +282,8 @@ namespace DOB.Manager
                     throw new IOException("영업 정산을 저장하지 못했습니다.");
                 var next = saveManager.Settled;
                 saves.SavePreparation(FirstServiceSaveSlot.Manual, next.Day, next.Gold, next.Spices, next.Materials, next.PendingReports,
-                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex, next.Guestbook);
+                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex, next.Guestbook,
+                    next.YesterdayIncome, next.Clues, next.SeenMaterials, next.Seats, next.Props);
                 return;
             }
             SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress(), manualIndex);
@@ -285,9 +291,11 @@ namespace DOB.Manager
 
         // 금화·양념·재료·미처리 보고·전날 호감·입소문 인원·층 진행은 일차 시작 스냅샷의 값을 쓴다. 아침에 이미 받은 전리품은 진행의 확정 보고로 남겨,
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
+        // 어제 번 금화·찾은 단서·얻은 적 있는 재료도 일차 시작 값이다. 그날 수입·그날 찾은 단서는 진행에 따로 담는다.
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
-            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook);
+            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook,
+            dayStart?.YesterdayIncome, dayStart?.Clues, dayStart?.SeenMaterials, dayStartSeats, dayStartProps);
 
         private DayProgress CaptureProgress()
         {
@@ -407,7 +415,8 @@ namespace DOB.Manager
                 var reports = settlement.SettledResults(relationship.FindGuest);
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
-                    nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive());
+                    nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),
+                    seats: dayStartSeats, props: dayStartProps);
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

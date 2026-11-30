@@ -1,6 +1,7 @@
 // 슬롯별 JSON을 같은 디렉터리의 임시 파일에 완전히 쓴 후 교체한다. 손상된 원본은 직전 백업으로 읽는다.
 // 정산은 쓰기 잠금 안에서 저장 일차를 다시 읽고, 아직 처리하지 않은 방문일의 지급 후 상태만 기록한다.
 // 스냅샷에는 양념·던전 재료 재고, 다음 아침의 미처리 귀환 보고, 전날 방문 호감과 입소문 추가 인원, 손님 명부와 일차 시드, 층 진행이 함께 들어간다 (FirstServiceSaveData).
+// 스키마 11부터 어제 번 금화·찾은 단서·얻은 적 있는 재료·가진 좌석 수·가진 소품도 함께 들어간다. 정산은 그날 수입을 다음 일차의 어제 번 금화로 쓴다.
 // 슬롯은 자동 1개 + 수동 N개(SO_Save, 3칸)다 (2026-11-29). 자동 저장·정산은 자동 슬롯만 쓰고, 수동 번호를 받은 저장만 그 수동 슬롯을 쓴다.
 // 이어하기(TryLoadLatest)는 자동과 모든 수동 슬롯 중 저장 시각이 가장 늦은 것을 고른다(같으면 수동 우선). 데모 완료 슬롯은 고르지 않는다.
 // SO_Save가 없거나 값이 잘못되면 수동 슬롯은 1개(이전 동작)로 본다.
@@ -58,26 +59,33 @@ namespace DOB.Systems
 
         /// <summary>일차 시작 스냅샷을 쓴다. 재료·미처리 귀환 보고·전날 방문 호감을 생략하면 비어 있는 것으로,
         /// 입소문 추가 인원을 생략하면 0으로 저장한다. unlockedRecipes는 열린 레시피 id다. progress를 주면 수동 저장을 누른 시점의 진행을 함께 쓴다.
-        /// manualIndex는 수동 슬롯 번호(1 ~ ManualSlotCount)이며, 다른 슬롯이면 무시한다.</summary>
+        /// manualIndex는 수동 슬롯 번호(1 ~ ManualSlotCount)이며, 다른 슬롯이면 무시한다.
+        /// yesterdayIncome·clues·seenMaterials·seats·props는 스키마 11 칸이며 생략하면 없음·빈 목록으로 쓴다.</summary>
         public FirstServiceSaveData SavePreparation(FirstServiceSaveSlot slot, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials = null, IEnumerable<VisitResult> pendingReports = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null,
+            int? yesterdayIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
+            IEnumerable<string> props = null)
         {
             if (slot == FirstServiceSaveSlot.Manual && !IsManualIndex(manualIndex)) throw new ArgumentOutOfRangeException(nameof(manualIndex));
             lock (WriteGate)
             using (LockDirectory())
-                return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, guestbook);
+                return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, guestbook,
+                    yesterdayIncome, clues, seenMaterials, seats, props);
         }
 
         /// <summary>수입 대신 지급이 끝난 절대 잔액·재고와 그날의 방문 결과·방문 호감, 다음 영업의 입소문 추가 인원을 받아
-        /// 다음 일차 시작으로 쓴다. 같은 날의 두 번째 호출은 기존 저장본을 반환한다.</summary>
+        /// 다음 일차 시작으로 쓴다. 같은 날의 두 번째 호출은 기존 저장본을 반환한다.
+        /// todaysIncome은 그날 서빙 수입이며 다음 일차의 어제 번 금화로 쓴다.</summary>
         public FirstServiceSaveData SettleDay(int completedDay, int goldAfterPayment, IEnumerable<MaterialCount> spicesAfterService,
             IEnumerable<MaterialCount> materialsAfterReports = null, IEnumerable<VisitResult> visitResults = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, FloorProgressState floors = null,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null,
+            int? todaysIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
+            IEnumerable<string> props = null)
         {
             if (completedDay < 1 || completedDay == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(completedDay));
             lock (WriteGate)
@@ -86,7 +94,8 @@ namespace DOB.Systems
                 if (TryLoad(FirstServiceSaveSlot.Auto, out var previous) && previous.Day > completedDay)
                     return previous;
                 return Write(FirstServiceSaveSlot.Auto, 1, completedDay + 1, goldAfterPayment, spicesAfterService,
-                    materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners, guestbook);
+                    materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners, guestbook,
+                    todaysIncome, clues, seenMaterials, seats, props);
             }
         }
 
@@ -128,13 +137,15 @@ namespace DOB.Systems
         private FirstServiceSaveData Write(FirstServiceSaveSlot slot, int manualIndex, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> pendingReports,
             IEnumerable<VisitAffinity> visitAffinities, int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? daySeed,
-            DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners, IEnumerable<GuestbookProgress> guestbook = null)
+            DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners, IEnumerable<GuestbookProgress> guestbook,
+            int? yesterdayIncome, IEnumerable<ClueRecord> clues, IEnumerable<string> seenMaterials, int? seats, IEnumerable<string> props)
         {
             DateTime timestamp = DateTime.UtcNow;
             if (TryLoadLatest(out var latest) && timestamp <= latest.SavedAtUtc && latest.SavedAtUtc < DateTime.MaxValue)
                 timestamp = latest.SavedAtUtc.AddTicks(1);
             var data = new FirstServiceSaveData(slot, day, gold, spices, timestamp, materials, pendingReports,
-                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex, guestbook);
+                visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex, guestbook,
+                yesterdayIncome, clues, seenMaterials, seats, props);
             string path = SlotPath(slot, manualIndex);
             string backup = path + ".bak";
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

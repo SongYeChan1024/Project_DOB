@@ -9,6 +9,7 @@
 //   Settle(값들)  — 이미 정산했으면 그 결과를 그대로 돌려준다. 새 흐름(새 게임·수동 슬롯으로 시작)이면 자동 슬롯에
 //                   다음 일차를 바로 쓰고, 아니면 저장소의 멱등 SettleDay에 맡긴다(같은 날 두 번째 정산은 기존 저장본).
 //                   파일 오류는 호출자에게 전달하고 결과를 남기지 않아 다음 마감 확인 때 다시 시도한다.
+//                   스키마 11: 그날 수입을 다음 일차의 어제 번 금화로, 찾은 단서·얻은 적 있는 재료·좌석 수·소품을 그대로 싣는다.
 // 일차 시작·수동 저장·데모 완료 슬롯 쓰기는 아직 GameManager가 저장소에 직접 요청한다.
 // =====================================================================
 using System;
@@ -36,10 +37,15 @@ namespace DOB.Manager
         }
 
         /// <summary>마감 정산을 자동 슬롯에 한 번 쓴다. 이미 썼으면 그 결과. 파일 오류는 그대로 던진다.</summary>
+        /// <param name="todaysIncome">그날 서빙 수입(금). 다음 일차의 어제 번 금화가 된다.</param>
+        /// <param name="seats">가진 좌석 수. 좌석 구매 전에는 호출자가 시작 좌석 수를 넘긴다.</param>
+        /// <param name="props">가진 소품 id. 소품 구매 전에는 빈 목록.</param>
         public FirstServiceSaveData Settle(bool startsNewTimeline, int completedDay, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> reports, IEnumerable<VisitAffinity> affinities,
             int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? nextDaySeed, FloorProgressState floors,
-            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null)
+            IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null,
+            int? todaysIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
+            IEnumerable<string> props = null)
         {
             if (Settled != null)
                 return Settled;
@@ -47,8 +53,10 @@ namespace DOB.Manager
                 throw new InvalidOperationException("Begin 전에는 정산할 수 없습니다.");
             Settled = startsNewTimeline
                 ? store.SavePreparation(FirstServiceSaveSlot.Auto, checked(completedDay + 1), gold, spices, materials, reports,
-                    affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners, guestbook: guestbook)
-                : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners, guestbook);
+                    affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners, guestbook: guestbook,
+                    yesterdayIncome: todaysIncome, clues: clues, seenMaterials: seenMaterials, seats: seats, props: props)
+                : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners, guestbook,
+                    todaysIncome, clues, seenMaterials, seats, props);
             return Settled;
         }
     }
