@@ -15,6 +15,7 @@
 // =====================================================================
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DOB.Define;
 using DOB.Systems;
 using DOB.UI;
@@ -31,6 +32,8 @@ namespace DOB.Manager
         private readonly GuestbookView guestbookView;
         private readonly Func<(int Gold, int GarlicStock)> stock;
         private readonly List<GuestbookLineData> lines = new List<GuestbookLineData>();
+        // 방명록을 이미 쓴 손님 (오래된 글부터 훑어 처음 나온 글은 첫 방문, 그 뒤는 재방문). 단골은 🔴 기준값이 정해지면 나눈다
+        private readonly HashSet<string> writers = new HashSet<string>();
 
         /// <param name="stock">화면에 보일 현재 금화·재고. 값의 소유자(주방)에게서 읽는다.</param>
         public DayFlowPresenter(DayCycle cycle, GuestbookLog guestbook, MorningReportView report, PreparationView preparation,
@@ -56,6 +59,8 @@ namespace DOB.Manager
         private void OnPhaseChanged(DayPhase phase)
         {
             var (gold, garlic) = stock();
+            // 보고 · 엔딩 화면 위로 영업 HUD가 비치지 않게 한다 (홍준우 2026-11-30, #77 사후 확인)
+            UIManager.IsDayScreenShown = phase is DayPhase.MorningReport or DayPhase.DemoEnding;
             if (phase == DayPhase.MorningReport) report.Show(new MorningReportData(cycle.Day, gold, garlic));
             else report.Hide();
             if (phase == DayPhase.Preparation) preparation.Show(new PreparationData(cycle.Day, gold, garlic));
@@ -72,18 +77,28 @@ namespace DOB.Manager
         public void ShowGuestbook()
         {
             lines.Clear();
+            writers.Clear();
             foreach (var entry in guestbook.Past)
-                lines.Add(new GuestbookLineData(entry.GuestName, entry.Line));
+                lines.Add(Line(entry.GuestId, entry.GuestName, entry.Line, entry.Day ?? 0, !writers.Add(entry.GuestId)));
             foreach (var entry in guestbook.Entries)
                 if (entry.IsComplete)
-                    lines.Add(new GuestbookLineData(entry.GuestName, entry.Line));
+                    lines.Add(Line(entry.GuestId, entry.GuestName, entry.Line, cycle.Day, !writers.Add(entry.GuestId)));
             guestbookView.Show(lines);
+        }
+
+        // 이름에 마우스를 올리면 보일 종족 · 직업 · 누적 호감 (명부에 있는 손님만. 오늘 처음 온 손님은 마감 정산 전까지 이름만)
+        private static GuestbookLineData Line(string guestId, string name, string line, int day, bool returning)
+        {
+            var record = UIManager.Relationship ? UIManager.Relationship.FindGuest(guestId) : null;
+            string raceJob = record == null ? null : string.Join(" · ", new[] { record.Race, record.Job }.Where(s => !string.IsNullOrEmpty(s)));
+            return new GuestbookLineData(name, line, day, string.IsNullOrEmpty(raceJob) ? null : raceJob, record?.Affinity ?? -1, returning);
         }
 
         public void Dispose()
         {
             cycle.PhaseChanged -= OnPhaseChanged;
             UIManager.StartBusinessRequested -= OnStartRequested;
+            UIManager.IsDayScreenShown = false;
             // 씬 종료 중이면 화면이 먼저 파괴됐을 수 있다.
             if (report) { report.Confirmed -= OnReportConfirmed; report.Hide(); }
             if (preparation) { preparation.StartRequested -= OnStartRequested; preparation.Hide(); }

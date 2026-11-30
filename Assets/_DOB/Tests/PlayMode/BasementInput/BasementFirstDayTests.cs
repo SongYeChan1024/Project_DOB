@@ -237,6 +237,8 @@ namespace DOB.Tests
             // 2일차는 아침보고 → 준비 → 영업 순서로 열리고, 영업 전에는 손님이 들어오지 않는다.
             var game = BasementComposition.Current.Game;
             Assert.That(game.Phase, Is.EqualTo(DOB.Define.DayPhase.MorningReport));
+            yield return null;
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<DOB.UI.ServiceHudView>().GetComponent<CanvasGroup>().alpha, Is.Zero, "아침 보고 위로 영업 HUD가 비치지 않는다");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().enabled, Is.False);
             // 어제의 방문이 오늘 아침의 미처리 귀환 보고로 넘어오고, 보고가 끝나면 전리품이 한 번 반영된다.
             var settlement = UnityEngine.Object.FindAnyObjectByType<SettlementManager>();

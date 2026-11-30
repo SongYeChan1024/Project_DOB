@@ -118,14 +118,17 @@ namespace DOB.Systems
         [DataMember(Name = "guestName")] public string GuestName { get; private set; }
         [DataMember(Name = "line")] public string Line { get; private set; }
         [DataMember(Name = "remainingSeconds")] public float RemainingSeconds { get; private set; }
+        /// <summary>글을 쓴 일차. 마감 정산이 넘기는 지난 글에만 있고, 이 값이 생기기 전 저장이면 null (방명록이 일차 없이 보인다).</summary>
+        [DataMember(Name = "day", EmitDefaultValue = false)] public int? Day { get; private set; }
 
-        public GuestbookProgress(string guestId, string visitId, string guestName, string line, float remainingSeconds)
+        public GuestbookProgress(string guestId, string visitId, string guestName, string line, float remainingSeconds, int? day = null)
         {
             GuestId = guestId;
             VisitId = visitId;
             GuestName = guestName;
             Line = line;
             RemainingSeconds = remainingSeconds;
+            Day = day;
         }
     }
 
