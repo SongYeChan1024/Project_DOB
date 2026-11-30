@@ -187,6 +187,8 @@ namespace DOB.Manager
             startDay = start?.Day ?? 1;
 
             service.ConnectHud(hud.Guidance, hud.Dialogue, startDay);
+            // 왼쪽 「지금 할 일」 안내 메모는 0일차 튜토리얼에서만 보인다. 1일차부터는 숨기고 글자만 계속 채운다 (홍준우 2026-11-30)
+            hud.Guidance.transform.parent.gameObject.SetActive(startDay <= 0);
             dayHud = hud;
             kitchen.ConnectHud(hud);
             settleButton = hud.Settle;

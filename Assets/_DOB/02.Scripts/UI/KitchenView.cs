@@ -90,6 +90,8 @@ namespace DOB.UI
         [SerializeField] private TMP_Text cookLabel;
         [SerializeField] private Image cookIcon;
         [SerializeField] private Button closeButton;
+        /// <summary>레시피 책 열기 (수첩의 레시피 면을 그대로 연다).</summary>
+        [SerializeField] private Button recipeButton;
 
         private readonly List<GameObject> spawned = new List<GameObject>();
         private Coroutine fade;
@@ -121,6 +123,7 @@ namespace DOB.UI
         /// <summary>조리 시작 (비어 있을 때) 또는 접시 들기 (완성일 때).</summary>
         public event Action CookClicked;
         public event Action CloseClicked;
+        public event Action RecipeClicked;
 
         private void Awake()
         {
@@ -134,6 +137,7 @@ namespace DOB.UI
             spiceSlot.onClick.AddListener(() => SpiceSlotClicked?.Invoke());
             cookButton.onClick.AddListener(() => CookClicked?.Invoke());
             closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
+            if (recipeButton) recipeButton.onClick.AddListener(() => RecipeClicked?.Invoke());
             content.alpha = 0f;
             content.gameObject.SetActive(false);
         }

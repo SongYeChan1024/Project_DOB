@@ -50,6 +50,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections;
+using DOB.Define;
 using DOB.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -210,7 +211,13 @@ namespace DOB.Manager
         {
             instance = null;
             StartBusinessRequested = null;
+            // 도메인 재로드 없이 다시 실행해도 한 번만 구독되게 뺐다가 넣는다
+            ButtonFeel.Pressed -= PlayButtonSound;
+            ButtonFeel.Pressed += PlayButtonSound;
         }
+
+        // 버튼 누름 효과음 (#76 홍준우 3). 클립은 SO_SoundCatalog의 ButtonPressed 칸에 넣는다
+        private static void PlayButtonSound() => SoundManager.Play(SoundCue.ButtonPressed);
 
         // =================================================================
         // 준비 화면 (홍준우)
