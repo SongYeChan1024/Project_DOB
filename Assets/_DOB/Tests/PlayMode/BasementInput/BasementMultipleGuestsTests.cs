@@ -109,7 +109,7 @@ namespace DOB.Tests
             yield return Until(() => roster.Find(waitedOut.VisitId).End == ServiceVisitEnd.WaitedOut, "세 번째 손님 대기 이탈");
             yield return Until(() => !waitedOut.gameObject.activeSelf, "대기 이탈한 손님이 문으로 나감");
 
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "방명록 완성 후 마감");
+            yield return Until(() => ClosingReached(), "방명록 완성 후 마감");
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Closing));
             Assert.That(roster.AllEnded, Is.True);
             Assert.That(roster.Find(served.VisitId).End, Is.EqualTo(ServiceVisitEnd.Dispatched));
@@ -143,8 +143,8 @@ namespace DOB.Tests
             yield return CookAndServe(s, second);
             Assert.That(s.Kitchen.GarlicStock, Is.Zero, "두 주문이 마늘 2개를 나눠 쓴다");
             Assert.That(s.Guests.Roster.ServedGuestCount, Is.EqualTo(2));
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "두 손님 파견 후 마감");
-            yield return Click("SettleDay");
+            yield return Until(() => ClosingReached(), "두 손님 파견 후 마감");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
             var reports = Object.FindAnyObjectByType<SettlementManager>().Reports;
             CollectionAssert.AreEquivalent(new[] { first.VisitId, second.VisitId }, reports.Select(r => r.VisitId).ToArray(),
@@ -209,7 +209,7 @@ namespace DOB.Tests
                 yield return GreetAndSeat(s, agents[i], seats[i]);
                 yield return CookAndServe(s, agents[i]);
             }
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "세 손님 파견 후 마감");
+            yield return Until(() => ClosingReached(), "세 손님 파견 후 마감");
 
             var grades = Object.FindAnyObjectByType<SettlementManager>().TodayResults.Select(r => r.Grade).ToArray();
             Assert.That(grades.Length, Is.EqualTo(3));
@@ -220,7 +220,7 @@ namespace DOB.Tests
             int expected = AffinityJudge.ExtraGuests(rules, sum, 3);
             Assert.That(expected, Is.GreaterThanOrEqualTo(2), "방문 최대 4 × 3명 = 12점, 방문당 3점 이상이면 75% 문턱까지 도달");
 
-            yield return Click("SettleDay");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
             var relationship = Object.FindAnyObjectByType<RelationshipManager>();
             Assert.That(relationship.WordOfMouthBonus, Is.EqualTo(expected));
@@ -264,8 +264,8 @@ namespace DOB.Tests
                 yield return Click("SendHomeButton");
                 yield return Click("YesButton");
             }
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "모두 돌려보낸 뒤 마감");
-            yield return Click("SettleDay");
+            yield return Until(() => ClosingReached(), "모두 돌려보낸 뒤 마감");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "2일차 로드");
             var relationship = Object.FindAnyObjectByType<RelationshipManager>();
             Assert.That(relationship.YesterdayAffinities.Count, Is.EqualTo(2), "돌려보낸 방문도 기록은 남는다");
@@ -385,7 +385,7 @@ namespace DOB.Tests
             Assert.That(s.Service.TryInteract(), Is.True, "접시 들기");
             Place(s.Player, s.Service.SeatOf(visits[1]).position);
             Assert.That(s.Service.TryInteract(), Is.True, "서빙");
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            yield return Until(() => ClosingReached(), "마감");
             CollectionAssert.AreEquivalent(visits, Object.FindAnyObjectByType<SettlementManager>().TodayResults.Select(r => r.VisitId));
             Assert.That(s.Guests.Roster.ServedGuestCount, Is.EqualTo(2));
         }
@@ -458,8 +458,8 @@ namespace DOB.Tests
             yield return CookAndServe(s, s.Guests.Agents[0]);
             int goldAfterService = economy.Gold;
             Assert.That(goldAfterService, Is.GreaterThan(55));
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
-            yield return Click("SettleDay");
+            yield return Until(() => ClosingReached(), "마감");
+            yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(3), "3일차");
 
             Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var next), Is.True);
@@ -535,7 +535,7 @@ namespace DOB.Tests
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
             yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
             yield return CookAndServe(s, s.Guests.Agents[0]);
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
+            yield return Until(() => ClosingReached(), "마감");
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Closing));
             yield return Press(Key.Escape);
             yield return Click("Save");
@@ -554,8 +554,8 @@ namespace DOB.Tests
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
             yield return GreetAndSeat(s, s.Guests.Agents[0], 0);
             yield return CookAndServe(s, s.Guests.Agents[0]);
-            yield return Until(() => s.Hud.Settle.IsInteractable(), "마감");
-            yield return Click("SettleDay");
+            yield return Until(() => ClosingReached(), "마감");
+            yield return EndDayByGuestbook();
         }
 
         [UnityTest]

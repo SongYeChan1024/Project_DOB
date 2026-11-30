@@ -9,7 +9,7 @@
 //          GameManager (GuestsComingToday·KnownGuestNames를 GuestManager에, Guests를 저장에 넘김), 화면 연결(FindGuest, 홍준우 인계)
 // 의사코드:
 //   SetupError — 기준이 없거나 Validate가 오류를 내면 그 설명. GameManager.Prepare가 실패한다.
-//   BeginDay — 그날의 방명록을 새로 열고, 스냅샷의 전날 방문 호감 기록·입소문 추가 인원을 보관한다. 오늘 정산 결과를 비운다.
+//   BeginDay — 그날의 방명록을 새로 열어 스냅샷의 지난 방명록 글을 넘기고, 스냅샷의 전날 방문 호감 기록·입소문 추가 인원을 보관한다. 오늘 정산 결과를 비운다.
 //     스냅샷의 명부로 GuestLedger를 새로 열고 오늘 일차를 기억한다.
 //   RecordMeal — 서빙이 끝난 방문의 글을 등록한다. 방명록이 열리지 않았거나 중복 방문이면 false.
 //   Tick — 정지 중이 아닐 때 GameManager가 넘긴 시간만큼 글 작성을 진행한다.
@@ -77,11 +77,11 @@ namespace DOB.Manager
         /// <summary>그날의 방명록을 열고 일차 시작 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부를 받는다. 작성 시간은 DayCycleSettings 기준값(초).</summary>
         /// <param name="serviceDay">오늘 일차. 1 이상.</param>
         public void BeginDay(float guestbookWriteSeconds, IReadOnlyList<VisitAffinity> yesterdayAffinities = null, int wordOfMouthBonus = 0,
-            IEnumerable<GuestRecord> savedGuests = null, int serviceDay = 1)
+            IEnumerable<GuestRecord> savedGuests = null, int serviceDay = 1, IEnumerable<GuestbookProgress> pastGuestbook = null)
         {
             ledger = new GuestLedger(savedGuests, Resources.Load<TasteRules>(TasteRules.ResourceName));
             day = serviceDay;
-            Guestbook = new GuestbookLog(guestbookWriteSeconds);
+            Guestbook = new GuestbookLog(guestbookWriteSeconds, pastGuestbook);
             YesterdayAffinities = yesterdayAffinities ?? Array.Empty<VisitAffinity>();
             WordOfMouthBonus = wordOfMouthBonus;
             settledAffinities = null;

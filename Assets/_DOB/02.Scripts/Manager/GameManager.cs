@@ -36,8 +36,9 @@
 //   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
 //              같은 Δ(사유가 하나라도 있으면 0)로 방명록 작성·조리 시간과, 영업 중이면 명단의 입장·대기를 흘린다.
 //              💡 영업 시간 제한은 없다.
-//              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
-//              마감 확인 버튼은 마감 단계에서만 누를 수 있다.
+//              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되고 마지막 손님이 계단·문 밖으로 나가면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
+//              (김언호 2026-11-30) 마감 확인 버튼은 쓰지 않는다. 마감 단계에 플레이어가 방명록을 E로 열어 보고 닫으면 Settle로 하루를 마무리한다.
+//              순서: 마지막 손님 나감 → 방명록 확인 → 다음 날 아침 귀환 보고(또는 데모 엔딩). 정산 저장이 실패하면 방명록을 다시 닫을 때 재시도한다.
 //   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
 //              지금 단계·확정한 보고·금화·마늘과, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
@@ -91,7 +92,6 @@ namespace DOB.Manager
         internal static DayCycleSettings SettingsOverride;
         private FirstServiceSaveStore saves;
         private BasementPauseMenu pauseMenu;
-        private Button settleButton;
         private bool newTimeline;
         // 마감 정산 저장과 그 결과를 소유한다. 씬에 없으면 하루를 열 때 붙인다.
         private SaveManager saveManager;
@@ -131,7 +131,17 @@ namespace DOB.Manager
         public bool IsReady { get; private set; }
 
         private DayCycleSettings Settings => SettingsOverride ? SettingsOverride : settings;
-        private bool AllVisitsEnded => guests.Roster != null && guests.Roster.AllEnded && relationship.Guestbook.AllComplete;
+        private bool AllVisitsEnded => guests.Roster != null && guests.Roster.AllEnded && relationship.Guestbook.AllComplete && AllGuestsGone;
+        // 마지막 손님이 계단·문에 닿아 사라진 뒤에야 마감한다.
+        private bool AllGuestsGone
+        {
+            get
+            {
+                foreach (var agent in guests.Agents)
+                    if (agent && agent.Move != GuestAgent.Movement.Gone) return false;
+                return true;
+            }
+        }
 
         /// <summary>로딩 화면이 떠 있는 동안 하루를 준비한다. 연결이 빠졌으면 아무것도 바꾸지 않고 false.</summary>
         public bool Prepare(FirstServiceSaveStore store, FirstServiceSaveData start, bool startsNewTimeline, BasementHud hud)
@@ -191,14 +201,14 @@ namespace DOB.Manager
             hud.Guidance.transform.parent.gameObject.SetActive(startDay <= 0);
             dayHud = hud;
             kitchen.ConnectHud(hud);
-            settleButton = hud.Settle;
-            settleButton.interactable = false;
-            settleButton.onClick.AddListener(Settle);
+            // shortcut: BasementUI 씬의 마감 확인 버튼 오브젝트는 남아 있어 숨긴다. 씬을 정리할 때 지운다.
+            if (hud.Settle) hud.Settle.gameObject.SetActive(false);
+            hud.Guestbook.Closed += Settle;
             kitchen.StartDay(economy, kitchenManager);
             kitchen.Served += RecordMeal;
             ConnectSignals(true);
 
-            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, startDay);
+            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, startDay, start?.Guestbook);
             daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
             guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
@@ -269,7 +279,7 @@ namespace DOB.Manager
                     throw new IOException("영업 정산을 저장하지 못했습니다.");
                 var next = saveManager.Settled;
                 saves.SavePreparation(FirstServiceSaveSlot.Manual, next.Day, next.Gold, next.Spices, next.Materials, next.PendingReports,
-                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex);
+                    next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex, next.Guestbook);
                 return;
             }
             SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress(), manualIndex);
@@ -279,7 +289,7 @@ namespace DOB.Manager
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
-            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex);
+            dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook);
 
         private DayProgress CaptureProgress()
         {
@@ -332,7 +342,7 @@ namespace DOB.Manager
                 Debug.LogError("[DOB] 수동 저장의 영업 진행을 모두 되살리지 못했습니다. 손님 후보·좌석 배치가 저장 때와 같은지 확인하세요.", this);
         }
 
-        /// <summary>마감 확인. 마감 단계에서만 정산을 저장(이미 했으면 재사용)하고, 서빙 인원이 기준 이상이면 데모 엔딩, 아니면 다음 일차로 진입한다.</summary>
+        /// <summary>마감 확인(방명록을 닫을 때 불린다). 마감 단계에서만 정산을 저장(이미 했으면 재사용)하고, 서빙 인원이 기준 이상이면 데모 엔딩, 아니면 다음 일차로 진입한다.</summary>
         public void Settle()
         {
             if (!IsReady || BasementComposition.IsEntering || cycle.Phase != DayPhase.Closing)
@@ -392,7 +402,7 @@ namespace DOB.Manager
                 var reports = settlement.SettledResults(relationship.FindGuest);
                 nextDaySeed = nextDaySeed ?? Guid.NewGuid().GetHashCode();
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
-                    nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners);
+                    nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive());
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -495,8 +505,6 @@ namespace DOB.Manager
                     SaveSettlement();
             }
 
-            if (settleButton)
-                settleButton.interactable = cycle.Phase == DayPhase.Closing && !paused;
         }
 
         private void OnDisable()
@@ -511,7 +519,7 @@ namespace DOB.Manager
             returnReport = null;
             UIManager.DisconnectEconomy(economy);
             UIManager.DisconnectDay(settlement);
-            if (settleButton) settleButton.onClick.RemoveListener(Settle);
+            if (dayHud && dayHud.Guestbook) dayHud.Guestbook.Closed -= Settle;
             if (pauseMenu) pauseMenu.SaveRequested -= SaveManual;
             if (kitchen) kitchen.enabled = false;
             if (service)
