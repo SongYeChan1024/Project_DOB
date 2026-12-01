@@ -7,7 +7,7 @@
 // 상태   : 고른 개수(장바구니)만 가진다. 화면을 다시 열거나 결제가 끝나면 비운다.
 //
 // 의사코드
-// [보이기]  양념마다 줄을 만들고 살 개수 0으로 시작한다
+// [보이기]  양념마다 줄을 만들고 살 개수 0으로 시작한다. 오늘의 소식이 없으면 「오늘은 별다른 소식이 없어요」를 흐리게
 // [-/+]     0 아래로 내려가지 않는다. 합계가 가진 금화를 넘는 [+]는 더하지 않고 「금화가 모자라요」와 함께 지갑 숫자를 흔든다
 // [결제]    고른 게 있을 때만 누를 수 있다. 누르면 (양념 id → 개수) 목록을 알린다
 // [결제 뒤]  (시안 16 ②) 다시 그려질 때 금화가 줄었으면 지갑 숫자가 하나씩 줄고 −N이 떠오르며, 보유가 늘어난 양념 숫자가 톡
@@ -72,7 +72,8 @@ namespace DOB.UI
             data = viewData;
             cart.Clear();
             ShowNotice(null);
-            newsText.text = string.IsNullOrEmpty(data.news) ? string.Empty : "오늘의 소식: " + data.news;
+            // 이변이 없는 날(#114)도 소식 자리가 비지 않게 흐린 한 줄을 둔다 (💡 문구. 「오늘의 소식」 머리말은 이변 날에만)
+            newsText.text = string.IsNullOrEmpty(data.news) ? "<color=#8A7055>오늘은 별다른 소식이 없어요</color>" : "오늘의 소식: " + data.news;
             goldText.text = data.gold.ToString();
 
             foreach (var row in rows)
