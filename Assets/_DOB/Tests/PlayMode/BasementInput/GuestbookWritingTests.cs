@@ -75,9 +75,20 @@ namespace DOB.Tests
 
             yield return Until(() => guest.Move == GuestAgent.Movement.Writing, "방명록 앞에 섬");
             var book = s.Layout.Guestbook.position;
-            float stop = (float)typeof(FirstGuestService).GetField("guestbookStandDistance", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s.Service);
-            Assert.That(FlatDistance(guest.transform.position, book), Is.EqualTo(stop).Within(0.01f), "방명록 물건 앞 멈춤 거리");
-            Assert.That(guest.transform.position.y, Is.EqualTo(s.Layout.GroundedPivotY(0f)).Within(0.001f), "식당 바닥에 선다");
+            var stand = s.Layout.GuestbookStand;
+            if (stand)
+            {
+                // Restaurant에 서는 기준점(LayoutAnchors/GuestbookStand)이 있으면 그 위치에 서서 기준점 앞쪽을 본다.
+                Assert.That(FlatDistance(guest.transform.position, stand.position), Is.LessThan(0.01f), "서는 기준점 위치");
+                Assert.That(guest.transform.position.y, Is.EqualTo(stand.position.y).Within(0.001f), "기준점 높이에 선다");
+                Assert.That(Vector3.Angle(guest.transform.forward, stand.forward), Is.LessThan(1f), "기준점 앞쪽을 바라본다");
+            }
+            else
+            {
+                float stop = (float)typeof(FirstGuestService).GetField("guestbookStandDistance", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s.Service);
+                Assert.That(FlatDistance(guest.transform.position, book), Is.EqualTo(stop).Within(0.01f), "방명록 물건 앞 멈춤 거리");
+                Assert.That(guest.transform.position.y, Is.EqualTo(s.Layout.GroundedPivotY(0f)).Within(0.001f), "식당 바닥에 선다");
+            }
             var toBook = book - guest.transform.position;
             toBook.y = 0f;
             Assert.That(Vector3.Angle(guest.transform.forward, toBook), Is.LessThan(1f), "방명록을 바라본다");
