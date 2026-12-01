@@ -34,7 +34,8 @@
 //   시작 — 현재 위치가 내비메시 투영점(경로 0번)에서 5cm 넘게 떨어져 있으면(의자 장애물 안에서 일어남) 0번부터, 아니면 1번부터 향한다.
 //   걷기 — 경로의 꺾이는 점을 차례로 향해 speed × dt만큼 걷고, 한 점에 닿고 남은 이동량은 다음 점으로 이어서 쓴다.
 //     마지막 점 다음은 목표 자체(의자처럼 내비메시 가장자리 바로 옆 목표까지 직선). 꺾이는 점의 높이는 목표 높이로 맞춘다(평평한 바닥).
-//   도착 — 지금처럼 위치가 목표와 정확히 같을 때 true. 회전은 실제로 움직인 방향, 움직이지 않았으면 다음 점 방향.
+//   도착 — 지금처럼 위치가 목표와 정확히 같을 때 true. 회전은 다음에 향할 점 방향, 그 점에 닿았으면 이번에 움직인 방향.
+//     (한 프레임 이동량만으로 방향을 정하면 프레임이 높을 때 이동량이 판단 기준보다 작아 회전하지 않았다.)
 using DOB.Systems;
 using UnityEngine;
 using UnityEngine.AI;
@@ -137,9 +138,13 @@ namespace DOB.Manager
             transform.position = position;
             var moved = position - start;
             moved.y = 0f;
-            var facing = moved.sqrMagnitude > 0.000001f ? moved : waypoint - position;
+            // 다음에 향할 점 쪽을 본다(한 프레임 이동량은 프레임이 높으면 아주 작아 방향 판단에 쓰지 않는다).
+            // 그 점에 이미 닿았으면(목표 도착) 이번에 움직인 방향을 본다.
+            var facing = waypoint - position;
             facing.y = 0f;
-            if (facing.sqrMagnitude > 0.0001f)
+            if (facing.sqrMagnitude < 0.0001f)
+                facing = moved;
+            if (facing.sqrMagnitude > 0.00000001f)
                 transform.rotation = Quaternion.LookRotation(facing);
             walkRatio = step > 0f ? Mathf.Clamp01(moved.magnitude / step) : 0f;
             walkMetersPerSecond = dt > 0f ? moved.magnitude / dt : 0f;
