@@ -118,7 +118,7 @@ namespace DOB.Manager
             if (!openSign) openSign = Named("OpenSign");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
-            // shortcut: Restaurant 씬에 GuestbookStand가 아직 없어 기준점이 없으면 손님은 방명록 물건 앞 거리(FirstGuestService)에서 멈춘다. 이기혁이 기준점을 두면 그 위치·방향을 쓴다.
+            // shortcut: Restaurant 씬에 GuestbookStand가 아직 없어 기준점이 없으면 손님은 방명록 물건의 앞면(회전) 쪽 거리(FirstGuestService)에서 멈춘다. 이기혁이 기준점을 두면 그 위치·방향을 쓴다.
             guestbookStand = transform.Find("GuestbookStand");
             if (!pickupCounter) pickupCounter = Named("PickupCounter");
             if (burnerVisuals.Length == 0) burnerVisuals = Numbered(null, "Stove_0");

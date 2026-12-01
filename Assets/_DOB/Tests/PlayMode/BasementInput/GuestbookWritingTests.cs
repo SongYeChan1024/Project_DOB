@@ -85,6 +85,11 @@ namespace DOB.Tests
             var book = s.Layout.Guestbook.position;
             float stop = (float)typeof(FirstGuestService).GetField("guestbookStandDistance", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s.Service);
             Assert.That(FlatDistance(guest.transform.position, book), Is.EqualTo(stop).Within(0.01f), "방명록 물건 앞 멈춤 거리");
+            var front = -s.Layout.Guestbook.forward;
+            front.y = 0f;
+            var fromBook = guest.transform.position - book;
+            fromBook.y = 0f;
+            Assert.That(Vector3.Angle(front, fromBook), Is.LessThan(5f), "방명록 앞면(물건 회전) 쪽에 선다");
             Assert.That(guest.transform.position.y, Is.EqualTo(s.Layout.GroundedPivotY(0f)).Within(0.001f), "식당 바닥에 선다");
             var toBook = book - guest.transform.position;
             toBook.y = 0f;
