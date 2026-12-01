@@ -107,7 +107,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 3419573879051359395, guid: ef5ee38c2cba5a04eb12b73921a9d822, type: 3}
       propertyPath: m_Name
-      value: Decor
+      value: UpgradeDecor
       objectReference: {fileID: 0}
     - target: {fileID: 8435252318523930323, guid: ef5ee38c2cba5a04eb12b73921a9d822, type: 3}
       propertyPath: m_LocalScale.x
