@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8808569018771788106}
   - component: {fileID: 5032581881467334874}
+  - component: {fileID: 2335785114965100634}
   m_Layer: 0
   m_Name: PF_Env_Armchair
   m_TagString: Untagged
@@ -54,6 +55,22 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.7199999, y: 0.95766586, z: 0.8355564}
   m_Center: {x: 0, y: 0.47883293, z: 0.000000029802322}
+--- !u!208 &2335785114965100634
+NavMeshObstacle:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6753974580084782744}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Shape: 1
+  m_Extents: {x: 0.35999995, y: 0.47883293, z: 0.4177782}
+  m_MoveThreshold: 0.1
+  m_Carve: 1
+  m_CarveOnlyStationary: 1
+  m_Center: {x: 0, y: 0.47883293, z: 0.000000029802322}
+  m_TimeToStationary: 0.5
 --- !u!1001 &3003723443670651091
 PrefabInstance:
   m_ObjectHideFlags: 0
