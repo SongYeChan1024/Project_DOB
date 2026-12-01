@@ -127,6 +127,8 @@ namespace DOB.UI
         /// 견본 자식: FaceRing(Image) · FaceRing/Mask/Face(Image) · Name · Sub · Grade(Image)/Text · Axes/AxisTemplate(Icon · Text) · Loot/LootTemplate(Icon · Count) · LootEmpty · Affection</summary>
         [SerializeField] private RectTransform ledgerRows;
         [SerializeField] private GameObject ledgerRowTemplate;
+        /// <summary>장부 아래 「▼ N명 더 있어요」. 아래로 가려진 손님이 있을 때만 보인다.</summary>
+        [SerializeField] private TMP_Text ledgerMore;
         /// <summary>「새로 알게 된 것」 카드: 새로 열린 층 · 수첩에 적은 위험 · 단골까지 · 오늘 손님.</summary>
         [SerializeField] private SettleCard cardFloor;
         [SerializeField] private SettleCard cardNotes;
@@ -286,6 +288,34 @@ namespace DOB.UI
                 affection.text = (g.affectionDelta > 0 ? "+" : "") + g.affectionDelta;
                 affection.color = g.affectionDelta < 0 ? shortColor : g.affectionDelta > 0 ? heldColor : new Color32(138, 112, 85, 255);
             }
+
+            // 맨 위부터 보이고, 스크롤할 때마다 아래에 남은 손님 수를 다시 센다
+            var scroll = ledgerRows.GetComponentInParent<ScrollRect>(true);
+            ledgerRows.anchoredPosition = new Vector2(ledgerRows.anchoredPosition.x, 0f);
+            if (scroll)
+            {
+                scroll.onValueChanged.RemoveListener(OnLedgerScrolled);
+                scroll.onValueChanged.AddListener(OnLedgerScrolled);
+            }
+            UpdateLedgerMore();
+        }
+
+        private void OnLedgerScrolled(Vector2 _) => UpdateLedgerMore();
+
+        // 의사코드: 한 화면에 들어가는 줄 수 = 장부 창 높이 ÷ 줄 높이, 위로 지나간 줄 수 = 스크롤 거리 ÷ 줄 높이
+        //           아래에 가려진 손님 = 전체 − 보이는 줄 − 지나간 줄. 0이면 숨긴다
+        //           (지운 줄은 이번 프레임까지 남아 있어 레이아웃 높이 대신 손님 수로 센다)
+        private void UpdateLedgerMore()
+        {
+            if (!ledgerMore) return;
+            var viewport = (RectTransform)ledgerRows.parent;
+            var rowLayout = ledgerRowTemplate.GetComponent<LayoutElement>();
+            float rowHeight = rowLayout && rowLayout.preferredHeight > 0 ? rowLayout.preferredHeight : ((RectTransform)ledgerRowTemplate.transform).rect.height;
+            int visible = Mathf.Max(1, Mathf.FloorToInt(viewport.rect.height / rowHeight + 0.01f));
+            int passed = Mathf.Max(0, Mathf.RoundToInt(ledgerRows.anchoredPosition.y / rowHeight));
+            int below = report.guests.Length - visible - passed;
+            ledgerMore.gameObject.SetActive(below > 0);
+            ledgerMore.text = $"▼ {below}명 더 있어요";
         }
 
         // 카드 네 칸: 값이 없으면 「없어요」를 흐리게

@@ -143,7 +143,8 @@ namespace DOB.UI
             goldBumpLeft = bumpSeconds;
             if (goldDelta)
             {
-                goldDelta.text = diff > 0 ? "+" + diff : "−" + (-diff);
+                // 글꼴에 − 기호(U+2212)가 없어 하이픈을 쓴다 (GoldCounter와 같음)
+                goldDelta.text = diff > 0 ? "+" + diff : "-" + (-diff);
                 goldDelta.color = diff > 0 ? gainColor : lossColor;
                 goldDelta.alpha = 1f;
                 deltaT = 0f;

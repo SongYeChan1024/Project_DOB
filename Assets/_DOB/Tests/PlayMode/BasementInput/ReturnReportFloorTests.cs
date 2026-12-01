@@ -152,6 +152,27 @@ namespace DOB.Tests
             Assert.That(ShowsText("새 손님"), Is.True, "오늘 손님 카드");
         }
 
+        // 손님이 장부 칸보다 많으면 「▼ N명 더 있어요」, 끝까지 내리면 사라진다
+        [UnityTest]
+        public IEnumerator TheLedgerSaysHowManyGuestsAreBelowUntilScrolledToTheEnd()
+        {
+            view.Show(new MorningReportData(3, 50, 0));
+            yield return null;
+            var guests = Enumerable.Range(0, 5).Select(i => new ReturnGuestData { guestId = "g" + i, visitId = "v" + i, name = "손님" + i }).ToArray();
+            view.ShowReport(new ReturnReportViewData { guests = guests, settlement = new DaySettlementData { day = 2 } });
+            yield return null;
+            screen.GetComponentsInChildren<Button>(true).Single(b => b.name == "OpenSettlement").onClick.Invoke();
+            yield return null;
+            yield return null;
+
+            var more = screen.transform.Find("Content/Settlement/Paper/Ledger/More");
+            Assert.That(more.gameObject.activeSelf, Is.True, "장부 칸(3줄)보다 손님이 많다");
+            Assert.That(more.GetComponent<TMP_Text>().text, Does.Contain("2명"));
+            screen.GetComponentsInChildren<ScrollRect>(true).Single(s => s.name == "Viewport").verticalNormalizedPosition = 0f;
+            yield return null;
+            Assert.That(more.gameObject.activeSelf, Is.False, "끝까지 내리면 숨는다");
+        }
+
         [UnityTest]
         public IEnumerator WithoutTheDayConnectionTheReportLeavesReportsUnconfirmed()
         {
