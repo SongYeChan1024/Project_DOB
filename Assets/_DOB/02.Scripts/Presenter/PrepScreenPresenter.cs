@@ -495,14 +495,15 @@ namespace DOB.Manager
         }
 
         // 기획 11장 레시피 표 (처음엔 기본 레시피 3개만 열림). id는 요리 그림 이름과 같게 (T_UI_Dish + id)
-        // 의사코드: 레시피북 = SO_Kitchen의 레시피(이름 · 재료 · 효과 · 기본가) + 열린 레시피(주방 쪽 UnlockedRecipes, 연결 전이면 시작 레시피)
+        // 의사코드: 레시피북 = SO_Kitchen의 레시피(이름 · 재료 · 효과 · 기본가) + 열린 레시피(요리 화면 계약의 UnlockedRecipes → 없으면(준비 단계)
+        //           주방 총괄 KitchenRules의 Unlocked → 둘 다 없으면(단독 화면) 시작 레시피)
         //           + 맛 표현(SO_TasteRules 요리별 맛). SO_Kitchen이 없으면 아래 기획 표(더미)를 그대로 쓴다. 화면은 해금 판정을 하지 않는다.
         internal static RecipeItemData[] BookRecipes()
         {
             var kitchen = Define.KitchenRules.Load();
             if (!kitchen || kitchen.Recipes == null || kitchen.Recipes.Count == 0) return Recipes;
             var taste = Resources.Load<Define.TasteRules>(Define.TasteRules.ResourceName);
-            var unlocked = UIManager.KitchenOrders?.UnlockedRecipes;
+            var unlocked = UIManager.KitchenOrders?.UnlockedRecipes ?? (UIManager.KitchenRules ? UIManager.KitchenRules.Unlocked : null);
             return kitchen.Recipes.Select(r => new RecipeItemData
             {
                 id = r.id, name = r.name, basePrice = r.basePrice,
