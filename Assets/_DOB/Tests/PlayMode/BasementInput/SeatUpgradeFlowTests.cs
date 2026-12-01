@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 // seat-upgrades·seat-effects 명세 (이슈 #82 PR 3b): 준비 단계에 좌석·자리 소품을 사면 바로 식당에 보이고 손님을 앉힐 수 있으며,
 // 저장·이어하기 뒤에도 남는다. 소품이 있는 자리에 앉은 손님은 그 효과의 보호 칸을 1 더 받고, 미리보기와 판정이 같다.
+// (이기혁 2026-12-01) 소품은 업그레이드된 자리 한 세트라, 소품이 보이는 자리는 기본 가구(Furniture)를 숨긴다.
 // 의사코드: 상점 카드는 아직 잠겨 있으므로(홍준우 인계) 화면이 부를 GameManager.TryBuySeat·TryBuyProp을 직접 부른다.
 //           저장은 실제 Title → 이어하기 경로로 연다. 값은 SO_SeatUpgrades(시작 3석, 30·70·100금, 💡 소품 40금)를 따른다.
 using System.Collections;
@@ -80,7 +81,8 @@ namespace DOB.Tests
             layout = Object.FindAnyObjectByType<RestaurantLayout>();
             Assert.That((game.Phase, economy.Gold, economy.OwnedSeats, layout.SeatCount), Is.EqualTo((DayPhase.Preparation, 10, 5, 5)), "수동 저장 왕복");
             Assert.That(economy.OwnedProps, Is.EqualTo(new[] { "Curtain" }));
-            Assert.That(Enumerable.Range(1, 6).Select(FurnitureShown), Is.EqualTo(new[] { true, true, true, true, true, false }));
+            // 1번은 커튼 업그레이드 자리가 기본 가구를 대신한다.
+            Assert.That(Enumerable.Range(1, 6).Select(FurnitureShown), Is.EqualTo(new[] { false, true, true, true, true, false }));
             Assert.That(PropsShown(1), Is.EqualTo(new[] { "Curtain" }));
         }
 
@@ -157,10 +159,9 @@ namespace DOB.Tests
             Assert.That(game.TryBuySeat(), Is.EqualTo(PurchaseResult.NotForSale), "6석");
             Assert.That(economy.Gold, Is.EqualTo(500));
 
-            Assert.That(Enumerable.Range(1, 6).All(FurnitureShown), Is.True);
+            Assert.That(Enumerable.Range(1, 6).Select(FurnitureShown), Is.EqualTo(new[] { true, true, true, true, false, true }),
+                "소파 자리는 기본 가구 대신 소파 업그레이드 자리를 보인다");
             Assert.That(PropsShown(5), Is.EqualTo(new[] { "Sofa" }));
-            Assert.That(SeatGroup(5).Find("Furniture/Chair").gameObject.activeSelf, Is.False, "소파 자리는 의자를 숨긴다");
-            Assert.That(SeatGroup(4).Find("Furniture/Chair").gameObject.activeSelf, Is.True);
 
             // 여섯 기준점은 LayoutAnchors의 자식이고 서로 다른 위치다(Dining 쪽 같은 이름과 섞이지 않는다).
             var anchors = Enumerable.Range(0, 6).Select(layout.GetSeat).ToArray();
@@ -224,7 +225,7 @@ namespace DOB.Tests
                 var economy = Object.FindAnyObjectByType<EconomyManager>();
                 Assert.That((economy.OwnedSeats, Object.FindAnyObjectByType<RestaurantLayout>().SeatCount), Is.EqualTo((4, 4)), step);
                 Assert.That(economy.OwnedProps, Is.EqualTo(new[] { "Stove" }), step);
-                Assert.That(FurnitureShown(4) && PropsShown(4).SequenceEqual(new[] { "Stove" }), Is.True, step);
+                Assert.That(!FurnitureShown(4) && PropsShown(4).SequenceEqual(new[] { "Stove" }), Is.True, step + " — 난로 업그레이드 자리가 기본 가구를 대신한다");
             }
             AssertCarried("마감 뒤 다음 일차");
             yield return ContinueToPreparation(3);
