@@ -35,6 +35,18 @@ namespace DOB.Tests
             Assert.That(catalog.Entries.Length, Is.EqualTo(30));
         }
 
+        // 이름 후보에 하루·보리·솔이 있고 종족·직업은 따로 뽑힌다. 이름이 같아도 종족·직업이 다르면 고정 손님 외형을 쓰지 않는다.
+        [Test]
+        public void AFixedGuestNameWithAnotherRaceAndJobGetsThatRaceAndJobsLook()
+        {
+            var portraits = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            Assert.That(portraits.PortraitIdOf("하루"), Is.EqualTo("Haru"), "이름만 넘기면 이름으로");
+            Assert.That(portraits.PortraitIdOf("하루", "인간", "마법사"), Is.EqualTo("Haru"));
+            Assert.That(portraits.PortraitIdOf("다온", "인간", "마법사"), Is.EqualTo("Haru"), "무작위 인간 마법사는 같은 외형");
+            Assert.That(portraits.PortraitIdOf("하루", "엘프", "광부"), Is.EqualTo(portraits.PortraitIdOf("다온", "엘프", "광부")));
+            Assert.That(portraits.PortraitIdOf("하루", "엘프", "광부"), Is.Not.EqualTo("Haru"));
+        }
+
         [Test]
         public void EveryRaceAndJobTheArrivalPoolCanDrawHasAPrefab()
         {

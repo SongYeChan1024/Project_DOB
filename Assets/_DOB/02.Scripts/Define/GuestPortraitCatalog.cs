@@ -8,6 +8,8 @@
 // 상태   : 없음 (인스펙터에서 넣은 목록만 가진다)
 // 의사코드 (이기혁 2026-11-30, 무작위 손님 외형 연결):
 //   Find(이름, 종족, 직업) — 1) 이름이 같은 항목(하루·보리·솔 같은 고정 손님)이 있으면 그 항목.
+//                               (김언호 2026-12-02) 종족·직업을 함께 넘겼으면 그것도 같아야 한다. 이름 후보에 하루·보리·솔이 있고
+//                               종족·직업은 따로 뽑혀, 무작위 「하루, 드워프 광부」가 인간 마법사 외형으로 나왔다. 이름만 넘기면 이름만 본다.
 //                            2) 없으면 종족·직업이 둘 다 같은 항목. 이름이 정해진 항목도 후보다
 //                               (무작위 인간 마법사는 하루와 같은 외형을 쓴다 — 3D 모델이 하나뿐이라서).
 //                            3) 둘 다 없으면 찾지 못함. 화면은 그림 없이, 손님은 기본 템플릿으로 연다.
@@ -59,12 +61,13 @@ namespace DOB.Define
 
         public Entry[] Entries => entries;
 
-        /// <summary>이름이 같은 항목, 없으면 종족·직업이 같은 항목을 찾는다.</summary>
+        /// <summary>이름이 같은 항목(종족·직업을 넘겼으면 그것도 같아야 함), 없으면 종족·직업이 같은 항목을 찾는다.</summary>
         public bool Find(string guestName, string race, string job, out Entry found)
         {
+            bool nameOnly = string.IsNullOrEmpty(race) || string.IsNullOrEmpty(job);
             if (!string.IsNullOrEmpty(guestName))
                 foreach (var entry in entries)
-                    if (entry.guestName == guestName)
+                    if (entry.guestName == guestName && (nameOnly || entry.race == race && entry.job == job))
                     {
                         found = entry;
                         return true;
