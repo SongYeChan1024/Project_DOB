@@ -108,6 +108,14 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void TooManySpicesComesBeforeAMissingDungeonIngredient()
+        {
+            var book = Book(1, out var spices, 1, 1);
+            Assert.That(book.TryStart("v1", Recipe("HerbPie"), "garlic", "salt"), Is.EqualTo(OrderStartResult.TooManySpices), "들풀도 없지만 칸 초과가 먼저");
+            Assert.That((spices.Count("garlic"), spices.Count("salt"), book.Find("v1").State), Is.EqualTo((1, 1, FirstGuestOrderState.Waiting)));
+        }
+
+        [Test]
         public void TwoDifferentSpicesAreBothConsumed()
         {
             var book = Book(2, out var spices, 1, 1);

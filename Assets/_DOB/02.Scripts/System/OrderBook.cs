@@ -99,13 +99,14 @@ namespace DOB.Systems
             int burner = FreeBurner;
             if (burner < 0)
                 return OrderStartResult.BurnerBusy;
+            // null 항목은 양념 없음이다(양념 하나만 넘기던 호출자가 null 변수를 넘기면 null 하나짜리 배열이 된다).
+            var chosen = Array.FindAll(spiceIds ?? Array.Empty<string>(), id => id != null);
+            // 칸 초과는 재고 부족보다 먼저다(FirstGuestKitchen의 조리 검사와 같은 순서).
+            if (chosen.Length > SpiceSlots)
+                return OrderStartResult.TooManySpices;
             foreach (var item in recipe.ingredients)
                 if (!rules.IsBasic(item.id) && materials.Count(item.id) < item.count)
                     return OrderStartResult.NotEnoughStock;
-            // null 항목은 양념 없음이다(양념 하나만 넘기던 호출자가 null 변수를 넘기면 null 하나짜리 배열이 된다).
-            var chosen = Array.FindAll(spiceIds ?? Array.Empty<string>(), id => id != null);
-            if (chosen.Length > SpiceSlots)
-                return OrderStartResult.TooManySpices;
             var needed = new Dictionary<string, int>();
             foreach (string id in chosen)
                 needed[id] = (needed.TryGetValue(id, out int n) ? n : 0) + 1;

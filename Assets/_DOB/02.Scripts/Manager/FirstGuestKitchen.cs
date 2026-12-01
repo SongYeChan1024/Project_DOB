@@ -250,11 +250,12 @@ namespace DOB.Manager
                 return CookStartResult.RecipeLocked;
             if (match == RecipeMatch.WrongTool)
                 return CookStartResult.WrongTool;
+            // 칸 초과는 재고 부족보다 먼저다(계약의 검사 순서, OrderBook.TryStart와 같다).
+            if (spiceIds.Count > book.SpiceSlots)
+                return CookStartResult.TooManySpices;
             foreach (var item in recipe.ingredients)
                 if (!Rules.IsBasic(item.id) && economy.Materials.Count(item.id) < item.count)
                     return CookStartResult.NotEnoughStock;
-            if (spiceIds.Count > book.SpiceSlots)
-                return CookStartResult.TooManySpices;
             // 같은 양념 둘이면 두 개가 있어야 한다.
             foreach (string id in spiceIds)
                 if (economy.SpiceCount(id) < spiceIds.Count(other => other == id))
