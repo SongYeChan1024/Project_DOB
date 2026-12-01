@@ -151,3 +151,245 @@ MonoBehaviour:
     startUnlocked: 0
     unlockBy:
     - 숲 송로
+  - id: MossColdSoup
+    name: 물이끼 냉국
+    tool: 냄비
+    ingredients:
+    - id: 물이끼
+      count: 2
+    effects:
+    - effect: 내열
+      amount: 2
+    - effect: 활력
+      amount: 1
+    basePrice: 17
+    startUnlocked: 0
+    unlockBy:
+    - 물이끼
+  - id: MossSalad
+    name: 물이끼 무침
+    tool: 냄비
+    ingredients:
+    - id: 물이끼
+      count: 1
+    - id: 들풀
+      count: 1
+    effects:
+    - effect: 내열
+      amount: 2
+    - effect: 감각
+      amount: 1
+    basePrice: 17
+    startUnlocked: 0
+    unlockBy:
+    - 물이끼
+  - id: BatWingFry
+    name: 박쥐 날개 튀김
+    tool: 냄비
+    ingredients:
+    - id: 박쥐 날개
+      count: 2
+    effects:
+    - effect: 감각
+      amount: 2
+    - effect: 야광
+      amount: 1
+    basePrice: 17
+    startUnlocked: 0
+    unlockBy:
+    - 박쥐 날개
+  - id: MoldGratin
+    name: 푸른곰팡이 그라탱
+    tool: 냄비
+    ingredients:
+    - id: 푸른곰팡이
+      count: 1
+    - id: 감자
+      count: 1
+    - id: 고기
+      count: 1
+    effects:
+    - effect: 해독
+      amount: 2
+    - effect: 활력
+      amount: 1
+    basePrice: 12
+    startUnlocked: 0
+    unlockBy:
+    - 푸른곰팡이
+  - id: LavaPepperStirFry
+    name: 용암 고추 볶음
+    tool: 냄비
+    ingredients:
+    - id: 용암 고추
+      count: 2
+    - id: 고기
+      count: 1
+    effects:
+    - effect: 방한
+      amount: 3
+    basePrice: 18
+    startUnlocked: 0
+    unlockBy:
+    - 용암 고추
+  - id: SalamanderSkewer
+    name: 불도마뱀 꼬리구이
+    tool: 냄비
+    ingredients:
+    - id: 불도마뱀 꼬리
+      count: 1
+    - id: 고기
+      count: 1
+    effects:
+    - effect: 활력
+      amount: 2
+    - effect: 방한
+      amount: 1
+    basePrice: 13
+    startUnlocked: 0
+    unlockBy:
+    - 불도마뱀 꼬리
+  - id: VolcanoPotato
+    name: 화산 소금 감자
+    tool: 냄비
+    ingredients:
+    - id: 화산 소금
+      count: 1
+    - id: 감자
+      count: 2
+    effects:
+    - effect: 활력
+      amount: 2
+    - effect: 방한
+      amount: 1
+    basePrice: 18
+    startUnlocked: 0
+    unlockBy:
+    - 화산 소금
+  - id: FrostParfait
+    name: 서리 베리 파르페
+    tool: 냄비
+    ingredients:
+    - id: 서리 베리
+      count: 2
+    effects:
+    - effect: 내열
+      amount: 2
+    - effect: 감각
+      amount: 1
+    basePrice: 19
+    startUnlocked: 0
+    unlockBy:
+    - 서리 베리
+  - id: IceCrayfishStew
+    name: 얼음 가재 스튜
+    tool: 냄비
+    ingredients:
+    - id: 얼음 가재
+      count: 1
+    - id: 감자
+      count: 1
+    effects:
+    - effect: 활력
+      amount: 2
+    - effect: 내열
+      amount: 1
+    basePrice: 14
+    startUnlocked: 0
+    unlockBy:
+    - 얼음 가재
+  - id: FrostSalad
+    name: 서리꽃 샐러드
+    tool: 냄비
+    ingredients:
+    - id: 달빛 서리꽃
+      count: 2
+    effects:
+    - effect: 야광
+      amount: 3
+    basePrice: 19
+    startUnlocked: 0
+    unlockBy:
+    - 달빛 서리꽃
+  - id: InkRisotto
+    name: 먹물 리조또
+    tool: 냄비
+    ingredients:
+    - id: 심연 먹물
+      count: 1
+    - id: 밀가루
+      count: 1
+    - id: 고기
+      count: 1
+    effects:
+    - effect: 야광
+      amount: 3
+    - effect: 활력
+      amount: 1
+    basePrice: 15
+    startUnlocked: 0
+    unlockBy:
+    - 심연 먹물
+  - id: AbyssCourse
+    name: 심연 코스
+    tool: 냄비
+    ingredients:
+    - id: 심연 진주
+      count: 1
+    - id: 심연 먹물
+      count: 1
+    - id: 달빛 서리꽃
+      count: 1
+    effects:
+    - effect: 야광
+      amount: 3
+    - effect: 해독
+      amount: 1
+    - effect: 방한
+      amount: 1
+    - effect: 활력
+      amount: 1
+    basePrice: 30
+    startUnlocked: 0
+    unlockBy:
+    - 심연 진주
+  - id: FireflyBibim
+    name: 반딧불 이끼 비빔
+    tool: 냄비
+    ingredients:
+    - id: 반딧불 이끼
+      count: 1
+    - id: 물이끼
+      count: 1
+    - id: 박쥐 날개
+      count: 1
+    effects:
+    - effect: 내열
+      amount: 3
+    - effect: 야광
+      amount: 1
+    basePrice: 27
+    startUnlocked: 0
+    unlockBy:
+    - 반딧불 이끼
+  - id: FrostIce
+    name: 서리 수정 빙과
+    tool: 냄비
+    ingredients:
+    - id: 서리 수정
+      count: 1
+    - id: 서리 베리
+      count: 1
+    - id: 달빛 서리꽃
+      count: 1
+    effects:
+    - effect: 야광
+      amount: 3
+    - effect: 해독
+      amount: 1
+    - effect: 방한
+      amount: 1
+    basePrice: 29
+    startUnlocked: 0
+    unlockBy:
+    - 서리 수정
