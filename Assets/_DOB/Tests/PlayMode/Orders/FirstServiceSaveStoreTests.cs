@@ -631,6 +631,24 @@ namespace DOB.Tests
             Assert.That(legacy.Burners, Is.Null, "이전 저장은 시작 화구 수로 연다");
         }
 
+        // 의사코드(kitchen-recipes-deeper-floors): 2~5층 레시피 id도 같은 저장 칸에 남고 스키마 번호는 그대로다.
+        //   이 변경 전 빌드가 쓴 저장(열린 레시피 = 시작 셋, 재료에 물이끼)을 불러와 하루를 열면
+        //   KitchenManager.BeginDay와 같은 순서(저장 목록으로 장부 → 재고로 RefreshFrom)로 물이끼 레시피 둘이 열린다.
+        [Test]
+        public void DeeperFloorRecipesRoundTripAndAnOlderSaveOpensThemFromItsMaterials()
+        {
+            var saved = store.SavePreparation(FirstServiceSaveSlot.Auto, 3, 40, Garlic(1), unlockedRecipes: new[] { "Bread", "MossColdSoup" });
+            Assert.That(saved.SchemaVersion, Is.EqualTo(11), "저장 스키마는 올리지 않는다");
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var loaded), Is.True);
+            Assert.That(loaded.UnlockedRecipes, Is.EqualTo(new[] { "Bread", "MossColdSoup" }));
+
+            store.SavePreparation(FirstServiceSaveSlot.Manual, 3, 40, Garlic(1), materials: new[] { new MaterialCount("물이끼", 1) },
+                unlockedRecipes: new[] { "Bread", "PotatoStew", "GrilledMeat" });
+            Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var older), Is.True);
+            var book = new RecipeBook(KitchenRules.Load(), older.UnlockedRecipes);
+            Assert.That(book.RefreshFrom(new MaterialStock(older.Materials)), Is.EqualTo(new[] { "MossColdSoup", "MossSalad" }));
+        }
+
         [Test]
         public void OwnedBurnersRoundTripAndZeroIsRejected()
         {
