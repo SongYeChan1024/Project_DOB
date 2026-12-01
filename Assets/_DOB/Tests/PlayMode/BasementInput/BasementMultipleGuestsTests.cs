@@ -115,7 +115,8 @@ namespace DOB.Tests
         [UnityTest]
         public IEnumerator ThreeGuestsArriveAndEndAsServedSentHomeAndWaitedOut()
         {
-            TestGuestRoster.Use(guests: 3, leaveAfter: 25f);
+            // 첫 손님의 맞이·조리·식사·방명록이 끝난 뒤에 셋째가 대기 한도에 닿아야 한다. 게임 시간이 프레임 단위로 흘러(SetUp) 25초로는 순서가 뒤집혔다.
+            TestGuestRoster.Use(guests: 3, leaveAfter: 60f);
             yield return StartFromTitle();
             var s = FindScene();
             var roster = s.Guests.Roster;

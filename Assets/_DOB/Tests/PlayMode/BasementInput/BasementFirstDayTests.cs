@@ -42,6 +42,8 @@ namespace DOB.Tests
             Environment.SetEnvironmentVariable(SaveVariable, directory);
             previousTimeScale = Time.timeScale;
             Time.timeScale = 1f;
+            // 프레임마다 게임 시간 1/60초가 흐르게 해, 걷기·조리·대기를 실제 시간으로 기다리지 않는다(전체 20분 → 수 분). 일시 정지(timeScale 0)는 그대로 멈춘다.
+            Time.captureFramerate = 60;
             loadedScenes.Clear();
             SceneManager.sceneLoaded += RecordScene;
             input = new BasementTestKeyboard();
@@ -59,6 +61,7 @@ namespace DOB.Tests
             }
             finally
             {
+                Time.captureFramerate = 0;
                 Time.timeScale = previousTimeScale;
                 input?.Dispose();
                 TestGuestRoster.Clear();
