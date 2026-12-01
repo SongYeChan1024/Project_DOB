@@ -130,6 +130,7 @@ namespace DOB.Tests
         {
             var log = new GuestbookLog(10f);
             log.TryBegin("g1", "v1", "하루", "맛있었다");
+            log.StartWriting("v1");
             log.Tick(4f);
             var restored = new GuestbookLog(10f);
             int completed = 0;

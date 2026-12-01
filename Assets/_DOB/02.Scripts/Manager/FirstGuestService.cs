@@ -1,13 +1,13 @@
 // FirstGuestService — 공용 Gameplay의 입력·카메라·응대를 Restaurant의 자리와 그날 손님들(GuestManager)에 연결한다.
-// 호출자: GameManager(ConnectHud, 영업 단계에서 켜고 끔), FirstGuestKitchen(식사 상호작용·안내 위임, 좌석 조회).
+// 호출자: GameManager(ConnectHud, 영업 단계에서 켜고 끔, 방명록 작성 시작 연결·FinishWriting), FirstGuestKitchen(식사 상호작용·안내 위임, 좌석 조회).
 // 호출  : GuestManager(명단 열기·닫기, 방문 단계 요청), FirstGuestDialogue(응대 화면), RestaurantLayout(좌석·기준점),
 //         PlayerMovementController(이동 잠금), Cinemachine(클로즈업), CameraBoundsFitter(카메라 이동 범위).
-// 상태  : 식당 배치, 응대 중인 손님, 따라오는 손님(한 번에 하나), 카메라 줌 타이머, 마지막 퇴장 안내.
+// 상태  : 식당 배치, 응대 중인 손님, 따라오는 손님(한 번에 하나), 카메라 줌 타이머, 마지막 퇴장 안내, 방명록 차례(쓰는 방문·서는 위치·기다리는 방문 목록).
 // 의사코드:
 //   식당이 준비되면 GuestManager로 그날 명단을(GameManager가 GuestManager.PrepareDay로 넘긴 재방문 손님·입소문 신규 인원으로) 연다. 첫 손님은 로딩이 끝나 입장 시계가 흐른 뒤 첫 입장 대기가 지나면 입구에 선다.
 //   이후 입장은 GameManager의 Tick이 만든다.
 //   매 프레임 손님마다 목표를 정해 걷게 한다: 입구 대기는 줄 위치(GreetingPoint에서 입구 쪽으로 줄 간격씩 뒤),
-//   따라오기는 플레이어 뒤, 좌석 안내는 의자, 끝난 방문은 문(돌려보냄·대기 이탈) 또는 계단(파견).
+//   따라오기는 플레이어 뒤, 좌석 안내는 의자, 끝난 방문은 문(돌려보냄·대기 이탈) 또는 방명록 앞을 거쳐 계단(파견).
 //   E: ① 따라오는 손님이 빈 자리 가까이 있으면 자리를 선점하고 의자로 보낸다. ② 줄에 선 가장 가까운 손님을 명단에서
 //   응대로 바꾸고, 그 얼굴 정면으로 줌인한 뒤 응대를 연다. ③ 그 밖은 주방(MealInteraction)에 맡긴다.
 //   응대가 안내·돌려보냄 없이 닫히면 그 손님을 입구 대기로 되돌리고 전경으로 줌아웃한다. 줌·응대·전환 동안 이동과 E를 잠근다.
@@ -21,9 +21,19 @@
 //   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
-//   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 계단 또는 문으로 보낸다.
+//   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 문으로 보낸다. 파견은 아래 방명록 차례를 거친다.
 //   (이기혁 2026-11-30) 보낼 때 GuestAgent.Leave로 이동 단계를 바꾸고, 앉아 있던 손님은 IsStandingUp이 끝날 때까지
 //   WalkTo를 부르지 않는다(일어나기 모션 중 미끄러짐 방지).
+//   (김언호 2026-12-01, 이슈 #82 PR 5) 방명록 차례: 지금 방명록을 쓰는(가는 중 포함) 방문 하나와 차례를 기다리는 방문 목록(파견 순서)을 가진다.
+//   파견 알림 — 방명록 물건이 있고 손님이 앉아 있으면 차례 목록에 넣는다(좌석은 출발할 때까지 차지). 아니면 지금처럼 바로 계단으로 보내고 작성 시작을 요청한다.
+//   손님 이동 전 매번 — 쓰는 손님 오브젝트가 사라졌으면 작성 시작을 요청하고 자리를 비운다. 쓰는 손님이 없으면 목록 맨 앞을 꺼내 좌석을 풀고,
+//     서는 위치를 한 번 정한 뒤 Leave(ToGuestbook)(일어나기 대기). 그 손님이 없거나 앉아 있지 않으면 작성 시작만 요청하고 다음 손님으로.
+//   서는 위치 — 기준점(RestaurantLayout.GuestbookStand)이 있으면 그 위치. 없으면 수평으로 방명록에서 손님 쪽으로 멈춤 거리만큼 떨어진 점, 높이는 식당 바닥
+//     (WalkTo는 목표와 정확히 같아져야 도착이라 물건 위치를 목표로 쓰지 않는다).
+//   ToGuestbook — 일어난 뒤 서는 위치로 걷는다. 도착하면 방명록(기준점이면 기준점 방향)을 보고 Writing으로 바꾼 뒤 작성 시작을 요청한다.
+//     시작할 글이 없으면(쓰는 시간 0이라 이미 완성, 등록 실패) 곧바로 다 쓴 것으로 처리한다. Writing — WalkTo를 부르지 않는다(서 있는 자세).
+//   FinishWriting(방문) — GameManager가 방명록 완성 알림으로 부른다. 지금 쓰는 방문이면 자리를 비우고 Leave(ToStairs). 그 밖은 무시한다.
+//   영업을 내리면(EndService — 화면 비활성·식당 씬 내림) 쓰는 방문과 차례 목록 모두 작성 시작을 요청하고 비운다(글이 시간만으로 완성돼 마감이 막히지 않게).
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
 //   (김언호 2026-11-30) 식당을 연결할 때(TryBindRestaurant — 새 게임·이어하기·다음 날이 모두 지나는 곳) 플레이어 이동 범위와 함께
@@ -38,7 +48,7 @@
 //                        응대·줌·관찰·요리 화면·일시 정지·로딩 중이면 대상이 없다.
 //   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
 //                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
-//                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음. 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
+//                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음(방명록으로 가는·쓰는 중 포함). 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
 //                        떠날 때 표정은 그 방문의 입맛 점수(+ 좋음, 0·없음 보통, − 싫음), 돌려보냄·대기 이탈은 싫음(💡).
 //                        퇴장 사유는 명단이 확정한 그 방문의 종료 방식이고, 방문이 없거나 끝나지 않았으면 None.
 using System;
@@ -71,6 +81,8 @@ namespace DOB.Manager
         [Min(0.1f), SerializeField] private float guestSpeed = 3f;
         [Min(0.1f), SerializeField] private float interactionRange = 1.35f;
         [Min(0.1f), SerializeField] private float followDistance = 0.8f;
+        /// <summary>식사를 마친 손님이 방명록 물건 앞에 멈추는 수평 거리(m). 서는 기준점(GuestbookStand)이 있으면 쓰지 않는다. 배치 설정이며 💡 가안(이기혁 확인 전).</summary>
+        [Min(0f), SerializeField] private float guestbookStandDistance = 0.7f;
 
         /// <summary>응대 줌인의 시간과 클로즈업 크기·거리 기준값(08.Data).</summary>
         [Header("기획 데이터")]
@@ -94,6 +106,10 @@ namespace DOB.Manager
         private bool rosterTried;
         // 파견 직후 기쁨 표정을 보일 남은 시간(초). 방문 ID별.
         private readonly System.Collections.Generic.Dictionary<string, float> servedMood = new System.Collections.Generic.Dictionary<string, float>();
+        // 방명록 차례: 지금 쓰는(가는 중 포함) 방문과 그 손님이 설 위치, 차례를 기다리는 방문(파견 순서).
+        private string writingVisit;
+        private Vector3 writingStand;
+        private readonly System.Collections.Generic.List<string> writingQueue = new System.Collections.Generic.List<string>();
 
         private bool CanSendHome => serviceDay > 1 || dialogue.FirstGuestCanSendHome;
         private ServiceRoster Roster => guests.Roster;
@@ -146,6 +162,8 @@ namespace DOB.Manager
         public Func<DayPhase> CurrentPhase { get; set; }
         /// <summary>방명록 물건 E. GameManager가 하루 진행 화면의 방명록 열기를 연결한다.</summary>
         public Action OpenGuestbook { get; set; }
+        /// <summary>그 방문의 방명록 작성 시작 요청. GameManager가 그날 방명록(GuestbookLog.StartWriting)에 잇는다. 시작했으면 true, 연결이 없으면 false.</summary>
+        public Func<string, bool> StartWriting { get; set; }
 
         private enum PrepObject { None, NoticeBoard, OrderLedger, Guestbook }
 
@@ -277,6 +295,13 @@ namespace DOB.Manager
 
         private void EndService()
         {
+            // 걸어가던·쓰던·기다리던 손님의 글은 시간만으로 완성되게 한다. 남겨 두면 글이 끝내 완성되지 않아 마감이 막힌다.
+            if (writingVisit != null)
+                RequestWriting(writingVisit);
+            foreach (string visitId in writingQueue)
+                RequestWriting(visitId);
+            writingVisit = null;
+            writingQueue.Clear();
             if (movement)
                 movement.LeaveRestaurant();
             if (layout && dialogue)
@@ -419,6 +444,7 @@ namespace DOB.Manager
 
         private void AdvanceGuests(float dt)
         {
+            AdvanceGuestbookTurn();
             int queueIndex = 0;
             foreach (var agent in guests.Agents)
             {
@@ -451,6 +477,13 @@ namespace DOB.Manager
                             GuestSeated?.Invoke(agent.VisitId, seat);
                         }
                         break;
+                    case GuestAgent.Movement.ToGuestbook:
+                        if (!agent.IsStandingUp(dt) && agent.WalkTo(writingStand, guestSpeed, dt))
+                            ArriveAtGuestbook(agent);
+                        break;
+                    case GuestAgent.Movement.Writing:
+                        // 서 있는 자세로 쓰도록 WalkTo를 부르지 않는다(Speed 0).
+                        break;
                     case GuestAgent.Movement.ToExit:
                         // 좌석에서 떠나면 일어나기 모션이 끝날 때까지 제자리에 둔다.
                         if (!agent.IsStandingUp(dt) && agent.WalkTo(layout.GuestEntrance.position, guestSpeed, dt))
@@ -468,6 +501,73 @@ namespace DOB.Manager
         {
             agent.Move = GuestAgent.Movement.Gone;
             agent.gameObject.SetActive(false);
+        }
+
+        // 쓰는 손님이 사라졌으면 글만 시작하고, 쓰는 손님이 없으면 차례 목록 맨 앞 손님을 방명록으로 보낸다.
+        private void AdvanceGuestbookTurn()
+        {
+            if (writingVisit != null && !guests.Find(writingVisit))
+            {
+                RequestWriting(writingVisit);
+                writingVisit = null;
+            }
+            while (writingVisit == null && writingQueue.Count > 0)
+            {
+                string next = writingQueue[0];
+                writingQueue.RemoveAt(0);
+                var agent = guests.Find(next);
+                if (!agent || agent.Move != GuestAgent.Movement.Seated || !layout.Guestbook)
+                {
+                    TryDepartForDungeon(next);
+                    RequestWriting(next);
+                    continue;
+                }
+                layout.Release(agent.SeatIndex, next);
+                agent.SeatIndex = -1;
+                writingStand = GuestbookStandPoint(agent.transform.position);
+                writingVisit = next;
+                agent.Leave(GuestAgent.Movement.ToGuestbook);
+            }
+        }
+
+        // 방명록 앞에 설 위치. 기준점이 있으면 그 위치, 없으면 방명록에서 손님 쪽으로 멈춤 거리만큼 떨어진 바닥.
+        // 물건 높이를 쓰면 손님이 떠오르므로 높이는 식당 바닥이다(Following의 플레이어 앞 지점과 같은 방식).
+        private Vector3 GuestbookStandPoint(Vector3 from)
+        {
+            if (layout.GuestbookStand)
+                return layout.GuestbookStand.position;
+            var book = layout.Guestbook.position;
+            var away = from - book;
+            away.y = 0f;
+            var point = book + away.normalized * guestbookStandDistance;
+            point.y = layout.GroundedPivotY(0f);
+            return point;
+        }
+
+        // 방명록을 바라보고 쓰기 시작한다. 시작할 글이 없으면(이미 완성됐거나 등록되지 않음) 기다리지 않고 바로 다 쓴 것으로 본다.
+        private void ArriveAtGuestbook(GuestAgent agent)
+        {
+            var look = layout.GuestbookStand ? layout.GuestbookStand.forward
+                : layout.Guestbook ? layout.Guestbook.position - agent.transform.position : agent.transform.forward;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.0001f)
+                agent.transform.rotation = Quaternion.LookRotation(look);
+            agent.Move = GuestAgent.Movement.Writing;
+            if (!RequestWriting(agent.VisitId))
+                FinishWriting(agent.VisitId);
+        }
+
+        private bool RequestWriting(string visitId) => StartWriting?.Invoke(visitId) == true;
+
+        /// <summary>그 방문의 방명록 글이 완성됐다(GameManager가 완성 알림으로 부른다). 지금 쓰는 손님이면 계단으로 보내 다음 차례를 연다. 그 밖은 무시한다.</summary>
+        public void FinishWriting(string visitId)
+        {
+            if (visitId == null || visitId != writingVisit)
+                return;
+            writingVisit = null;
+            var agent = guests ? guests.Find(visitId) : null;
+            if (agent)
+                agent.Leave(GuestAgent.Movement.ToStairs);
         }
 
         // shortcut: 줄 위치를 GreetingPoint에서 입구 쪽으로 줄 간격씩 뒤로 계산한다. Restaurant에 줄 기준점이 생기면 그 Transform으로 바꾼다.
@@ -630,7 +730,14 @@ namespace DOB.Manager
             if (end == ServiceVisitEnd.Dispatched)
             {
                 servedMood[visitId] = guests.ServedMoodSeconds;
-                TryDepartForDungeon(visitId);
+                // 방명록 앞에 갈 수 있으면 차례를 기다린다(좌석은 출발할 때 푼다). 갈 수 없으면 바로 내려가고 글은 시간만 지나면 완성된다.
+                if (layout && layout.Guestbook && guests.Find(visitId) is GuestAgent seated && seated && seated.Move == GuestAgent.Movement.Seated)
+                    writingQueue.Add(visitId);
+                else
+                {
+                    TryDepartForDungeon(visitId);
+                    RequestWriting(visitId);
+                }
                 return;
             }
             // 맞이 대화 중 대기 한도에 닿으면 플레이어 입력 없이 응대를 닫고 식당 시점으로 돌린다. 방문이 이미 끝나 응대 닫기의 맞이 취소는 거절된다.

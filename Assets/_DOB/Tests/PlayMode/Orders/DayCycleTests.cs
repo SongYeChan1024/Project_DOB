@@ -77,6 +77,7 @@ namespace DOB.Tests
             Assert.That(log.TryBegin("haru", "visit-1", "하루", "맛있어요"), Is.False);
             Assert.That(log.TryBegin("", "visit-2", "?", "?"), Is.False);
             Assert.That(log.AllComplete, Is.False);
+            Assert.That(log.StartWriting("visit-1"), Is.True, "손님이 방명록 앞에서 쓰기 시작");
             log.Tick(2f);
             log.Tick(0f);
             Assert.That(completed, Is.Zero, "정지 중에는 작성 시간이 흐르지 않음");
@@ -95,12 +96,55 @@ namespace DOB.Tests
             Assert.That(log.AllComplete, Is.True, "지난 글은 마감을 막지 않는다");
             Assert.That(log.Snapshot(), Is.Empty, "지난 글은 수동 저장 진행에 들지 않는다");
             log.TryBegin("bori", "day2-a", "보리", "스튜");
+            log.StartWriting("day2-a");
             log.Tick(3f);
             log.TryBegin("sol", "day2-b", "솔", "쓰는 중");
             var archive = log.Archive();
             Assert.That(archive.ConvertAll(e => e.VisitId), Is.EqualTo(new[] { "day1-visit", "day2-a" }), "지난 글 뒤에 오늘 완성된 글만 붙는다");
             Assert.That(archive[1].RemainingSeconds, Is.Zero);
             Assert.That(log.Past.Count, Is.EqualTo(1), "Archive는 상태를 바꾸지 않는다");
+        }
+
+        // guestbook-writing (이슈 #82 PR 5): 서빙 때 등록한 글은 손님이 쓰기 시작할 때까지 시간이 흐르지 않는다.
+        [Test]
+        public void GuestbookLinesWaitUntilTheGuestStartsWriting()
+        {
+            var log = new GuestbookLog(3f);
+            var completed = new System.Collections.Generic.List<string>();
+            log.EntryCompleted += e => completed.Add(e.VisitId);
+            Assert.That(log.TryBegin("haru", "v1", "하루", "맛있어요"), Is.True);
+            log.Tick(10f);
+            Assert.That((log.Entries[0].IsComplete, log.AllComplete, completed.Count), Is.EqualTo((false, false, 0)), "등록만 한 글은 시간이 지나도 미완성");
+            Assert.That(log.StartWriting("missing"), Is.False, "없는 방문");
+            Assert.That(log.StartWriting("v1"), Is.True);
+            Assert.That(log.StartWriting("v1"), Is.False, "이미 시작한 글");
+            log.Tick(2f);
+            Assert.That(completed, Is.Empty);
+            log.Tick(1f);
+            log.Tick(1f);
+            CollectionAssert.AreEqual(new[] { "v1" }, completed, "시작 뒤 쓰는 시간이 지나면 완성 알림 한 번");
+            Assert.That(log.StartWriting("v1"), Is.False, "완성한 글");
+
+            // 쓰는 시간 0: 등록과 동시에 완성되고, 도착해서 시작할 것이 없다.
+            var instant = new GuestbookLog(0f);
+            int instantDone = 0;
+            instant.EntryCompleted += _ => instantDone++;
+            instant.TryBegin("bori", "v2", "보리", "스튜");
+            Assert.That((instant.AllComplete, instantDone, instant.StartWriting("v2")), Is.EqualTo((true, 1, false)));
+
+            // 저장 왕복: 시작하지 않은 글도 남은 시간 그대로 저장되고, 복원한 글은 시작 없이 시간이 흐른다.
+            var waiting = new GuestbookLog(3f);
+            waiting.TryBegin("sol", "v3", "솔", "쓰는 중");
+            var saved = waiting.Snapshot();
+            Assert.That(saved[0].RemainingSeconds, Is.EqualTo(3f));
+            var restored = new GuestbookLog(3f);
+            int restoredDone = 0;
+            restored.EntryCompleted += _ => restoredDone++;
+            Assert.That(restored.Restore(saved[0].GuestId, saved[0].VisitId, saved[0].GuestName, saved[0].Line, saved[0].RemainingSeconds), Is.True);
+            Assert.That(restored.StartWriting("v3"), Is.False, "복원한 글은 이미 시작한 상태");
+            restored.Tick(3f);
+            Assert.That((restoredDone, restored.AllComplete), Is.EqualTo((1, true)));
+            Assert.That(restored.Archive().ConvertAll(e => e.VisitId), Is.EqualTo(new[] { "v3" }));
         }
 
         [Test]
