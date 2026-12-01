@@ -25,12 +25,26 @@
 // (김언호 2026-12-01, 이슈 #82 PR 5) 방명록: 이동 단계에 ToGuestbook(좌석 → 방명록 앞)·Writing(방명록 앞에 서서 쓰는 중)을 Seated 뒤, ToExit 앞에 둔다.
 //   좌석에서 방명록으로 떠날 때도 Leave(ToGuestbook)로 일어나기를 기다린다. Writing에서는 WalkTo를 부르지 않아 Speed가 0(서 있는 자세)이다.
 //   다 쓴 손님은 Leave(ToStairs)로 계단에 간다(앉아 있지 않으므로 일어나기 대기는 없다).
+// (이기혁 2026-12-01) 식사: Eating(FirstGuestService가 서빙 뒤 먹는 시간 동안 켬)이고 앉아 있으면 Animate가 Drinking을 켠다.
+//   상체 레이어(머리·팔 마스크)의 Drink 동작이 앉은 자세 위에 겹친다. 입장(Begin)할 때 끈다.
+// (이기혁 2026-12-01) 길찾기: 직선 이동이 탁자·칸막이·벽 장식을 그대로 통과했다. Restaurant의 내비메시(바닥·벽·주방·장식)와
+//   켜진 자리의 장애물(탁자·의자·칸막이 NavMeshObstacle carve)을 피해 걷는다. 앉은 손님의 의자도 장애물이라 그 손님을 통과하지 않는다.
+//   호출 방식(WalkTo)은 그대로다.
+//   WalkTo — 목표가 repathDistance 이상 바뀌었거나 repathSeconds가 지났으면 경로를 다시 구한다. 단 마지막 직선 구간이면 목표가 그대로인 한 다시 구하지 않는다
+//     (내비메시 밖 목표에서 가장자리와 목표 사이를 오가지 않게):
+//     현재 위치와 목표를 내비메시에 투영(SamplePosition)하고 CalculatePath. 투영·경로 실패(내비메시 없음 포함)면 경로 없음 = 직선.
+//   시작 — 현재 위치가 내비메시 투영점(경로 0번)에서 5cm 넘게 떨어져 있으면(의자 장애물 안에서 일어남) 0번부터, 아니면 1번부터 향한다.
+//   걷기 — 경로의 꺾이는 점을 차례로 향해 speed × dt만큼 걷고, 한 점에 닿고 남은 이동량은 다음 점으로 이어서 쓴다.
+//     마지막 점 다음은 목표 자체(의자처럼 내비메시 가장자리 바로 옆 목표까지 직선). 꺾이는 점의 높이는 목표 높이로 맞춘다(평평한 바닥).
+//   도착 — 지금처럼 위치가 목표와 정확히 같을 때 true. 회전은 다음에 향할 점 방향, 그 점에 닿았으면 이번에 움직인 방향.
+//     (한 프레임 이동량만으로 방향을 정하면 프레임이 높을 때 이동량이 판단 기준보다 작아 회전하지 않았다.)
 using DOB.Systems;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace DOB.Manager
 {
-    /// <summary>손님 한 명의 그레이박스 직선 이동. 길찾기·충돌 회피는 하지 않는다.</summary>
+    /// <summary>손님 한 명의 이동. 내비메시가 있으면 탁자·벽 같은 장애물을 피해 걷고, 없으면 직선으로 걷는다. 손님끼리 비켜 가지는 않는다.</summary>
     public sealed class GuestAgent : MonoBehaviour
     {
         /// <summary>지금 걷고 있는 목표. ToGuestbook은 방명록 앞으로 걷는 중, Writing은 방명록 앞에 서서 쓰는 중. 출구·계단에 도착하면 Gone이 되고 오브젝트를 끈다.
@@ -45,10 +59,26 @@ namespace DOB.Manager
         [SerializeField] private float walkClipSpeed = 0.79f;
         /// <summary>좌석을 떠날 때 일어나기 모션을 기다리는 최대 시간(초). 애니메이터가 StandUp을 끝내면 더 일찍 걷는다. 💡 3 (이기혁 2026-11-30).</summary>
         [SerializeField] private float standUpMaxSeconds = 3f;
+        /// <summary>목표가 이만큼(m) 바뀌면 경로를 다시 구한다. 따라오기처럼 목표가 계속 움직일 때의 재계산 기준. 💡 0.2 (이기혁 2026-12-01).</summary>
+        [SerializeField, Min(0.01f)] private float repathDistance = 0.2f;
+        /// <summary>목표가 그대로여도 이 시간(초)마다 경로를 다시 구한다. 자리가 새로 열려 장애물이 바뀐 경우를 반영한다. 💡 0.4 (이기혁 2026-12-01).</summary>
+        [SerializeField, Min(0.05f)] private float repathSeconds = 0.4f;
+        /// <summary>위치·목표를 내비메시에 투영할 때 찾는 최대 거리(m). 이보다 멀면 경로 없이 직선으로 걷는다. 💡 1.0 (이기혁 2026-12-01).</summary>
+        [SerializeField, Min(0.1f)] private float navSampleDistance = 1f;
+
+        // 길찾기 경로: 꺾이는 점(시작점 포함)과 다음에 향할 점 번호. 경로가 없으면 cornerCount 0 → 목표로 직선.
+        private NavMeshPath navPath;
+        private readonly Vector3[] corners = new Vector3[32];
+        private int cornerCount;
+        private int cornerIndex;
+        private Vector3 pathTarget;
+        private float repathLeft;
+        private bool hasPathTarget;
 
         private AnimatorParams pose;
         private static readonly int SeatedId = Animator.StringToHash("Seated");
         private static readonly int TalkingId = Animator.StringToHash("Talking");
+        private static readonly int DrinkingId = Animator.StringToHash("Drinking");
         private static readonly int SpeedId = Animator.StringToHash("Speed");
         private static readonly int WalkRateId = Animator.StringToHash("WalkRate");
         // 마지막 WalkTo의 실제 이동 / 걷기 속도 이동(0~1)과 실제 수평 속도(m/s). Animate가 넣고 0으로 되돌린다.
@@ -65,6 +95,8 @@ namespace DOB.Manager
         /// <summary>대사·단서·실제 위험을 가진 방문 원고.</summary>
         public GuestDialogueVisit Visit { get; private set; }
         public Movement Move { get; internal set; }
+        /// <summary>서빙받은 음식을 자리에서 먹는 중인지. FirstGuestService가 먹는 시간 동안 켠다. 앉아 있을 때만 먹는 동작을 한다.</summary>
+        public bool Eating { get; internal set; }
         /// <summary>배정받은 좌석 번호. 없으면 -1.</summary>
         public int SeatIndex { get; internal set; } = -1;
         /// <summary>응대 클로즈업이 바라보는 얼굴 기준점(캐릭터 프리팹의 Anchors/FacePoint).</summary>
@@ -82,25 +114,94 @@ namespace DOB.Manager
             Move = Movement.Entering;
             SeatIndex = -1;
             standUpLeft = 0f;
+            Eating = false;
+            ClearPath();
             transform.SetPositionAndRotation(entrance.position, entrance.rotation);
             gameObject.SetActive(true);
         }
 
-        /// <summary>목표를 향해 수평으로 돌아 speed × dt만큼 걷는다. 도착하면 true. 실제 이동 비율은 다음 Animate의 Speed가 된다.</summary>
+        /// <summary>목표를 향해 speed × dt만큼 걷는다. 내비메시가 있으면 장애물을 돌아가는 경로를 따른다. 도착하면 true.
+        /// 실제 이동 비율은 다음 Animate의 Speed가 된다.</summary>
         internal bool WalkTo(Vector3 target, float speed, float dt)
         {
             var start = transform.position;
-            var direction = target - start;
-            direction.y = 0f;
-            if (direction.sqrMagnitude > 0.0001f)
-                transform.rotation = Quaternion.LookRotation(direction);
-            transform.position = Vector3.MoveTowards(start, target, speed * dt);
-            var moved = transform.position - start;
-            moved.y = 0f;
+            UpdatePath(start, target, dt);
             float step = speed * dt;
+            float budget = step;
+            var position = start;
+            var waypoint = CurrentWaypoint(target);
+            // 한 프레임에 여러 꺾이는 점을 지날 수 있다(느린 프레임). 점 개수만큼만 돈다.
+            for (int guard = 0; guard <= corners.Length && budget > 0f; guard++)
+            {
+                var next = Vector3.MoveTowards(position, waypoint, budget);
+                budget -= Vector3.Distance(position, next);
+                position = next;
+                if (position != waypoint || waypoint == target)
+                    break;
+                cornerIndex++;
+                waypoint = CurrentWaypoint(target);
+            }
+            transform.position = position;
+            var moved = position - start;
+            moved.y = 0f;
+            // 다음에 향할 점 쪽을 본다(한 프레임 이동량은 프레임이 높으면 아주 작아 방향 판단에 쓰지 않는다).
+            // 그 점에 이미 닿았으면(목표 도착) 이번에 움직인 방향을 본다.
+            var facing = waypoint - position;
+            facing.y = 0f;
+            if (facing.sqrMagnitude < 0.0001f)
+                facing = moved;
+            if (facing.sqrMagnitude > 0.00000001f)
+                transform.rotation = Quaternion.LookRotation(facing);
             walkRatio = step > 0f ? Mathf.Clamp01(moved.magnitude / step) : 0f;
             walkMetersPerSecond = dt > 0f ? moved.magnitude / dt : 0f;
-            return transform.position == target;
+            return position == target;
+        }
+
+        // 목표가 바뀌었거나 재계산 시간이 지났으면 경로를 다시 구한다. 실패하면 경로 없음(직선).
+        private void UpdatePath(Vector3 start, Vector3 target, float dt)
+        {
+            repathLeft -= dt;
+            bool sameTarget = hasPathTarget && (target - pathTarget).sqrMagnitude < repathDistance * repathDistance;
+            // 마지막 직선 구간(꺾이는 점을 다 지남)에서는 목표가 그대로면 다시 구하지 않는다.
+            // 목표가 내비메시 밖(예: 물건 옆 서는 자리)이면 다시 구한 경로가 내비메시 가장자리로 되돌아가 제자리를 오가기 때문이다.
+            bool onFinalLeg = cornerIndex >= cornerCount;
+            if (sameTarget && (repathLeft > 0f || onFinalLeg))
+                return;
+            hasPathTarget = true;
+            pathTarget = target;
+            repathLeft = repathSeconds;
+            cornerCount = 0;
+            cornerIndex = 0;
+            if (!NavMesh.SamplePosition(start, out var from, navSampleDistance, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(target, out var to, navSampleDistance, NavMesh.AllAreas))
+                return;
+            navPath ??= new NavMeshPath();
+            if (!NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, navPath) || navPath.status == NavMeshPathStatus.PathInvalid)
+                return;
+            cornerCount = navPath.GetCornersNonAlloc(corners);
+            // 0번은 시작점을 내비메시에 투영한 점이다. 지금 위치가 거기서 떨어져 있으면(의자 같은 장애물 안에서 일어남)
+            // 먼저 그 점으로 나간 뒤 경로를 따른다. 같은 자리면 1번부터 향한다.
+            var first = corners[0];
+            first.y = start.y;
+            cornerIndex = cornerCount > 1 && (first - start).sqrMagnitude < 0.0025f ? 1 : 0;
+        }
+
+        // 다음에 향할 점. 경로의 꺾이는 점을 다 지났거나 경로가 없으면 목표.
+        private Vector3 CurrentWaypoint(Vector3 target)
+        {
+            if (cornerIndex >= cornerCount)
+                return target;
+            var corner = corners[cornerIndex];
+            corner.y = target.y;
+            return corner;
+        }
+
+        // 순간 이동(입장·착석) 뒤에는 이전 경로를 버린다.
+        private void ClearPath()
+        {
+            hasPathTarget = false;
+            cornerCount = 0;
+            cornerIndex = 0;
         }
 
         /// <summary>좌석에 앉힌다. 의자 반대 방향을 보고 외형별 보정만큼 위·앞으로 옮긴다.</summary>
@@ -109,6 +210,7 @@ namespace DOB.Manager
             var back = Vector3.ProjectOnPlane(-seat.forward, Vector3.up);
             var facing = back.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(back) : seat.rotation;
             transform.SetPositionAndRotation(seat.position + Vector3.up * seatHeight + facing * Vector3.forward * seatForward, facing);
+            ClearPath();
             Move = Movement.Seated;
         }
 
@@ -162,6 +264,8 @@ namespace DOB.Manager
             walkMetersPerSecond = 0f;
             pose?.Set(SeatedId, Move == Movement.Seated);
             pose?.Set(TalkingId, talking);
+            // 앉아서 먹는 동안 상체 레이어의 마시기 동작(Drink)을 재생한다. 일어나면 끈다.
+            pose?.Set(DrinkingId, Eating && Move == Movement.Seated);
         }
 
         // 걷기 클립 재생 배율. 걷지 않거나 계산할 수 없으면 원래 속도(1).

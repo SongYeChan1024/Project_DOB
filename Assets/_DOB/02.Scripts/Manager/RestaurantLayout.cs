@@ -10,8 +10,10 @@
 //   같은 씬의 이름(NoticeBoard·OrderLedger·Guestbook)으로 한 번 찾는다. 못 찾으면 null이고 그 물건의 E만 없다.
 // (김언호 2026-11-29, 이슈 #64 3번) 화구·좌석 외형을 낸다. 덮어쓰기 칸이 비어 있으면 Awake에서 이름으로 한 번 찾는다:
 //   화구는 Stove_01부터 이어지는 번호, 좌석 묶음은 Dining 아래 Seat01부터 이어지는 번호. 하나도 못 찾으면 경고 한 번.
-//   ApplySeats(소유 소품) — 좌석 묶음 i의 Furniture는 영업 좌석(열린 좌석 i)일 때만 켠다. EffectProp_{id}는 영업 좌석이고
-//   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
+//   ApplySeats(소유 소품) — 좌석 묶음 i의 EffectProp_{id}는 영업 좌석(열린 좌석 i)이고 소유한 id일 때만 켠다.
+//   Furniture는 영업 좌석이고 켜진 소품이 없을 때만 켠다. 외형이 없는 자리는 건너뛴다.
+// (이기혁 2026-12-01) 자리 소품은 업그레이드된 자리 한 세트(탁자·의자·장식)다. 소품을 사면 기본 가구 대신 그 세트가 보인다.
+//   소파만 의자를 숨기던 예외를 없애고 모든 소품에 같은 규칙을 쓴다. 앉는 면 위치·높이는 기본 의자와 같게 만든다(착석 보정 그대로).
 // (김언호 2026-11-29, 이슈 #64 6·7번) 픽업대(PickupCounter)도 같은 방법으로 찾고, 화구 i의 접시 자리 PlatePoint_0{i+1}을 낸다(한 자리 번호만).
 // (김언호 2026-11-30) 바닥 월드 범위(FloorBounds)를 읽기만 하게 낸다. 카메라 이동 범위(CameraBoundsFitter)가 이 범위에서 정해진다.
 // (김언호 2026-12-01, 이슈 #82 PR 5) 식사를 마친 손님이 방명록 앞에 서는 기준점(GuestbookStand)을 Awake에서 자기 직속 자식의 이름으로 한 번 찾는다.
@@ -47,7 +49,6 @@ namespace DOB.Manager
         [SerializeField] private Transform[] seatGroups = Array.Empty<Transform>();
 
         private const string PropPrefix = "EffectProp_";
-        private const string SofaProp = "Sofa";
         private RestaurantSeating seating;
         private Transform guestbookStand;
         // 열린 좌석 수(0 ~ seats.Length). SetOpenSeats 전에는 인스펙터 좌석 수.
@@ -138,7 +139,7 @@ namespace DOB.Manager
             return found.ToArray();
         }
 
-        /// <summary>영업 좌석의 가구와 소유한 효과 소품만 보인다. 소파가 보이는 자리는 의자를 숨긴다.</summary>
+        /// <summary>영업 좌석마다 소유한 소품의 업그레이드 자리를 보이고, 소품이 없으면 기본 가구(Furniture)를 보인다.</summary>
         public void ApplySeats(IEnumerable<string> ownedProps)
         {
             var owned = new HashSet<string>(ownedProps ?? Array.Empty<string>());
@@ -147,21 +148,18 @@ namespace DOB.Manager
                 var group = seatGroups[i];
                 if (!group) continue;
                 bool active = i < openSeats && seats[i];
-                bool sofa = false;
+                bool upgraded = false;
                 Transform furniture = null;
                 foreach (Transform child in group)
                 {
                     if (child.name == "Furniture") { furniture = child; continue; }
                     if (!child.name.StartsWith(PropPrefix)) continue;
-                    string id = child.name.Substring(PropPrefix.Length);
-                    bool shown = active && owned.Contains(id);
+                    bool shown = active && owned.Contains(child.name.Substring(PropPrefix.Length));
                     child.gameObject.SetActive(shown);
-                    sofa |= shown && id == SofaProp;
+                    upgraded |= shown;
                 }
-                if (!furniture) continue;
-                furniture.gameObject.SetActive(active);
-                var chair = furniture.Find("Chair");
-                if (chair) chair.gameObject.SetActive(!sofa);
+                // 업그레이드 자리는 탁자·의자를 포함한 한 세트라 기본 가구와 겹쳐 보이지 않게 숨긴다.
+                if (furniture) furniture.gameObject.SetActive(active && !upgraded);
             }
         }
 
