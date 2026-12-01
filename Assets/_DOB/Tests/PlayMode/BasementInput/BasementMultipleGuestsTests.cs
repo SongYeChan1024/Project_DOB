@@ -31,6 +31,8 @@ namespace DOB.Tests
             // 손님 흐름 테스트는 씬의 기본 템플릿(첫 손님 = PF_Guest, 착석 보정 0)을 전제로 한다.
             // 외형 모델 연결은 RandomGuestStandsAsTheCatalogModelForItsRaceAndJob이 따로 확인한다.
             GuestManager.TemplateOnlyOverride = true;
+            // 2일차 이후 기대값(위험·등급·대사·방문 ID)이 💡 오늘의 이변 확률에 흔들리지 않게 끈다. 이변을 보는 테스트는 Use 뒤에 다시 켠다.
+            GuestManager.NoFloorEventOverride = true;
         }
 
         /// <summary>씬의 호감·입소문 기준 대신 JSON으로 덮어쓴 기준을 쓴다. 적지 않은 값은 💡 시험값(기본값)이다.</summary>
@@ -59,6 +61,7 @@ namespace DOB.Tests
                 Object.DestroyImmediate(GuestManager.SettingsOverride);
             GuestManager.SettingsOverride = null;
             GuestManager.TemplateOnlyOverride = false;
+            GuestManager.NoFloorEventOverride = false;
             if (RelationshipManager.RulesOverride)
                 Object.DestroyImmediate(RelationshipManager.RulesOverride);
             RelationshipManager.RulesOverride = null;

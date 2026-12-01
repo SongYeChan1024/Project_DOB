@@ -15,6 +15,7 @@ MonoBehaviour:
   openWins: 2
   revealPerReport: 2
   deepestFloorWeight: 3
+  eventChance: 0.6
   floors:
   - name: 슬라임 숲
     axes:

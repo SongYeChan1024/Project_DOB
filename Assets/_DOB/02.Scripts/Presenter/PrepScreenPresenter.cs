@@ -204,7 +204,7 @@ namespace DOB.Manager
             return new PrepViewData
             {
                 gold = Gold,
-                news = "2층 곰팡이 동굴에 박쥐 떼가 늘었대요",
+                news = UIManager.Guests ? (UIManager.Guests.TodaysEvent is DOB.Define.FloorEvent ev ? $"{ev.Floor}층 {DOB.Define.FloorProgressRules.Load()?.NameOf(ev.Floor)} — {ev.News}" : "") : "2층 곰팡이 동굴에 박쥐 떼가 늘었대요",
                 spices = spices,
                 recipes = book,
                 recipeTotal = book.Length,
