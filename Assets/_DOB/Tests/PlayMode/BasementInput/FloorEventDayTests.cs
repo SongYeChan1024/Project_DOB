@@ -2,7 +2,7 @@
 // 오늘의 이변(daily-floor-event) — 실제 Title → 이어하기 경로의 하루 흐름.
 // 의사코드: SetUp의 테스트 도우미가 켠 이변 끄기 스위치를 각 테스트에서 끄고 실제 SO(💡 확률 0.6)를 쓴다. 시드는 FloorEventDraw로 찾는다.
 //   같은 저장을 두 번 연다   — 2일차 시작 저장(1층만 열림, 2층을 여는 보고 두 건)을 두 번 불러오면 같은 이변이고,
-//                              보고를 확정해 2층이 열려도 그날 이변은 그대로다. 저장 스키마는 11 그대로다.
+//                              보고를 확정해 2층이 열려도 그날 이변은 그대로다. 저장 스키마는 이변 때문에 바뀌지 않는다(지금 12는 화덕·양념 선반이 올렸다).
 //   소식과 판정              — 1층 독 이변 날 시장의 오늘의 소식에 「1층 슬라임 숲 — 소식 문장」이 보이고, 1층 손님의 독 위험만 이변 없을 때보다 1 크다.
 //                              마늘 구운 빵(해독)을 서빙하면 그 위험으로 독 부족이 정해지고, 다음 아침 보고에 같은 부족이 남는다.
 //   이변 없는 날             — 시장에 오늘의 소식 줄이 없다.
@@ -51,7 +51,7 @@ namespace DOB.Tests
                 Assert.That(Object.FindAnyObjectByType<SettlementManager>().OpenFloors, Is.EqualTo(2), "아침 보고로 2층이 열린다");
                 Assert.That(guests.TodaysEvent, Is.SameAs(before), "층이 새로 열려도 그날 이변은 그대로");
             }
-            Assert.That(FirstServiceSaveData.CurrentSchemaVersion, Is.EqualTo(11), "이변은 저장하지 않아 스키마 그대로");
+            Assert.That(FirstServiceSaveData.CurrentSchemaVersion, Is.EqualTo(12), "이변은 저장하지 않는다(스키마 12는 화덕·양념 선반)");
         }
 
         [UnityTest]

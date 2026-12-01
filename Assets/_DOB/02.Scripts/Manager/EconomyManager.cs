@@ -23,7 +23,7 @@
 //                              양념 소비는 OrderBook이 이 양념 재고(Spices)에 요청한다.
 //   TryBuySeat·TryBuyProp(id)  — 팔 수 없으면(다 가짐·모르는·가진·자리를 아직 안 가진 소품) 팔지 않음. 아니면 가격으로 Spend(시장 닫힘·금화 부족은
 //                              그 결과 그대로)하고, 대금이 나갔을 때만 SeatUpgrades에 더한다. 외형 갱신은 진입점 GameManager가 한다.
-// 화덕 개량·양념 선반·행상은 후속이다.
+// 행상은 후속이다.
 // =====================================================================
 using System;
 using System.Collections.Generic;

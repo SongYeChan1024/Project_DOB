@@ -6,6 +6,10 @@
 // 레시피  : 2026-11-27 김언호 — 재료·양념·도구 조합으로 미리보기·조리 시작을 요청하는 멤버를 더했다(첫 플레이 레시피 8개).
 //          2026-11-30 김언호 — 화면이 옮겨 가 빵 전용 옛 멤버(FlourRequired·GarlicRequired·GarlicStock·Protection·Price·
 //          TryStartCooking(id, 밀가루, 마늘))를 지웠다. 재고는 StockOf, 보호 칸·가격은 Preview로 읽는다. 💡 홍준우 리뷰 전.
+//          2026-12-02 김언호 — 양념 선반(양념 두 칸)을 위해 멤버를 더하기만 했다: SpiceSlots, 양념 목록 Preview·TryStartCooking,
+//          CookStartResult 끝의 TooManySpices. 양념 하나짜리 멤버는 그대로 두고 구현이 목록 하나로 목록 멤버를 부른다.
+//          미리보기의 보호 칸에는 화덕 개량 가산이 들어 있다. 💡 화면 연결·리뷰는 홍준우 인계. 세 번째 인자에 null 리터럴을 넘기면
+//          두 멤버가 모호하므로 양념 없음은 (string)null 또는 빈 목록으로 보낸다.
 // 연결   : 구현하는 쪽이 켜질 때 UIManager.ConnectKitchenOrders, 꺼질 때 DisconnectKitchenOrders
 // =====================================================================
 using System.Collections.Generic;
@@ -13,8 +17,9 @@ using DOB.Systems;
 
 namespace DOB.Manager
 {
-    /// <summary>조리 시작 요청의 결과. 💡 초안 — 백엔드 구현 때 확정 (2026-11-25 김언호).</summary>
-    public enum CookStartResult { Started, NoOrder, NotSeated, NotNearKitchen, Paused, BurnerBusy, WrongIngredients, RecipeLocked, WrongTool, NotEnoughStock }
+    /// <summary>조리 시작 요청의 결과. 💡 초안 — 백엔드 구현 때 확정 (2026-11-25 김언호).
+    /// TooManySpices는 양념 개수가 SpiceSlots를 넘었을 때다(2026-12-02, 기존 값의 번호를 바꾸지 않게 맨 끝에 둔다).</summary>
+    public enum CookStartResult { Started, NoOrder, NotSeated, NotNearKitchen, Paused, BurnerBusy, WrongIngredients, RecipeLocked, WrongTool, NotEnoughStock, TooManySpices }
 
     /// <summary>재료·양념·도구 조합의 미리보기. 실제 조리 시작·서빙과 같은 계산이다.</summary>
     public readonly struct DishPreview
@@ -26,7 +31,7 @@ namespace DOB.Manager
         public readonly string RecipeName;
         /// <summary>그 레시피의 조리도구.</summary>
         public readonly string Tool;
-        /// <summary>RiskAxes.All 순서의 축별 보호 칸(레시피 + 양념). 레시피가 없으면 빈 목록.</summary>
+        /// <summary>RiskAxes.All 순서의 축별 보호 칸(레시피 + 화덕 개량 + 양념 + 앉은 자리 소품). 레시피가 없으면 빈 목록.</summary>
         public readonly IReadOnlyList<int> Protections;
         /// <summary>맛 점수(0~4)와 서빙하면 받을 금화. 레시피가 없으면 0.</summary>
         public readonly int Taste;
@@ -68,6 +73,12 @@ namespace DOB.Manager
         DishPreview Preview(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId);
         /// <summary>재료·양념·도구로 레시피를 확정하고 조리를 시작한다. 거절이면 재고·주문을 바꾸지 않는다.</summary>
         CookStartResult TryStartCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId);
+        /// <summary>요리 하나에 넣을 수 있는 양념 수(선반 없으면 1, 💡 선반을 사면 2).</summary>
+        int SpiceSlots { get; }
+        /// <summary>양념 목록(넣은 순서, 같은 양념 반복 가능, 빈 목록이면 양념 없음)으로 확정하면 어떻게 되는지. 상태는 바꾸지 않는다.</summary>
+        DishPreview Preview(string orderId, IReadOnlyDictionary<string, int> ingredients, IReadOnlyList<string> spiceIds, string toolId);
+        /// <summary>양념 목록으로 레시피를 확정하고 조리를 시작한다. 칸 수를 넘으면 TooManySpices. 거절이면 재고·주문을 바꾸지 않는다.</summary>
+        CookStartResult TryStartCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, IReadOnlyList<string> spiceIds, string toolId);
         /// <summary>그 주문의 완성된 접시를 든다.</summary>
         PickUpResult TryPickUp(string orderId);
     }

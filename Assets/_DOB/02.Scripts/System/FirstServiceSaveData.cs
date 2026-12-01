@@ -30,6 +30,14 @@
 //   좌석·소품은 좌석·소품 구매(PR 3b)가 쓸 칸이다. 이 단계에서는 시작 좌석 수와 빈 목록만 쓰고 게임 동작에 쓰지 않는다.
 //   음수인 어제 번 금화·방문 수·좌석 수·진행 수입, 손님 ID나 단서 구분 이름이 빈 단서, 이름이 비었거나 겹치는 얻은 재료·소품이 든 슬롯은 유효하지 않다.
 //   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 11 저장을 유효하지 않은 저장으로 본다.
+// 스키마 12에서 화덕 단계(hearth)·양념 칸 수(spiceSlots)를 일차 시작 스냅샷과 수동 저장 진행에, 주문마다 넣은 양념 목록(spices)을 주문 진행에 더했다
+//   (김언호 2026-12-02, hearth-and-spice-shelf). 진행에도 두는 이유는 준비 단계에 산 개량이 수동 저장의 누른 시점 값으로 남게 하려는 것이다(화구 수와 같은 방식).
+//   의사코드: 쓰기 — 칸을 받은 그대로 쓴다. 주문은 양념 목록만 쓰고 옛 spice 칸은 쓰지 않는다.
+//             읽기 — 스키마 11 이하는 화덕·칸 수 없음(null → KitchenManager가 0단계·기본 칸 수로 연다), 주문의 옛 양념 하나 → 목록 하나.
+//             검증 — 화덕 단계가 0 미만이거나 주방 기준의 최대보다 크면, 칸 수가 기본보다 작거나 선반보다 크면,
+//                    주문 양념에 빈 id·시장 기준에 없는 id가 있거나 개수가 그 저장의 칸 수(진행 → 스냅샷 → 기본 순)보다 많으면 유효하지 않다.
+//                    주방 기준을 읽지 못하면 화덕 0 이상·칸 수 1 이상만 본다.
+//   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 12 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -40,10 +48,25 @@ namespace DOB.Systems
 {
     public enum FirstServiceSaveSlot { Auto, Manual, DemoComplete }
 
+    /// <summary>저장 검증에 쓰는 주방 기준의 화덕·양념 칸 범위(SO_Kitchen에서 읽은 값). 저장소가 만들 때 한 번 읽어 다른 스레드에서도 쓴다.</summary>
+    public readonly struct UpgradeLimits
+    {
+        public readonly int MaxHearth;
+        public readonly int BaseSpiceSlots;
+        public readonly int ShelfSpiceSlots;
+
+        public UpgradeLimits(int maxHearth, int baseSpiceSlots, int shelfSpiceSlots)
+        {
+            MaxHearth = maxHearth;
+            BaseSpiceSlots = baseSpiceSlots;
+            ShelfSpiceSlots = shelfSpiceSlots;
+        }
+    }
+
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 11;
+        public const int CurrentSchemaVersion = 12;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.
@@ -84,6 +107,9 @@ namespace DOB.Systems
         [DataMember(Name = "seenMaterials")] private string[] seenMaterials;
         [DataMember(Name = "seats")] private int? seats;
         [DataMember(Name = "props")] private string[] props;
+        // 스키마 12: 화덕 단계·양념 칸 수. 이전 스키마에는 없다.
+        [DataMember(Name = "hearth")] private int? hearth;
+        [DataMember(Name = "spiceSlots")] private int? spiceSlots;
 
         /// <summary>일차 시작 때의 던전 재료 재고.</summary>
         public IReadOnlyList<MaterialCount> Materials => materials ?? Array.Empty<MaterialCount>();
@@ -129,6 +155,10 @@ namespace DOB.Systems
         public int? Seats => seats;
         /// <summary>가진 소품 id. 없으면 빈 목록. 소품 구매 전에는 쓰지 않는다.</summary>
         public IReadOnlyList<string> Props => props ?? Array.Empty<string>();
+        /// <summary>화덕 개량 단계. 스키마 11 이하면 null(0단계로 연다).</summary>
+        public int? Hearth => hearth;
+        /// <summary>요리 하나의 양념 칸 수. 스키마 11 이하면 null(기본 칸 수로 연다).</summary>
+        public int? SpiceSlots => spiceSlots;
 
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
@@ -145,7 +175,8 @@ namespace DOB.Systems
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
             IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
             int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null, int? yesterdayIncome = null, IEnumerable<ClueRecord> clues = null,
-            IEnumerable<string> seenMaterials = null, int? seats = null, IEnumerable<string> props = null)
+            IEnumerable<string> seenMaterials = null, int? seats = null, IEnumerable<string> props = null,
+            int? hearth = null, int? spiceSlots = null, UpgradeLimits? upgradeLimits = null)
         {
             if (day < 1) throw new ArgumentOutOfRangeException(nameof(day));
             if (gold < 0) throw new ArgumentOutOfRangeException(nameof(gold));
@@ -172,27 +203,30 @@ namespace DOB.Systems
             this.seenMaterials = seenMaterials == null ? null : new List<string>(seenMaterials).ToArray();
             this.seats = seats;
             this.props = props == null ? null : new List<string>(props).ToArray();
-            if (!ContentIsValid(knownSpices, knownRecipes))
-                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피, 방명록, 수입, 단서, 얻은 재료, 좌석 또는 소품이 올바르지 않습니다.");
+            this.hearth = hearth;
+            this.spiceSlots = spiceSlots;
+            if (!ContentIsValid(knownSpices, knownRecipes, upgradeLimits))
+                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피, 방명록, 수입, 단서, 얻은 재료, 좌석, 소품, 화덕 단계 또는 양념 칸이 올바르지 않습니다.");
         }
 
         /// <param name="knownSpices">시장 기준의 양념 id. null이면 id 검사를 건너뛴다.</param>
         /// <param name="knownRecipes">주방 기준의 레시피 id. null이면 id 검사를 건너뛴다.</param>
         /// <param name="manualIndex">수동 슬롯이면 기대하는 번호(1부터). 다른 슬롯이면 무시한다.</param>
+        /// <param name="upgradeLimits">주방 기준의 화덕·양념 칸 범위. null이면 화덕 0 이상·칸 수 1 이상만 본다.</param>
         internal bool IsValidFor(FirstServiceSaveSlot expectedSlot, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
-            int manualIndex = 1)
+            int manualIndex = 1, UpgradeLimits? upgradeLimits = null)
         {
             return SchemaVersion >= OldestReadableSchemaVersion && SchemaVersion <= CurrentSchemaVersion &&
                 Stage == PreparationStage && Day >= 1 &&
-                Gold >= 0 && garlicStock >= 0 && slot == SlotName(expectedSlot, manualIndex) && ContentIsValid(knownSpices, knownRecipes) &&
+                Gold >= 0 && garlicStock >= 0 && slot == SlotName(expectedSlot, manualIndex) && ContentIsValid(knownSpices, knownRecipes, upgradeLimits) &&
                 DateTime.TryParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time) &&
                 time.Kind == DateTimeKind.Utc;
         }
 
         // 손상된 파일의 재료·보고·호감이 재고, 보고 목록, 다음 영업 인원에 들어가지 않도록 읽을 때와 쓸 때 같은 기준으로 검사한다.
-        private bool ContentIsValid(ICollection<string> knownSpices, ICollection<string> knownRecipes)
+        private bool ContentIsValid(ICollection<string> knownSpices, ICollection<string> knownRecipes, UpgradeLimits? upgradeLimits)
         {
-            if (!RecipesAreValid(knownSpices, knownRecipes))
+            if (!RecipesAreValid(knownRecipes) || !UpgradesAreValid(knownSpices, upgradeLimits))
                 return false;
             if (wordOfMouthBonus < 0 || progress != null && !progress.Validate() || !SpicesAreValid(Spices, knownSpices) || progress != null && !SpicesAreValid(progress.Spices, knownSpices) || floors != null && !floors.Validate())
                 return false;
@@ -238,8 +272,8 @@ namespace DOB.Systems
             return true;
         }
 
-        // 열린 레시피는 비거나 겹치지 않고 아는 id여야 한다. 진행 중 주문의 레시피·양념도 아는 id여야 한다.
-        private bool RecipesAreValid(ICollection<string> knownSpices, ICollection<string> knownRecipes)
+        // 열린 레시피는 비거나 겹치지 않고 아는 id여야 한다. 진행 중 주문의 레시피도 아는 id여야 한다(양념은 UpgradesAreValid).
+        private bool RecipesAreValid(ICollection<string> knownRecipes)
         {
             if (burners < 1)
                 return false;
@@ -250,10 +284,40 @@ namespace DOB.Systems
                         return false;
             if (progress != null)
                 foreach (var order in progress.Orders)
-                    if (order != null && (knownRecipes != null && !knownRecipes.Contains(order.Recipe)
-                        || order.Spice != null && knownSpices != null && !knownSpices.Contains(order.Spice)))
+                    if (order != null && knownRecipes != null && !knownRecipes.Contains(order.Recipe))
                         return false;
             return true;
+        }
+
+        // 화덕 단계·양념 칸 수가 범위 안이고, 주문 양념이 아는 id이며 그 저장의 칸 수를 넘지 않아야 한다 (스키마 12).
+        private bool UpgradesAreValid(ICollection<string> knownSpices, UpgradeLimits? limits)
+        {
+            int baseSlots = limits?.BaseSpiceSlots ?? 1;
+            foreach (var (level, slots) in new[] { (hearth, spiceSlots), (progress?.Hearth, progress?.SpiceSlots) })
+                if (level < 0 || level > limits?.MaxHearth || slots < baseSlots || slots > limits?.ShelfSpiceSlots)
+                    return false;
+            if (progress == null)
+                return true;
+            int allowed = progress.SpiceSlots ?? spiceSlots ?? baseSlots;
+            foreach (var order in progress.Orders)
+            {
+                if (order == null)
+                    continue;
+                if (order.Spices.Count > allowed)
+                    return false;
+                foreach (string id in order.Spices)
+                    if (string.IsNullOrEmpty(id) || knownSpices != null && !knownSpices.Contains(id))
+                        return false;
+            }
+            return true;
+        }
+
+        /// <summary>주방 기준(SO_Kitchen)의 화덕·양념 칸 범위. 기준이 없거나 잘못됐으면 null. Resources를 읽으므로 메인 스레드에서만 부른다.</summary>
+        public static UpgradeLimits? LoadUpgradeLimits()
+        {
+            var kitchen = KitchenRules.Load();
+            return kitchen && kitchen.Validate() == null
+                ? new UpgradeLimits(kitchen.MaxHearth, kitchen.BaseSpiceSlots, kitchen.ShelfSpiceSlots) : (UpgradeLimits?)null;
         }
 
         /// <summary>주방 기준(SO_Kitchen)의 레시피 id. 기준이 없으면 null. Resources를 읽으므로 메인 스레드에서만 부른다.</summary>

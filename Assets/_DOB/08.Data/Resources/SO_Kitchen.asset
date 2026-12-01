@@ -16,6 +16,10 @@ MonoBehaviour:
   startBurners: 1
   maxBurners: 2
   burnerPrice: 60
+  hearthPrices: 50000000a0000000
+  shelfPrice: 150
+  baseSpiceSlots: 1
+  shelfSpiceSlots: 2
   tools:
   - 오븐
   - 냄비

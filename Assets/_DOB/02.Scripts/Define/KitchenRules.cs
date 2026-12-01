@@ -1,7 +1,7 @@
 // =====================================================================
-// KitchenRules — 주방 기준값: 조리 시간·시작/최대 화구 수·화구 가격·조리도구·기본 재료·레시피 목록 (08.Data/Resources/SO_Kitchen)
-// 호출자 : KitchenManager(하루를 열 때 읽음), RecipeJudge(재료 조합 → 레시피), RecipeBook(해금),
-//          OrderBook(조리 시간·화구 수·기본 재료), FirstServiceSaveData(저장된 레시피 id 검증)
+// KitchenRules — 주방 기준값: 조리 시간·시작/최대 화구 수·화구 가격·화덕 개량·양념 선반·조리도구·기본 재료·레시피 목록 (08.Data/Resources/SO_Kitchen)
+// 호출자 : KitchenManager(하루를 열 때 읽음, 화구·화덕·선반 구매), RecipeJudge(재료 조합 → 레시피), RecipeBook(해금),
+//          OrderBook(조리 시간·화구 수·기본 양념 칸 수·기본 재료), FirstServiceSaveData(저장된 레시피 id·화덕 단계·양념 칸 수 검증)
 // 의사코드: 값은 인스펙터에서만 정한다.
 //   TryGet(id)      — 레시피 id로 한 줄을 찾는다.
 //   IsBasic(id)     — 무료·무한인 기본 재료(밀가루·감자·고기)인지.
@@ -14,6 +14,9 @@
 //    💡 해금 재료: 일반 레시피는 그 던전 재료(여러 층이 섞이면 가장 깊은 층 재료만, 예: 물이끼 무침은 물이끼로만),
 //    희귀 레시피는 희귀 재료로만 연다. 1층 레시피의 해금 재료는 이전의 임의값 그대로다.
 //    시작 화구 1칸·두 번째 화구 구매(금화 60)는 2026-11-27 김언호 결정의 임의값이다(기획 문서의 「💡 시작 화구 2개」와 다름, 송예찬 확인 전).
+//    (김언호 2026-12-02) 가게 개량 4-9: 화덕 개량 단계별 가격(💡 80·160, 길이가 최대 단계)·양념 선반 가격(💡 150)·기본/선반 양념 칸 수(1·2).
+//    화덕은 레시피 효과를 칸 수 내림차순으로 놓고 같으면 레시피에 먼저 적힌 효과를 앞에 둔다(💡). 레시피의 효과 순서를 바꾸면 화덕 결과가 바뀐다.
+//    Validate는 화덕 가격이 1 이상, 선반 가격 1 이상, 1 ≤ 기본 칸 수 ≤ 선반 칸 수인지도 본다.
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -73,6 +76,14 @@ namespace DOB.Define
         [SerializeField, Min(1)] private int maxBurners = 2;
         /// <summary>화구 하나를 더 사는 값(금화).</summary>
         [SerializeField, Min(1)] private int burnerPrice = 60;
+        /// <summary>화덕 개량 단계별 가격(금화). 길이가 최대 단계다.</summary>
+        [SerializeField] private int[] hearthPrices = Array.Empty<int>();
+        /// <summary>양념 선반 가격(금화).</summary>
+        [SerializeField] private int shelfPrice;
+        /// <summary>선반 없이 요리 하나에 넣는 양념 칸 수.</summary>
+        [SerializeField] private int baseSpiceSlots;
+        /// <summary>양념 선반을 산 뒤 요리 하나에 넣는 양념 칸 수.</summary>
+        [SerializeField] private int shelfSpiceSlots;
         [SerializeField] private string[] tools = Array.Empty<string>();
         /// <summary>무료·무한인 기본 재료 id.</summary>
         [SerializeField] private string[] basicIngredients = Array.Empty<string>();
@@ -82,6 +93,12 @@ namespace DOB.Define
         public int StartBurners => startBurners;
         public int MaxBurners => maxBurners;
         public int BurnerPrice => burnerPrice;
+        public IReadOnlyList<int> HearthPrices => hearthPrices;
+        /// <summary>화덕 개량 최대 단계(가격 목록의 길이).</summary>
+        public int MaxHearth => hearthPrices.Length;
+        public int ShelfPrice => shelfPrice;
+        public int BaseSpiceSlots => baseSpiceSlots;
+        public int ShelfSpiceSlots => shelfSpiceSlots;
         public IReadOnlyList<string> Tools => tools;
         public IReadOnlyList<RecipeEntry> Recipes => recipes;
 
@@ -111,6 +128,9 @@ namespace DOB.Define
             if (tools == null || tools.Length == 0) return "조리도구가 하나 이상 있어야 합니다.";
             if (startBurners < 1 || maxBurners < startBurners) return "화구 수는 1 ≤ 시작 ≤ 최대여야 합니다.";
             if (burnerPrice < 1) return "화구 가격은 1 이상이어야 합니다.";
+            if (hearthPrices == null || Array.Exists(hearthPrices, price => price < 1)) return "화덕 개량 가격은 모두 1 이상이어야 합니다.";
+            if (shelfPrice < 1) return "양념 선반 가격은 1 이상이어야 합니다.";
+            if (baseSpiceSlots < 1 || shelfSpiceSlots < baseSpiceSlots) return "양념 칸 수는 1 ≤ 기본 ≤ 선반이어야 합니다.";
             var ids = new HashSet<string>();
             var names = new HashSet<string>();
             foreach (var recipe in recipes)

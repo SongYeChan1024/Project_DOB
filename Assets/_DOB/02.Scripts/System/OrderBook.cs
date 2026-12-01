@@ -7,6 +7,8 @@
 //   TryStart(레시피, 양념) — 방문을 지정하지 않으면 가장 먼저 연 대기 주문. 대기 주문이 아니면 주문 없음, 빈 화구가 없으면
 //              화구 사용 중, 기본 재료가 아닌 재료나 양념이 하나라도 모자라면 재고 부족으로 거절하고 아무것도 빼지 않는다.
 //              모두 있으면 차례로 한 번씩 빼고 번호가 가장 낮은 빈 화구에 넣는다.
+//              (김언호 2026-12-02, spice-shelf) 양념은 목록이다. 화구 다음에 양념 개수가 칸 수(KitchenManager.SpiceSlots를 읽는 함수, 화구 수와 같은 방식)를
+//              넘으면 양념 칸 초과로 거절한다. 재고는 양념별로 넣은 개수를 모아 본다(같은 양념 둘이면 2개). 던전 재료와 함께 다 있을 때만 한 번에 뺀다.
 //   Advance — 조리 중인 모든 주문에 조리 시계 Δ를 넘기고, 이번에 완성된 주문을 Finished로 한 번 알린다(복원은 알리지 않는다).
 //   TryPickUp — 접시를 들고 있지 않을 때 완성된 주문 하나를 든다(지정하지 않으면 먼저 연 완성 주문). 그 화구가 빈다.
 //   TryServe — 들고 있는 접시의 방문 ID와 같을 때만 한 번 서빙된다. 다른 방문이면 거절하고 접시를 계속 든다.
@@ -20,7 +22,7 @@ using DOB.Define;
 namespace DOB.Systems
 {
     /// <summary>조리 시작 결과.</summary>
-    public enum OrderStartResult { Started, NoOrder, BurnerBusy, NotEnoughStock }
+    public enum OrderStartResult { Started, NoOrder, BurnerBusy, NotEnoughStock, TooManySpices }
 
     /// <summary>방문 ID별 주문. 일차마다 새로 만든다.</summary>
     public sealed class OrderBook
@@ -30,6 +32,7 @@ namespace DOB.Systems
         private readonly MaterialStock materials;
         private readonly MaterialStock spices;
         private readonly Func<int> burnerCount;
+        private readonly Func<int> spiceSlots;
 
         /// <summary>조리가 끝나 완성된 주문(Advance에서만, 한 번).</summary>
         public event Action<FirstGuestOrder> Finished;
@@ -37,8 +40,10 @@ namespace DOB.Systems
         /// <param name="materials">경제가 소유한 던전 재료 재고.</param>
         /// <param name="spices">경제가 소유한 양념 재고.</param>
         /// <param name="burnerCount">지금 가진 화구 수. null이면 시작 화구 수. 구매로 늘 수 있어 매번 읽는다.</param>
-        public OrderBook(KitchenRules rules, MaterialStock materials, MaterialStock spices, Func<int> burnerCount = null)
+        /// <param name="spiceSlots">요리 하나의 양념 칸 수. null이면 기본 칸 수. 선반 구매로 늘 수 있어 매번 읽는다.</param>
+        public OrderBook(KitchenRules rules, MaterialStock materials, MaterialStock spices, Func<int> burnerCount = null, Func<int> spiceSlots = null)
         {
+            this.spiceSlots = spiceSlots;
             this.burnerCount = burnerCount;
             this.rules = rules ? rules : throw new ArgumentNullException(nameof(rules));
             this.materials = materials ?? throw new ArgumentNullException(nameof(materials));
@@ -46,6 +51,8 @@ namespace DOB.Systems
         }
 
         public int BurnerCount => Math.Max(1, burnerCount?.Invoke() ?? rules.StartBurners);
+        /// <summary>요리 하나에 넣을 수 있는 양념 수(1 이상).</summary>
+        public int SpiceSlots => Math.Max(1, spiceSlots?.Invoke() ?? rules.BaseSpiceSlots);
         /// <summary>연 순서의 주문 목록(취소·서빙된 주문 포함).</summary>
         public IReadOnlyList<FirstGuestOrder> Orders => orders;
         /// <summary>그 방문의 주문. 없으면 null.</summary>
@@ -81,9 +88,10 @@ namespace DOB.Systems
             return true;
         }
 
-        /// <summary>확정한 레시피·양념으로 조리를 시작한다. visitId가 null이면 먼저 연 대기 주문. 거절이면 재고·주문을 바꾸지 않는다.
+        /// <summary>확정한 레시피·양념 목록으로 조리를 시작한다. visitId가 null이면 먼저 연 대기 주문. 거절이면 재고·주문을 바꾸지 않는다.
         /// 레시피 판정(재료 조합·해금·도구)은 호출하는 쪽이 RecipeJudge로 먼저 한다.</summary>
-        public OrderStartResult TryStart(string visitId, RecipeEntry recipe, string spiceId)
+        /// spiceIds가 null이거나 비었으면 양념 없음. null 항목은 건너뛴다. 양념 하나는 그 id 하나만 넘긴다.</summary>
+        public OrderStartResult TryStart(string visitId, RecipeEntry recipe, params string[] spiceIds)
         {
             var order = visitId == null ? NextWaiting : Find(visitId);
             if (order == null || order.State != FirstGuestOrderState.Waiting || string.IsNullOrEmpty(recipe.id))
@@ -94,14 +102,22 @@ namespace DOB.Systems
             foreach (var item in recipe.ingredients)
                 if (!rules.IsBasic(item.id) && materials.Count(item.id) < item.count)
                     return OrderStartResult.NotEnoughStock;
-            if (spiceId != null && spices.Count(spiceId) < 1)
-                return OrderStartResult.NotEnoughStock;
+            // null 항목은 양념 없음이다(양념 하나만 넘기던 호출자가 null 변수를 넘기면 null 하나짜리 배열이 된다).
+            var chosen = Array.FindAll(spiceIds ?? Array.Empty<string>(), id => id != null);
+            if (chosen.Length > SpiceSlots)
+                return OrderStartResult.TooManySpices;
+            var needed = new Dictionary<string, int>();
+            foreach (string id in chosen)
+                needed[id] = (needed.TryGetValue(id, out int n) ? n : 0) + 1;
+            foreach (var pair in needed)
+                if (spices.Count(pair.Key) < pair.Value)
+                    return OrderStartResult.NotEnoughStock;
             foreach (var item in recipe.ingredients)
                 if (!rules.IsBasic(item.id))
                     materials.TryConsume(item.id, item.count);
-            if (spiceId != null)
-                spices.TryConsume(spiceId, 1);
-            order.TryStart(recipe.id, spiceId, burner);
+            foreach (var pair in needed)
+                spices.TryConsume(pair.Key, pair.Value);
+            order.TryStart(recipe.id, chosen, burner);
             return OrderStartResult.Started;
         }
 
@@ -152,11 +168,11 @@ namespace DOB.Systems
                     bool onBurner = state == FirstGuestOrderState.Cooking || state == FirstGuestOrderState.Ready;
                     int burner = entry.Burner ?? -1;
                     if (onBurner && burner >= 0 && burner < BurnerCount && taken.Add(burner))
-                        order.Restore(state, entry.RemainingSeconds, entry.Recipe, entry.Spice, burner);
+                        order.Restore(state, entry.RemainingSeconds, entry.Recipe, entry.Spices, burner);
                     else if (onBurner)
                         pending.Add((order, entry, state));
                     else
-                        order.Restore(state, entry.RemainingSeconds, started ? entry.Recipe : null, started ? entry.Spice : null, -1);
+                        order.Restore(state, entry.RemainingSeconds, started ? entry.Recipe : null, started ? entry.Spices : null, -1);
                 }
             // 저장된 칸이 없거나 겹친 주문: 조리 중부터 남은 빈 칸에 둔다.
             pending.Sort((a, b) => (a.state == FirstGuestOrderState.Cooking ? 0 : 1).CompareTo(b.state == FirstGuestOrderState.Cooking ? 0 : 1));
@@ -167,7 +183,7 @@ namespace DOB.Systems
                     if (taken.Add(i)) { burner = i; break; }
                 if (burner < 0 && state == FirstGuestOrderState.Cooking)
                     return false;
-                order.Restore(state, entry.RemainingSeconds, entry.Recipe, entry.Spice, burner);
+                order.Restore(state, entry.RemainingSeconds, entry.Recipe, entry.Spices, burner);
             }
             orders.AddRange(restored);
             return true;

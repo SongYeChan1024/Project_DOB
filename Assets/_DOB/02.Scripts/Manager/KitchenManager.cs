@@ -1,5 +1,5 @@
-// KitchenManager — 주방 기준(레시피·조리도구·화구 수)과 열린 레시피 장부를 소유하고, 화구 위치·레시피 조회를 맡는다.
-// 호출자: GameManager(하루를 열 때 BeginDay, 아침 보고 확정 뒤 Refresh, 저장 때 Unlocked), FirstGuestKitchen(레시피 판정·화구 위치 조회).
+// KitchenManager — 주방 기준(레시피·조리도구·화구 수)과 열린 레시피 장부, 화덕 개량 단계·양념 칸 수를 소유하고, 화구 위치·레시피 조회를 맡는다.
+// 호출자: GameManager(하루를 열 때 BeginDay, 아침 보고 확정 뒤 Refresh, 저장 때 Unlocked, 화덕·선반 구매), FirstGuestKitchen(레시피 판정·화구 위치·화덕 단계·양념 칸 수 조회).
 // 호출  : KitchenRules.Load, RecipeBook, RecipeJudge.
 // 상태  : 주방 기준, 열린 레시피 장부. 주문·조리 진행은 아직 FirstGuestKitchen의 OrderBook에 있다(주방 전체 이전은 후속).
 // 의사코드:
@@ -9,6 +9,10 @@
 //   Identify — 재료 조합·도구를 열린 레시피 기준으로 판정한다(RecipeJudge).
 //   화구 수 — 하루를 열 때 저장값(없으면 시작 수)을 시작~최대로 맞춘다. TryBuyBurner는 최대 미만일 때 경제에 대금을 요청하고
 //             성공하면 하나 늘린다(준비 단계에서만, 시장 닫힘·금화 부족이면 그대로). 💡 시작 1칸·최대 2칸·금화 60.
+//   (김언호 2026-12-02, hearth-and-spice-shelf) 화덕·양념 칸 — 하루를 열 때 저장값(없으면 0단계·기본 칸 수)을 0~최대 단계, 기본~선반 칸 수로 맞춘다.
+//             수동 저장 진행의 값이 있으면 RestoreUpgrades로 바꾸고, 없으면(null) 그대로 둔다.
+//             TryBuyHearth·TryBuyShelf는 TryBuyBurner와 같은 모양이다: 팔 것이 없으면 NotForSale, 아니면 경제에 대금을 요청하고
+//             대금이 나갔을 때만 한 단계 올리거나 선반 칸 수로 바꾼다. 💡 화덕 80·160, 선반 150, 칸 수 1 → 2 (SO_Kitchen).
 //   BurnerAt(i, 대체) — (이슈 #64 3번) 화구 외형이 있으면 그 위치를 먼저 쓴다. 다음은 화구 기준점이 연결돼 있으면 그 위치,
 //             없으면 대체 위치(주방 기준점)의 자식 「Burner{i}」,
 //             그것도 없으면 0번은 주방 기준점, 나머지는 💡 옆으로 벌린 임시 자식을 만든다(배지가 겹치지 않게).
@@ -47,14 +51,23 @@ namespace DOB.Manager
         public int OwnedBurners { get; private set; } = 1;
         /// <summary>다음 화구 값. 다 샀거나 기준이 없으면 null.</summary>
         public int? NextBurnerPrice => Rules && OwnedBurners < Rules.MaxBurners ? Rules.BurnerPrice : (int?)null;
+        /// <summary>화덕 개량 단계(0~최대). 레시피 효과 가산에 쓴다.</summary>
+        public int HearthLevel { get; private set; }
+        /// <summary>다음 화덕 개량 값. 최대 단계거나 기준이 없으면 null.</summary>
+        public int? NextHearthPrice => Rules && HearthLevel < Rules.MaxHearth ? Rules.HearthPrices[HearthLevel] : (int?)null;
+        /// <summary>요리 하나에 넣는 양념 칸 수(기본~선반).</summary>
+        public int SpiceSlots { get; private set; } = 1;
+        /// <summary>양념 선반 값. 이미 샀거나 기준이 없으면 null.</summary>
+        public int? ShelfPrice => Rules && SpiceSlots < Rules.ShelfSpiceSlots ? Rules.ShelfPrice : (int?)null;
         public KitchenRules Rules { get; private set; }
         /// <summary>기준이 없거나 잘못됐으면 그 이유. 정상이면 null.</summary>
         public string SetupError { get; private set; }
         /// <summary>열린 레시피 id(레시피 목록 순서).</summary>
         public IReadOnlyList<string> Unlocked => book != null ? book.Unlocked : (IReadOnlyList<string>)new string[0];
 
-        /// <summary>하루를 연다. saved가 null이면 이전 스키마로 보고 시작 레시피와 재료 재고로 다시 연다.</summary>
-        public void BeginDay(IEnumerable<string> saved, MaterialStock materials, int? savedBurners = null)
+        /// <summary>하루를 연다. saved가 null이면 이전 스키마로 보고 시작 레시피와 재료 재고로 다시 연다.
+        /// 화덕 단계·양념 칸 수가 null이면(스키마 11 이하·새 게임) 0단계·기본 칸 수로 연다.</summary>
+        public void BeginDay(IEnumerable<string> saved, MaterialStock materials, int? savedBurners = null, int? savedHearth = null, int? savedSpiceSlots = null)
         {
             Rules = KitchenRules.Load();
             SetupError = !Rules ? $"주방 기준({KitchenRules.ResourceName})이 Resources에 없습니다."
@@ -62,6 +75,8 @@ namespace DOB.Manager
             if (SetupError != null)
                 return;
             OwnedBurners = ClampBurners(savedBurners ?? Rules.StartBurners);
+            HearthLevel = ClampHearth(savedHearth ?? 0);
+            SpiceSlots = ClampSpiceSlots(savedSpiceSlots ?? Rules.BaseSpiceSlots);
             book = new RecipeBook(Rules, saved);
             book.RefreshFrom(materials);
             ShowBurners();
@@ -160,6 +175,41 @@ namespace DOB.Manager
             ShowBurners();
         }
 
+        /// <summary>수동 저장의 진행(누른 시점의 화덕 단계·양념 칸 수)으로 바꾼다. null인 값은 그대로.</summary>
+        public void RestoreUpgrades(int? hearth, int? spiceSlots)
+        {
+            if (!Rules)
+                return;
+            if (hearth.HasValue) HearthLevel = ClampHearth(hearth.Value);
+            if (spiceSlots.HasValue) SpiceSlots = ClampSpiceSlots(spiceSlots.Value);
+        }
+
+        /// <summary>화덕을 한 단계 개량한다. 최대 단계면 NotForSale, 그 밖의 거절은 경제의 결과이고 아무것도 바꾸지 않는다.</summary>
+        public PurchaseResult TryBuyHearth(EconomyManager economy)
+        {
+            if (!economy)
+                return PurchaseResult.MarketClosed;
+            if (!(NextHearthPrice is int price))
+                return PurchaseResult.NotForSale;
+            var result = economy.Spend(price);
+            if (result == PurchaseResult.Purchased)
+                HearthLevel++;
+            return result;
+        }
+
+        /// <summary>양념 선반을 산다. 이미 샀으면 NotForSale, 그 밖의 거절은 경제의 결과이고 아무것도 바꾸지 않는다.</summary>
+        public PurchaseResult TryBuyShelf(EconomyManager economy)
+        {
+            if (!economy)
+                return PurchaseResult.MarketClosed;
+            if (!(ShelfPrice is int price))
+                return PurchaseResult.NotForSale;
+            var result = economy.Spend(price);
+            if (result == PurchaseResult.Purchased)
+                SpiceSlots = Rules.ShelfSpiceSlots;
+            return result;
+        }
+
         /// <summary>화구 하나를 산다. 다 샀으면 NotForSale, 그 밖의 거절은 경제의 결과(시장 닫힘·금화 부족)이고 아무것도 바꾸지 않는다.</summary>
         public PurchaseResult TryBuyBurner(EconomyManager economy)
         {
@@ -196,5 +246,7 @@ namespace DOB.Manager
         }
 
         private int ClampBurners(int count) => Mathf.Clamp(count, Rules.StartBurners, Rules.MaxBurners);
+        private int ClampHearth(int level) => Mathf.Clamp(level, 0, Rules.MaxHearth);
+        private int ClampSpiceSlots(int count) => Mathf.Clamp(count, Rules.BaseSpiceSlots, Rules.ShelfSpiceSlots);
     }
 }
