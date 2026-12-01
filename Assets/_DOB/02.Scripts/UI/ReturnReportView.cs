@@ -284,7 +284,7 @@ namespace DOB.UI
 
                 var affection = row.Find("Affection").GetComponent<TMP_Text>();
                 affection.text = (g.affectionDelta > 0 ? "+" : "") + g.affectionDelta;
-                affection.color = g.affectionDelta < 0 ? shortColor : heldColor;
+                affection.color = g.affectionDelta < 0 ? shortColor : g.affectionDelta > 0 ? heldColor : new Color32(138, 112, 85, 255);
             }
         }
 
