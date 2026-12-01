@@ -67,6 +67,62 @@ MonoBehaviour:
     flavors:
     - 담백
     - 향긋
+  - name: 물이끼 냉국
+    flavors:
+    - 시원
+    - 담백
+  - name: 물이끼 무침
+    flavors:
+    - 시원
+    - 향긋
+  - name: 박쥐 날개 튀김
+    flavors:
+    - 바삭
+    - 고소
+  - name: 푸른곰팡이 그라탱
+    flavors:
+    - 쿰쿰
+    - 진한
+  - name: 용암 고추 볶음
+    flavors:
+    - 얼큰
+    - 진한
+  - name: 불도마뱀 꼬리구이
+    flavors:
+    - 진한
+    - 얼큰
+  - name: 화산 소금 감자
+    flavors:
+    - 짭짤
+    - 고소
+  - name: 서리 베리 파르페
+    flavors:
+    - 달콤
+    - 시원
+  - name: 얼음 가재 스튜
+    flavors:
+    - 진한
+    - 시원
+  - name: 서리꽃 샐러드
+    flavors:
+    - 향긋
+    - 쌉쌀
+  - name: 먹물 리조또
+    flavors:
+    - 진한
+    - 쌉쌀
+  - name: 심연 코스
+    flavors:
+    - 쌉쌀
+    - 향긋
+  - name: 반딧불 이끼 비빔
+    flavors:
+    - 시원
+    - 향긋
+  - name: 서리 수정 빙과
+    flavors:
+    - 달콤
+    - 시원
   - name: 마늘
     flavors:
     - 향긋
