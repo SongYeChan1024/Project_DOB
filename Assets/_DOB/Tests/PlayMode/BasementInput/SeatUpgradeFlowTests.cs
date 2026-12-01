@@ -118,7 +118,14 @@ namespace DOB.Tests
             Assert.That(UIManager.OpenPrepScreen(PrepScreen.DoorSign), Is.True);
             var doorSign = Object.FindObjectsByType<PrepScreensView>(FindObjectsInactive.Include).Single(v => v.Has(PrepScreen.DoorSign));
             Assert.That(doorSign.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text), Has.Member("4석"), "문패 좌석 칸 = 가진 좌석 수");
+            // 영업 전에는 명단이 없지만 문패는 그날 올 인원을 미리 센다 (#101: 2일차 「0명」)
+            var guests = Object.FindAnyObjectByType<GuestManager>();
+            Assert.That(guests.ExpectedGuests, Is.GreaterThan(0), "입소문이 0이어도 최소 인원");
+            Assert.That(doorSign.GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text), Has.Member($"{guests.ExpectedGuests}명"), "문패 오늘 손님");
             UIManager.ClosePrepScreen();
+            yield return OpenDoorAndStartService();
+            yield return Until(() => guests.Roster != null, "영업 명단이 열림");
+            Assert.That(guests.TodaysGuests.Count, Is.EqualTo(guests.ExpectedGuests), "영업을 열면 미리 센 인원만큼 명단");
         }
 
         // 연속 두 번 요청은 한 번만, 영업 중에는 시장 닫힘, 저장하지 않고 일차 시작 저장을 불러오면 구매 전 상태다.

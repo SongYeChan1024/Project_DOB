@@ -81,6 +81,7 @@ namespace DOB.Manager
                         bubble.ShowWaiting(local, moods.PatienceLeftAt(i), moods.WaitScoreAt(i), Greeting(guest));
                         break;
                     case GuestMoodState.Served: bubble.ShowServed(local); break;
+                    case GuestMoodState.Writing: bubble.ShowWriting(local); break;
                     case GuestMoodState.Leaving: bubble.ShowLeaving(local, (int)moods.ReactionAt(i), LeaveReason(moods.EndAt(i))); break;
                 }
             }

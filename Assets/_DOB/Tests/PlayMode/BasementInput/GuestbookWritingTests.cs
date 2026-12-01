@@ -28,6 +28,10 @@ namespace DOB.Tests
         private static float RemainingWrite(string visitId) =>
             TodaysGuestbook().Snapshot().FirstOrDefault(e => e.VisitId == visitId)?.RemainingSeconds ?? -1f;
 
+        // 화면 아래 안내줄에 보일 영업 안내 문구
+        private static string Notice(FirstGuestService service) =>
+            (string)typeof(FirstGuestService).GetField("notice", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(service) ?? string.Empty;
+
         private static bool LineComplete(string visitId) => TodaysGuestbook().Entries.Any(e => e.VisitId == visitId && e.IsComplete);
 
         private static float FlatDistance(Vector3 a, Vector3 b)
@@ -72,6 +76,8 @@ namespace DOB.Tests
             yield return new WaitForSeconds(1f);
             Assert.That(guest.Move, Is.EqualTo(GuestAgent.Movement.ToGuestbook), "아직 걸어가는 중");
             Assert.That((RemainingWrite(guest.VisitId), LineComplete(guest.VisitId)), Is.EqualTo((write, false)), "걸어가는 동안 쓰는 시간은 줄지 않는다");
+            Assert.That(UIManager.GuestMoods.StateAt(0), Is.EqualTo(GuestMoodState.Served).Or.EqualTo(GuestMoodState.Leaving), "방명록으로 걸어갈 때부터 맛 소감(기쁨 표정 뒤)");
+            Assert.That(Notice(s.Service), Does.Not.Contain("내려갔어요"), "방명록으로 가는 중에는 던전 안내가 아직 없다");
 
             yield return Until(() => guest.Move == GuestAgent.Movement.Writing, "방명록 앞에 섬");
             var book = s.Layout.Guestbook.position;
@@ -82,7 +88,7 @@ namespace DOB.Tests
             toBook.y = 0f;
             Assert.That(Vector3.Angle(guest.transform.forward, toBook), Is.LessThan(1f), "방명록을 바라본다");
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Service), "쓰는 중에는 마감하지 않는다");
-            Assert.That(UIManager.GuestMoods.StateAt(0), Is.Not.EqualTo(GuestMoodState.Leaving), "쓰는 동안은 떠남 한마디가 아니다");
+            Assert.That(UIManager.GuestMoods.StateAt(0), Is.EqualTo(GuestMoodState.Writing), "쓰는 동안은 「쓰는 중」 말풍선");
 
             // 쓰는 중 일시 정지: 쓰는 시간과 손님이 함께 멈추고, 풀면 이어진다.
             yield return Press(Key.Escape);
@@ -94,7 +100,8 @@ namespace DOB.Tests
 
             yield return Until(() => guest.Move == GuestAgent.Movement.ToStairs, "다 쓰고 계단으로");
             CollectionAssert.AreEqual(new[] { guest.VisitId }, completed, "다 쓴 때 완성 알림 한 번");
-            Assert.That(UIManager.GuestMoods.StateAt(0), Is.EqualTo(GuestMoodState.Leaving), "맛 소감 한마디는 쓰고 난 뒤 계단으로 갈 때");
+            Assert.That(UIManager.GuestMoods.StateAt(0), Is.EqualTo(GuestMoodState.Leaving), "맛 소감 한마디는 쓰고 난 뒤 계단으로 갈 때도");
+            Assert.That(Notice(s.Service), Does.Contain("던전으로 내려갔어요"), "계단으로 갈 때 던전 안내");
             yield return Until(() => !guest.gameObject.activeSelf, "계단으로 내려가 사라짐");
             yield return Until(() => ClosingReached(), "마지막 손님이 나간 뒤 마감");
             Assert.That(completed.Count, Is.EqualTo(1), "알림은 방문마다 한 번");
