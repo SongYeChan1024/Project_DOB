@@ -5,6 +5,7 @@
 //   외형 프리팹 손님은 일어나기(최대 3초)를 기다린다. 손님 속도는 Basement 값(2m/s)이며 단계마다 Until(40초)로 기다린다.
 //   차례·영업 내림·저장 시험은 쓰는 시간을 늘려(GameManager.SettingsOverride) 앞 손님이 쓰는 동안 뒤 손님에게 서빙한다.
 //   (이기혁 2026-12-01) 손님이 길찾기로 걸어 방명록까지 걸리는 시간이 달라지므로, 앞 손님이 방명록 앞에 설 때까지 기다린 뒤 상태를 확인한다.
+//   (이기혁 2026-12-01) 서빙 뒤 자리에서 먹는 시간(SO_ServiceRoster eatingSeconds)이 지나야 일어난다. 방명록이 없는 식당도 먹은 뒤 계단으로 간다.
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
@@ -171,8 +172,10 @@ namespace DOB.Tests
             yield return SeatGuests(s, 1);
             var guest = s.Guests.Agents[0];
             yield return CookAndServe(s, guest);
-            Assert.That(guest.Move, Is.EqualTo(GuestAgent.Movement.ToStairs), "곧바로 계단으로");
+            Assert.That((guest.Move, guest.Eating), Is.EqualTo((GuestAgent.Movement.Seated, true)), "서빙 직후에는 자리에서 먹는다");
             Assert.That(LineComplete(guest.VisitId), Is.False);
+            yield return Until(() => guest.Move == GuestAgent.Movement.ToStairs, "다 먹으면 방명록 없이 계단으로");
+            Assert.That(guest.Eating, Is.False, "일어나면 먹는 동작을 끝낸다");
             yield return Until(() => LineComplete(guest.VisitId), "쓰는 시간 뒤 글 완성");
             yield return Until(() => ClosingReached(), "마감");
         }

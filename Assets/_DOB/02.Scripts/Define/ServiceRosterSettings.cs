@@ -4,6 +4,7 @@
 // 그날 인원은 재방문 손님 + 입소문 신규 손님으로 정한다(DailyRoster). 별도의 성장표는 없다 (2026-11-25 송예찬 결정).
 // 💡 최소 인원(1명)은 손님이 0명이 되는 날을 막는 임시 규칙이다. 0이면 꺼진다 (기획 🔴 「손님 0명 엣지 케이스」, 송예찬 확인 전).
 // 💡 시험값(3명, 첫 입장 3초, 8~20초, 줄 2명, 2점, 10초, 30초)은 송예찬 확인 전이다 (FeatureManagerMap F1·F2·F10 시험안).
+// (이기혁 2026-12-01) 서빙 뒤 자리에서 먹는 시간(eatingSeconds, 💡 2초)을 둔다. 표시 연출이지만 좌석을 그만큼 더 차지한다.
 using UnityEngine;
 
 namespace DOB.Define
@@ -34,6 +35,9 @@ namespace DOB.Define
         [SerializeField, Min(0.1f)] private float queueSpacing = 0.9f;
         /// <summary>서빙 직후 손님 말풍선에 기쁨을 보이는 시간(초). 💡 표시용 값이며 규칙에는 쓰지 않는다.</summary>
         [SerializeField, Min(0f)] private float servedMoodSeconds = 1.5f;
+        /// <summary>서빙 뒤 손님이 자리에 앉아 먹는 시간(초). 이 시간이 지나야 일어나 방명록(또는 계단)으로 간다. 0이면 바로 일어난다.
+        /// 💡 2초 (이기혁 제안 2026-12-01, 송예찬 확인 전).</summary>
+        [SerializeField, Min(0f)] private float eatingSeconds = 2f;
 
         public int BaseGuests => baseGuests;
         public int MinGuests => minGuests;
@@ -46,6 +50,7 @@ namespace DOB.Define
         public float LeaveAfterSeconds => leaveAfterSeconds;
         public float QueueSpacing => queueSpacing;
         public float ServedMoodSeconds => servedMoodSeconds;
+        public float EatingSeconds => eatingSeconds;
 
         /// <summary>규칙에 쓰는 값을 검사한다. 문제가 없으면 null, 있으면 첫 오류 설명.</summary>
         public string Validate()

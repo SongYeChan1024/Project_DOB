@@ -25,6 +25,8 @@
 // (김언호 2026-12-01, 이슈 #82 PR 5) 방명록: 이동 단계에 ToGuestbook(좌석 → 방명록 앞)·Writing(방명록 앞에 서서 쓰는 중)을 Seated 뒤, ToExit 앞에 둔다.
 //   좌석에서 방명록으로 떠날 때도 Leave(ToGuestbook)로 일어나기를 기다린다. Writing에서는 WalkTo를 부르지 않아 Speed가 0(서 있는 자세)이다.
 //   다 쓴 손님은 Leave(ToStairs)로 계단에 간다(앉아 있지 않으므로 일어나기 대기는 없다).
+// (이기혁 2026-12-01) 식사: Eating(FirstGuestService가 서빙 뒤 먹는 시간 동안 켬)이고 앉아 있으면 Animate가 Drinking을 켠다.
+//   상체 레이어(머리·팔 마스크)의 Drink 동작이 앉은 자세 위에 겹친다. 입장(Begin)할 때 끈다.
 // (이기혁 2026-12-01) 길찾기: 직선 이동이 탁자·칸막이·벽 장식을 그대로 통과했다. Restaurant의 내비메시(바닥·벽·주방·장식)와
 //   켜진 자리의 장애물(탁자·의자·칸막이 NavMeshObstacle carve)을 피해 걷는다. 앉은 손님의 의자도 장애물이라 그 손님을 통과하지 않는다.
 //   호출 방식(WalkTo)은 그대로다.
@@ -76,6 +78,7 @@ namespace DOB.Manager
         private AnimatorParams pose;
         private static readonly int SeatedId = Animator.StringToHash("Seated");
         private static readonly int TalkingId = Animator.StringToHash("Talking");
+        private static readonly int DrinkingId = Animator.StringToHash("Drinking");
         private static readonly int SpeedId = Animator.StringToHash("Speed");
         private static readonly int WalkRateId = Animator.StringToHash("WalkRate");
         // 마지막 WalkTo의 실제 이동 / 걷기 속도 이동(0~1)과 실제 수평 속도(m/s). Animate가 넣고 0으로 되돌린다.
@@ -92,6 +95,8 @@ namespace DOB.Manager
         /// <summary>대사·단서·실제 위험을 가진 방문 원고.</summary>
         public GuestDialogueVisit Visit { get; private set; }
         public Movement Move { get; internal set; }
+        /// <summary>서빙받은 음식을 자리에서 먹는 중인지. FirstGuestService가 먹는 시간 동안 켠다. 앉아 있을 때만 먹는 동작을 한다.</summary>
+        public bool Eating { get; internal set; }
         /// <summary>배정받은 좌석 번호. 없으면 -1.</summary>
         public int SeatIndex { get; internal set; } = -1;
         /// <summary>응대 클로즈업이 바라보는 얼굴 기준점(캐릭터 프리팹의 Anchors/FacePoint).</summary>
@@ -109,6 +114,7 @@ namespace DOB.Manager
             Move = Movement.Entering;
             SeatIndex = -1;
             standUpLeft = 0f;
+            Eating = false;
             ClearPath();
             transform.SetPositionAndRotation(entrance.position, entrance.rotation);
             gameObject.SetActive(true);
@@ -258,6 +264,8 @@ namespace DOB.Manager
             walkMetersPerSecond = 0f;
             pose?.Set(SeatedId, Move == Movement.Seated);
             pose?.Set(TalkingId, talking);
+            // 앉아서 먹는 동안 상체 레이어의 마시기 동작(Drink)을 재생한다. 일어나면 끈다.
+            pose?.Set(DrinkingId, Eating && Move == Movement.Seated);
         }
 
         // 걷기 클립 재생 배율. 걷지 않거나 계산할 수 없으면 원래 속도(1).

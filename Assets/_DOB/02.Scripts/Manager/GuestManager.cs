@@ -78,6 +78,8 @@ namespace DOB.Manager
         public float LeaveAfterSeconds => Settings.LeaveAfterSeconds;
         /// <summary>서빙 직후 기쁨 표정을 보이는 시간(초).</summary>
         public float ServedMoodSeconds => Settings.ServedMoodSeconds;
+        /// <summary>서빙 뒤 자리에 앉아 먹는 시간(초). 0이면 바로 일어난다.</summary>
+        public float EatingSeconds => Settings.EatingSeconds;
         /// <summary>입구 줄 간격(m).</summary>
         public float QueueSpacing => Settings.QueueSpacing;
         /// <summary>기준값·템플릿 연결 오류. 문제가 없으면 null.</summary>

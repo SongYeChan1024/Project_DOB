@@ -34,6 +34,11 @@
 //     시작할 글이 없으면(쓰는 시간 0이라 이미 완성, 등록 실패) 곧바로 다 쓴 것으로 처리한다. Writing — WalkTo를 부르지 않는다(서 있는 자세).
 //   FinishWriting(방문) — GameManager가 방명록 완성 알림으로 부른다. 지금 쓰는 방문이면 자리를 비우고 Leave(ToStairs). 그 밖은 무시한다.
 //   영업을 내리면(EndService — 화면 비활성·식당 씬 내림) 쓰는 방문과 차례 목록 모두 작성 시작을 요청하고 비운다(글이 시간만으로 완성돼 마감이 막히지 않게).
+//   (이기혁 2026-12-01) 식사: 서빙 직후 바로 일어나지 않고 자리에서 먹는다.
+//   파견 알림 — 앉아 있던 손님은 먹는 시간(GuestManager.EatingSeconds)을 시작하고(애니메이터 Drinking) 차례 목록에 넣는다.
+//     방명록 물건이 없어도 차례 목록을 거치므로 먹은 뒤 계단으로 간다(차례 처리의 "방명록 없음" 갈래). 앉아 있지 않던 손님은 지금처럼 바로 보낸다.
+//   손님 이동 전 매번 — 먹는 시간을 dt만큼 줄이고 다 먹으면 끝낸다. 차례 목록 맨 앞이 아직 먹는 중이면 그 뒤도 기다린다(서빙 순서 유지).
+//   영업을 내리거나 하루를 내리면 먹는 중도 함께 비운다.
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
 //   (김언호 2026-11-30) 식당을 연결할 때(TryBindRestaurant — 새 게임·이어하기·다음 날이 모두 지나는 곳) 플레이어 이동 범위와 함께
@@ -110,6 +115,8 @@ namespace DOB.Manager
         private string writingVisit;
         private Vector3 writingStand;
         private readonly System.Collections.Generic.List<string> writingQueue = new System.Collections.Generic.List<string>();
+        // 서빙 뒤 자리에서 먹는 중인 방문과 남은 시간(초). 다 먹어야 방명록 차례에서 일어난다.
+        private readonly System.Collections.Generic.Dictionary<string, float> eating = new System.Collections.Generic.Dictionary<string, float>();
 
         private bool CanSendHome => serviceDay > 1 || dialogue.FirstGuestCanSendHome;
         private ServiceRoster Roster => guests.Roster;
@@ -229,6 +236,7 @@ namespace DOB.Manager
             UIManager.DisconnectInteractionPrompt(this);
             UIManager.DisconnectGuestMoods(this);
             servedMood.Clear();
+            eating.Clear();
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             if (dialogue)
@@ -302,6 +310,9 @@ namespace DOB.Manager
                 RequestWriting(visitId);
             writingVisit = null;
             writingQueue.Clear();
+            foreach (string visitId in eating.Keys)
+                if (guests && guests.Find(visitId) is GuestAgent eater && eater) eater.Eating = false;
+            eating.Clear();
             if (movement)
                 movement.LeaveRestaurant();
             if (layout && dialogue)
@@ -444,6 +455,7 @@ namespace DOB.Manager
 
         private void AdvanceGuests(float dt)
         {
+            TickEating(dt);
             AdvanceGuestbookTurn();
             int queueIndex = 0;
             foreach (var agent in guests.Agents)
@@ -513,6 +525,9 @@ namespace DOB.Manager
             }
             while (writingVisit == null && writingQueue.Count > 0)
             {
+                // 맨 앞 손님이 아직 먹는 중이면 그 뒤 손님도 기다린다(서빙한 순서대로 일어난다).
+                if (eating.ContainsKey(writingQueue[0]))
+                    break;
                 string next = writingQueue[0];
                 writingQueue.RemoveAt(0);
                 var agent = guests.Find(next);
@@ -528,6 +543,31 @@ namespace DOB.Manager
                 writingVisit = next;
                 agent.Leave(GuestAgent.Movement.ToGuestbook);
             }
+        }
+
+        // 먹는 시간을 줄이고 다 먹은 손님은 먹는 동작을 끝낸다. 손님 오브젝트가 사라졌으면 기다리지 않는다.
+        private void TickEating(float dt)
+        {
+            if (eating.Count == 0)
+                return;
+            foreach (string visitId in new System.Collections.Generic.List<string>(eating.Keys))
+            {
+                var agent = guests.Find(visitId);
+                if (agent && (eating[visitId] -= dt) > 0f)
+                    continue;
+                eating.Remove(visitId);
+                if (agent) agent.Eating = false;
+            }
+        }
+
+        // 서빙받은 손님이 자리에서 먹기 시작한다. 먹는 시간이 0이면 바로 일어날 수 있다.
+        private void StartEating(GuestAgent agent)
+        {
+            float seconds = guests.EatingSeconds;
+            if (seconds <= 0f)
+                return;
+            eating[agent.VisitId] = seconds;
+            agent.Eating = true;
         }
 
         // 방명록 앞에 설 위치. 기준점이 있으면 그 위치, 없으면 방명록에서 손님 쪽으로 멈춤 거리만큼 떨어진 바닥.
@@ -730,9 +770,13 @@ namespace DOB.Manager
             if (end == ServiceVisitEnd.Dispatched)
             {
                 servedMood[visitId] = guests.ServedMoodSeconds;
-                // 방명록 앞에 갈 수 있으면 차례를 기다린다(좌석은 출발할 때 푼다). 갈 수 없으면 바로 내려가고 글은 시간만 지나면 완성된다.
-                if (layout && layout.Guestbook && guests.Find(visitId) is GuestAgent seated && seated && seated.Move == GuestAgent.Movement.Seated)
+                // 앉아 있던 손님은 자리에서 먹은 뒤 방명록 차례를 기다린다(좌석은 출발할 때 푼다).
+                // 방명록 물건이 없으면 차례 처리에서 먹은 뒤 바로 계단으로 가고 글은 시간만 지나면 완성된다.
+                if (layout && guests.Find(visitId) is GuestAgent seated && seated && seated.Move == GuestAgent.Movement.Seated)
+                {
+                    StartEating(seated);
                     writingQueue.Add(visitId);
+                }
                 else
                 {
                     TryDepartForDungeon(visitId);
