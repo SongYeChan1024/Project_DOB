@@ -564,7 +564,9 @@ namespace DOB.Manager
         {
             var agent = guests.Find(meal.VisitId);
             var visit = agent ? agent.Visit : null;
-            relationship.RecordMeal(visit?.GuestId, meal.VisitId, meal.GuestName, meal.Line);
+            // 방명록 글은 입맛별 대사표로 고른다 (#105). 고를 수 없으면 서빙 때 맛 소감 그대로
+            string guestbookLine = visit != null ? guests.GuestbookLineFor(visit.GuestId, meal.Dish, meal.Seasonings) : null;
+            relationship.RecordMeal(visit?.GuestId, meal.VisitId, meal.GuestName, guestbookLine ?? meal.Line);
             // 생성된 방문이 없으면 실제 위험을 알 수 없어 탐험 결과를 남기지 않는다.
             if (visit != null && meal.Shortfalls != null)
                 settlement.RecordVisit(visit.GuestId, meal.VisitId, meal.GuestName, visit.Floor, meal.Dish, meal.UsedSeasoning,

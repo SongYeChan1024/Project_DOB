@@ -117,6 +117,13 @@ namespace DOB.Manager
             return TasteJudge.Score(tastes, TasteJudge.DishFlavors(rules, dish, seasonings));
         }
 
+        /// <summary>서빙한 접시에 대해 그 손님이 방명록에 남길 한 줄 (#105 입맛별 대사표). 대사표 · 입맛 기준 · 손님 입맛이 없으면 null.</summary>
+        public string GuestbookLineFor(string guestId, string dish, IEnumerable<string> seasonings)
+        {
+            var rules = Resources.Load<TasteRules>(TasteRules.ResourceName);
+            return rules ? GuestbookLineJudge.Line(GuestbookLines.Load(), TastesOf(guestId), TasteJudge.DishFlavors(rules, dish, seasonings)) : null;
+        }
+
         /// <summary>금화에 쓰는 접시 맛 점수(기본 + 입맛 일치 수). 입맛 기준이 없거나 손님 입맛이 없으면 기본 점수.</summary>
         public int FlavorScoreFor(MarketRules market, string guestId, string dish, IEnumerable<string> seasonings)
         {
