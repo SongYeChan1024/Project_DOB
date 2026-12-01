@@ -2,14 +2,17 @@
 // 호출자: GameManager(PrepareDay로 그날 입력 전달, 입장·대기 Δ로 Tick, 마감 판정, 정산 때 TodaysGuests),
 //         FirstGuestService(식당이 준비되면 BeginService, 끝나면 EndService), FirstGuestKitchen(VisitEnded로 주문 취소).
 // 호출  : DailyRoster(그날 명단 구성), ServiceRoster, GuestArrivalPool·GuestDialogueGenerator(Resources의 손님 후보·대사 규칙),
-//         GuestBodyCatalog(종족·직업별 외형 프리팹 표, 인스펙터 연결), GuestAgent.
+//         FloorDraw(목적지 층), FloorEventDraw(오늘의 이변), GuestBodyCatalog(종족·직업별 외형 프리팹 표, 인스펙터 연결), GuestAgent.
 // 상태  : 기준값·외형 표·기본 외형 템플릿(직렬화), 외형이 없다고 알린 종족·직업 조합,
-//         그날 입력(일차·입소문 신규 인원·올 수 있는 손님·쓰는 이름·시드·열린 층 수를 읽는 함수), 그날 난수, 그날 열린 층 수 읽기(준비된 입력이 없으면 없음),
+//         그날 입력(일차·입소문 신규 인원·올 수 있는 손님·쓰는 이름·시드·열린 층 수를 읽는 함수), 그날의 이변(없으면 null),
+//         그날 난수, 그날 열린 층 수 읽기(준비된 입력이 없으면 없음),
 //         입장 순서대로의 그날 손님 신원, 입구 위치, 명단, 입장한 손님 에이전트 목록.
 // 의사코드:
 //   PrepareDay  — GameManager가 일차 시작 스냅샷에서 읽은 그날 입력을 보관한다. 명부(누가 올 수 있는지)는 RelationshipManager가 소유한다.
 //                 열린 층 수는 값이 아니라 읽는 함수로 받는다. PrepareDay는 아침 보고 확정 전에 불려 그 시점의 값에는 그날 새로 열린 층이 빠진다.
-//   BeginService — 이미 열렸거나 기준값·후보가 없으면 거절. 준비된 입력이 그 일차 것이 아니면 재방문 없음·새 시드·모두 1층으로 연다.
+//                 이때 열린 층 수를 한 번 읽어 FloorEventDraw로 그날의 이변을 정해 둔다(그날 아침 시작 때 열려 있던 층에서만).
+//                 그 뒤 아침 보고로 층이 더 열려도 이변은 바꾸지 않는다. 층 기준·대사 규칙이 없거나 기준이 잘못됐으면 이변 없음.
+//   BeginService — 이미 열렸거나 기준값·후보가 없으면 거절. 준비된 입력이 그 일차 것이 아니면 재방문 없음·새 시드·모두 1층·이변 없음으로 연다.
 //                  그날 시드로 난수를 만들고 DailyRoster로 재방문 + 신규 손님의 신원과 입장 순서를 한 번에 정한다.
 //                  예정 수(= 그날 손님 수)로 새 명단을 열고 Tick(0)을 한 번 돌린다. 첫 손님은 첫 입장 대기 뒤 들어온다.
 //                  외형 표가 연결되지 않았으면 여기서 오류를 한 번 남기고 모든 손님을 기본 외형으로 연다(거절하지 않는다).
@@ -18,11 +21,13 @@
 //                  재방문 손님은 명부의 신원과 누적 호감을, 처음 온 손님은 호감 0을 대사 생성기에 넘긴다. 피로는 방문마다 뽑는다.
 //                  목적지 층은 방문을 만드는 순간의 열린 층 수(1 ~ 층 기준의 층 수로 맞춤)로 FloorDraw가 정한다(이슈 #82 PR 4).
 //                  준비된 입력이 없거나 층 기준이 없으면 1층. 💡 재방문 손님도 올 때마다 새로 뽑는다(김언호 가안).
+//                  그날의 이변이 있으면 이변 층·축을 방문 입력에 넣는다. 대사 생성기가 목적지가 이변 층인 방문만 그 축 위험을 +1 한다.
 //   Spawn       — 초상 목록이 방문의 이름·종족·직업으로 고른 모델을 쓴다. 없으면 종족·직업 외형 표에서 찾는다.
 //                  첫 손님도 프리팹을 복제한다. 대응하는 모델이 없으면 기본 템플릿을 복제하고 누락 조합을 한 번 알린다.
 //   EndService  — 구독을 풀고 생성한 손님을 모두 파괴하고 템플릿은 꺼 둔 채 남긴다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
 // 손님·방문 ID, 입장 간격, 대사 추첨이 모두 그날 난수를 쓰므로 같은 일차 시작 스냅샷으로 열면 같은 손님이 같은 순서로 온다.
 // 목적지 층은 그날 난수를 쓰지 않고 (그날 시드, 손님 ID)로 따로 뽑는다. 그날 난수의 소비 순서가 바뀌면 방문 ID가 밀려 영업 중 저장 복원이 깨진다.
+// 오늘의 이변도 같은 이유로 그날 난수를 쓰지 않고 그날 시드로 따로 정한다. 그날 시드와 일차 시작의 열린 층 수만으로 정해지므로 저장하지 않는다.
 // 영업 중 저장을 불러올 때는 확정 보고를 다시 확정한 뒤 영업을 되살리므로 열린 층 수가 저장 전과 같고, 같은 방문이 같은 층으로 다시 만들어진다.
 // 방문 원고를 만들 수 없으면(Resources 누락) 오류를 남기고 그 입장을 미룬 채 둔다.
 using System;
@@ -49,6 +54,8 @@ namespace DOB.Manager
         internal static bool TemplateOnlyOverride;
         // 통합 테스트가 외형이 없는 경우를 보려고 씬의 외형 표 대신 넣는다. 게임 코드는 쓰지 않는다.
         internal static GuestBodyCatalog BodiesOverride;
+        // 2일차 이후를 다루는 기존 통합 테스트가 기대값을 이변 없이 유지하려고 켠다(TestGuestRoster). 게임 코드는 쓰지 않는다.
+        internal static bool NoFloorEventOverride;
         // 같은 손님이 매일 와도 로그가 쌓이지 않게, 외형이 없다고 알린 「종족/직업」을 기억한다.
         private readonly HashSet<string> reportedMissingBodies = new HashSet<string>();
         private readonly List<GuestAgent> agents = new List<GuestAgent>();
@@ -74,6 +81,8 @@ namespace DOB.Manager
         public IReadOnlyList<GuestAgent> Agents => agents;
         /// <summary>입장 순서대로의 그날 손님 신원(재방문은 명부 기록, 신규는 그날 뽑은 신원). 마감 정산이 명부 등록에 쓴다.</summary>
         public IReadOnlyList<GuestRecord> TodaysGuests => todaysGuests;
+        /// <summary>그날의 이변(층·축·소식 문장). PrepareDay가 그날 아침 시작 때 열린 층으로 한 번 정한다. 이변이 없는 날·준비된 입력이 없으면 null.</summary>
+        public FloorEvent TodaysEvent { get; private set; }
         /// <summary>그날 올 손님 수(명). 영업 중이면 명단 수, 영업 전(준비 단계)이면 PrepareDay 입력을 명단과 같은 규칙으로 센다. 준비된 입력이 없으면 0.</summary>
         public int ExpectedGuests
         {
@@ -132,7 +141,8 @@ namespace DOB.Manager
         /// <param name="comingToday">명부에서 그 일차에 올 수 있는 손님.</param>
         /// <param name="knownNames">신규 손님 이름에서 뺄 이름(영구 거절되지 않은 명부 손님).</param>
         /// <param name="seed">그 일차의 난수 시드. 같은 시드면 같은 손님이 같은 순서로 같은 층으로 간다.</param>
-        /// <param name="openFloorsSource">손님이 입장하는 순간의 열린 층 수를 읽는다. null이면 모두 1층.</param>
+        /// <param name="openFloorsSource">손님이 입장하는 순간의 열린 층 수를 읽는다. null이면 모두 1층.
+        /// 그날의 이변은 이 함수를 여기서 한 번 읽은 값(그날 아침 시작 때 열린 층)으로 정한다.</param>
         public void PrepareDay(int serviceDay, int wordOfMouthNewGuests, IReadOnlyList<GuestRecord> comingToday,
             IEnumerable<string> knownNames, int seed, Func<int> openFloorsSource)
         {
@@ -142,6 +152,19 @@ namespace DOB.Manager
             takenNames = knownNames;
             daySeed = seed;
             openFloors = openFloorsSource;
+            TodaysEvent = DrawEvent(serviceDay, seed, openFloorsSource?.Invoke() ?? 1);
+        }
+
+        // 층 기준·대사 규칙이 없거나 층 기준이 잘못됐으면 이변 없음(잘못된 층 기준은 정산 총괄이 하루를 열 때 거절한다).
+        private static FloorEvent DrawEvent(int serviceDay, int seed, int openFloorsAtStart)
+        {
+            if (NoFloorEventOverride)
+                return null;
+            var floors = FloorProgressRules.Load();
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            if (!floors || !rules || floors.Validate() != null)
+                return null;
+            return FloorEventDraw.Pick(serviceDay, openFloorsAtStart, floors, rules, seed);
         }
 
         /// <summary>식당이 준비되면 그날 손님 목록과 명단을 연다. 첫 손님은 첫 입장 대기 뒤 Tick에서 입구에 선다.</summary>
@@ -161,6 +184,8 @@ namespace DOB.Manager
             // 준비된 입력이 없으면(씬만 따로 실행) 재방문 없이 새 시드로 연다.
             random = new System.Random(prepared ? daySeed : Guid.NewGuid().GetHashCode());
             openFloorsToday = prepared ? openFloors : null;
+            if (!prepared)
+                TodaysEvent = null;
             todaysGuests = DailyRoster.Compose(Settings, pool, day, prepared ? returning : null, prepared ? takenNames : null,
                 prepared ? wordOfMouthBonus : 0, random, Resources.Load<TasteRules>(TasteRules.ResourceName));
             Roster = new ServiceRoster(Settings, random, todaysGuests.Count);
@@ -286,6 +311,9 @@ namespace DOB.Manager
                 Job = guest.Job,
                 Day = day,
                 Floor = DestinationOf(guest),
+                // 이변이 없으면 0층·null이라 어느 목적지와도 맞지 않는다.
+                EventFloor = TodaysEvent?.Floor ?? 0,
+                EventAxis = TodaysEvent?.Axis,
                 Affinity = guest.Affinity,
                 IsTired = pool.DrawTired(day, random),
                 PersonalWeakness = guest.Weakness,
