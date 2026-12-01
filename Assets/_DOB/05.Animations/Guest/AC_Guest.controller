@@ -806,9 +806,6 @@ AnimatorStateTransition:
   - m_ConditionMode: 1
     m_ConditionEvent: Drinking
     m_EventTreshold: 0
-  - m_ConditionMode: 2
-    m_ConditionEvent: Seated
-    m_EventTreshold: 0
   m_DstStateMachine: {fileID: 0}
   m_DstState: {fileID: 8826733670625482138}
   m_Solo: 0
