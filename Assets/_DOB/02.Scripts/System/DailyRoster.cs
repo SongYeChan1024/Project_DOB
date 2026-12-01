@@ -8,6 +8,7 @@
 //       결석한 자리는 따로 채우지 않는다 (2026-11-25 송예찬 결정).
 //     — 신규 손님마다 손님 ID를 난수로 만들고, 이미 쓰는 이름(명부·그날 명단)을 뺀 후보에서 신원을 뽑는다.
 //     — 재방문·신규를 한 목록에 넣고 한 번 섞어 입장 순서로 돌려준다 (Fisher–Yates).
+//   NewGuestCount(기준값, 일차, 재방문 수, 입소문) — 위 두 줄의 신규 수 규칙. 영업 전 문패가 명단 없이 인원을 미리 센다.
 //   NewId(난수) — 난수 16바이트를 16진수 32자로 적는다. 같은 시드면 같은 ID가 나온다.
 // 같은 시드의 난수와 같은 입력이면 같은 명단이 나온다. 일차 시작 스냅샷을 불러와도 같은 하루가 되게 한다.
 // 💡 최소 인원 보장과 무작위 입장 순서는 기획 🔴 미정 항목의 임시 규칙이다 (송예찬 확인 전).
@@ -21,6 +22,14 @@ namespace DOB.Systems
     /// <summary>재방문 손님과 신규 손님으로 그날 명단을 만든다.</summary>
     public static class DailyRoster
     {
+        /// <summary>그날 신규 손님 수(명). Compose와 준비 단계 문패(GuestManager.ExpectedGuests)가 같은 규칙으로 센다.</summary>
+        /// <param name="returningCount">그날 올 재방문 손님 수(같은 손님은 한 번).</param>
+        public static int NewGuestCount(ServiceRosterSettings settings, int day, int returningCount, int wordOfMouthBonus)
+        {
+            int newGuests = day == 1 ? settings.BaseGuests : wordOfMouthBonus;
+            return Math.Max(newGuests, settings.MinGuests - returningCount);
+        }
+
         /// <summary>입장 순서대로의 그날 손님 신원. 재방문 손님은 명부 기록 그대로, 신규 손님은 새로 뽑은 신원이다.</summary>
         /// <param name="eligible">그 일차에 올 수 있는 명부의 손님.</param>
         /// <param name="takenNames">신규 이름에서 뺄 이름(영구 거절되지 않은 명부 손님). 재방문 손님의 이름은 따로 넣지 않아도 된다.</param>
@@ -51,8 +60,7 @@ namespace DOB.Systems
                         names.Add(guest.Name);
                     }
 
-            int newGuests = day == 1 ? settings.BaseGuests : wordOfMouthBonus;
-            newGuests = Math.Max(newGuests, settings.MinGuests - roster.Count);
+            int newGuests = NewGuestCount(settings, day, roster.Count, wordOfMouthBonus);
             for (int i = 0; i < newGuests; i++)
             {
                 string id = NewId(random);

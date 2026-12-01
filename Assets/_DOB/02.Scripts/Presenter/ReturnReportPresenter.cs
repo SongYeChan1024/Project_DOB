@@ -12,7 +12,7 @@
 //          연결됨 (2026-11-24 김언호): SettlementManager.Reports(VisitResult 목록)와 IsNewMaterial을 Bind로 받는다
 //            VisitResult → 이 화면: GuestId·VisitId·GuestName 그대로 / Grade(ExpeditionGrade) → ReturnResult (이름 순서 같음)
 //            Risks · Protections · Shortfalls(독·열·냉기·어둠·체력·함정 순서) → 위험이 있었거나 모자랐던 축의 줄과 칸
-//            Loot(재료 이름) → 그림 · 신규 표시 (이름 → 그림은 IconIds 표)
+//            Loot(재료 이름) → 같은 재료는 한 칸으로 묶어 개수(×N) · 그림 · 신규 표시 (이름 → 그림은 PrepScreenPresenter.Ingredients 표)
 //            아직 계약에 없는 것: 종족·직업, 층 이름, 한마디, 수첩 기록, 얼굴, 그날 일러스트 등급 → 비워 둔다
 //          호감 (홍준우 2026-11-25): Bind 세 번째 인자로 RelationshipManager.YesterdayAffinities(VisitAffinity 목록)를 받으면
 //            VisitId로 보고와 짝을 지어 Total → 변화량, Wait · Taste · Expedition → "대기 · 맛 · 던전" 내역을 채운다
@@ -104,8 +104,8 @@ namespace DOB.Manager
                 var dummy = new[] { Haru(), Bori(), Sol() };
                 var dummySettle = Settle(day - 1, dummy);
                 // 더미: 아직 화면으로 오지 않는 값(층 개방 · 입소문 · 어제 번 금화)도 시안처럼 채워 본다
-                dummySettle.news = new[] { "<color=#2F7A3A>2층 곰팡이 동굴</color>에 갈 수 있게 됐어요!" }.Concat(dummySettle.news).ToArray();
-                dummySettle.newGuests = "+0명";
+                dummySettle.openedFloor = "2층 곰팡이 동굴";
+                dummySettle.newGuests = 2;
                 dummySettle.goldEarned = "+31";
                 dummySettle.goldNow = "81";
                 view.ShowReport(new ReturnReportViewData
@@ -160,7 +160,11 @@ namespace DOB.Manager
             }
             var fresh = RealSettle();
             shownSettlement.summary = fresh.summary;
-            shownSettlement.news = fresh.news;
+            shownSettlement.openedFloor = fresh.openedFloor;
+            shownSettlement.notedFloor = fresh.notedFloor;
+            shownSettlement.notedRisks = fresh.notedRisks;
+            shownSettlement.regulars = fresh.regulars;
+            shownSettlement.resting = fresh.resting;
             shownSettlement.newGuests = fresh.newGuests;
             shownSettlement.goldNow = fresh.goldNow;
             shownSettlement.goldEarned = fresh.goldEarned;
@@ -176,21 +180,19 @@ namespace DOB.Manager
                 // 어제 서빙 대금 합 (#92). 기록이 없는 저장(null)은 0과 구분해 「없음」
                 settle.goldEarned = economy.YesterdayIncome is int income ? $"+{income}" : "없음";
             }
-            if (UIManager.Relationship is RelationshipManager relationship) settle.newGuests = $"+{relationship.WordOfMouthBonus}명";
-            var opened = OpenedFloors();
-            if (opened.Length > 0) settle.news = opened.Concat(settle.news).ToArray();
+            if (UIManager.Relationship is RelationshipManager relationship) settle.newGuests = relationship.WordOfMouthBonus;
+            settle.openedFloor = OpenedFloors();
             return settle;
         }
 
-        // 확정된 보고가 새로 연 층 → 「N층 이름에 갈 수 있게 됐어요!」 (확정 전이면 없음)
-        private string[] OpenedFloors()
+        // 확정된 보고가 새로 연 층 이름 (예: 2층 곰팡이 동굴). 확정 전 · 없으면 null
+        private string OpenedFloors()
         {
-            if (!(UIManager.Settlement is SettlementManager settlement)) return Array.Empty<string>();
-            return shownGuests
+            if (!(UIManager.Settlement is SettlementManager settlement)) return null;
+            var opened = shownGuests
                 .Select(g => settlement.FloorOutcomeOf(g.visitId)?.OpenedFloor)
-                .Where(floor => floor.HasValue).Select(floor => floor.Value).Distinct()
-                .Select(floor => $"<color=#2F7A3A>{FloorName(floor)}</color>에 갈 수 있게 됐어요!")
-                .ToArray();
+                .Where(floor => floor.HasValue).Select(floor => FloorName(floor.Value)).Distinct().ToArray();
+            return opened.Length > 0 ? string.Join(" · ", opened) : null;
         }
 
         // 그 보고가 공개한 층 위험을 수첩 칸으로 옮긴다. 확정 전 · 공개한 축이 없으면 칸을 비운다
@@ -219,25 +221,19 @@ namespace DOB.Manager
         }
 
         // ---------------- 전날 정산 창 (시안 27 · 28) ----------------
-        // 의사코드: 손님 보고에 이미 있는 값만 모아 글자로 옮긴다 (등급별 수 · 가져온 재료 합 · 호감 합 · 수첩 기록 · 단골 · 쉬는 손님).
+        // 의사코드: 손님 보고에 이미 있는 값만 모아 카드 칸으로 옮긴다 (등급별 수 · 호감 합 · 수첩에 적은 층 위험 · 단골까지 · 쉬는 손님).
+        //           손님별 장부 줄(초상 · 등급 · 위험 · 재료 · 호감)은 화면이 report.guests로 직접 그린다.
         //           호감 막대의 최대 · 눈금은 SO_AffinityRules에서 읽는다. 층 개방 · 입소문 인원 · 지금 금화 · 어제 번 금화는 RealSettle이 실제 값으로 채운다
         //           (SettlementManager.FloorOutcomeOf · RelationshipManager.WordOfMouthBonus · EconomyManager.Gold · YesterdayIncome).
         private DaySettlementData Settle(int day, IReadOnlyList<ReturnGuestData> guests)
         {
             var grades = new int[4];
             foreach (var g in guests) grades[(int)g.result]++;
-            var loot = guests.SelectMany(g => g.loot).GroupBy(l => l.name)
-                .Select(group => $"{group.Key} ×{group.Count()}");
-            var news = new List<string>();
-            foreach (var floor in guests.Where(g => !string.IsNullOrEmpty(g.noteFloor) && g.noteAxes.Length > 0).GroupBy(g => g.noteFloor))
-                news.Add($"{floor.Key} 위험 · {string.Join(" · ", floor.SelectMany(g => g.noteAxes).Select(n => n.risk).Distinct())} 수첩에 적었어요");
-            // 단골 · 쉬는 손님은 한 줄씩으로 묶어 칸이 넘치지 않게 한다 (예: 단골까지 · 하루 6 · 솔 1)
+            var noted = guests.Where(g => !string.IsNullOrEmpty(g.noteFloor) && g.noteAxes.Length > 0).ToArray();
+            // 단골까지 남은 점수는 숫자만 금색으로 (예: 하루 6 · 솔 1)
             var regular = guests.Where(g => !string.IsNullOrEmpty(g.affectionNext))
-                .Select(g => $"{g.name} {g.affectionNext.Replace("단골까지", "").Trim()}").ToArray();
-            if (regular.Length > 0) news.Add("단골까지 · " + string.Join(" · ", regular));
+                .Select(g => $"{g.name} <color=#B07A1E>{g.affectionNext.Replace("단골까지", "").Trim()}</color>").ToArray();
             var resting = guests.Where(g => g.result == ReturnResult.GreatFailure).Select(g => g.name).ToArray();
-            if (resting.Length > 0)
-                news.Add($"<size=85%><color=#8A7055>{string.Join(" · ", resting)}{Topic(resting[resting.Length - 1])} 다쳐서 며칠 쉬어요</color></size>");
             int perVisit = affinityRules ? affinityRules.VisitMaxPoints : 0;
             // 호감 합 · 최대는 입소문과 같은 분모(돌려보낸 · 기다리다 떠난 손님 포함, #82 PR 1). 연결이 없으면(더미) 보고 손님으로 센다
             var (sum, count) = UIManager.Relationship
@@ -248,11 +244,13 @@ namespace DOB.Manager
                 day = Mathf.Max(1, day),
                 summary = guests.Count > 0 ? $"어제 하루를 정리했어요 · 손님 {guests.Count}명이 다녀갔어요" : "어제는 던전에 간 손님이 없었어요",
                 grades = grades,
-                loot = string.Join(" · ", loot),
                 affectionSum = sum,
                 affectionMax = perVisit * count,
                 affectionSteps = affinityRules ? affinityRules.ThresholdPercents.Select(p => p / 100f).ToArray() : Array.Empty<float>(),
-                news = news.ToArray(),
+                notedFloor = noted.Length > 0 ? string.Join(" · ", noted.Select(g => g.noteFloor).Distinct()) : null,
+                notedRisks = noted.SelectMany(g => g.noteAxes).Select(n => n.risk).Distinct().ToArray(),
+                regulars = regular.Length > 0 ? string.Join(" · ", regular) : null,
+                resting = resting.Length > 0 ? $"{string.Join(" · ", resting)}{Topic(resting[resting.Length - 1])} 다쳐서 며칠 쉬어요" : null,
             };
         }
 
@@ -278,13 +276,6 @@ namespace DOB.Manager
 
         // ---------------- 실제 보고 (SettlementManager.Reports의 VisitResult → 화면 데이터) ----------------
 
-        // 재료 이름(기획 데이터의 한글 이름) → 그림 파일 이름의 끝부분 (T_UI_Ing○○). 표에 없으면 그림 없이 이름만 보인다.
-        private static readonly Dictionary<string, string> IconIds = new Dictionary<string, string>
-        {
-            { "슬라임 젤리", "SlimeJelly" }, { "숲버섯", "ForestMushroom" }, { "들풀", "Herb" },
-            { "숲 당근", "ForestCarrot" }, { "숲 송로", "ForestTruffle" },
-        };
-
         private ReturnGuestData ToGuest(VisitResult visit)
         {
             // 스키마 9의 종족·직업·층 이름. 이전 저장이면 비어 있으니 다녀온 층만 보인다 (화면은 trip이 비면 raceJob 칸만 쓴다)
@@ -300,7 +291,8 @@ namespace DOB.Manager
                 // ExpeditionGrade와 ReturnResult는 이름 순서가 같다 (ReturnReportData 참고).
                 result = (ReturnResult)(int)visit.Grade,
                 axes = ToAxes(visit),
-                loot = (visit.Loot ?? Array.Empty<string>()).Select(ToLoot).ToArray(),
+                // 같은 재료는 한 칸에 ×N (대성공 3 + 희귀 3이어도 칸이 넘치지 않게)
+                loot = (visit.Loot ?? Array.Empty<string>()).GroupBy(m => m).Select(g => ToLoot(g.Key, g.Count())).ToArray(),
                 affectionBefore = AffinityRatio(visit.AffinityBefore),
             };
         }
@@ -339,12 +331,13 @@ namespace DOB.Manager
             return rows.ToArray();
         }
 
-        private LootData ToLoot(string material)
+        // 재료 이름(기획 데이터의 한글 이름) → 그림 T_UI_Ing○○. 준비 화면 재료 표에 없으면 그림 없이 이름만 (마우스를 올리면) 보인다.
+        private LootData ToLoot(string material, int count)
         {
-            IconIds.TryGetValue(material, out string id);
+            string id = PrepScreenPresenter.Ingredients.FirstOrDefault(pair => pair.Value.name == material).Key;
             return new LootData
             {
-                id = id ?? material, name = material, isNew = isNewMaterial != null && isNewMaterial(material),
+                id = id ?? material, name = material, count = count, isNew = isNewMaterial != null && isNewMaterial(material),
                 icon = id == null ? null : itemIcons.FirstOrDefault(sp => sp && sp.name == "T_UI_Ing" + id),
             };
         }

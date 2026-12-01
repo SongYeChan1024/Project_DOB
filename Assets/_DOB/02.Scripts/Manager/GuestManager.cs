@@ -74,6 +74,20 @@ namespace DOB.Manager
         public IReadOnlyList<GuestAgent> Agents => agents;
         /// <summary>입장 순서대로의 그날 손님 신원(재방문은 명부 기록, 신규는 그날 뽑은 신원). 마감 정산이 명부 등록에 쓴다.</summary>
         public IReadOnlyList<GuestRecord> TodaysGuests => todaysGuests;
+        /// <summary>그날 올 손님 수(명). 영업 중이면 명단 수, 영업 전(준비 단계)이면 PrepareDay 입력을 명단과 같은 규칙으로 센다. 준비된 입력이 없으면 0.</summary>
+        public int ExpectedGuests
+        {
+            get
+            {
+                if (Roster != null) return todaysGuests.Count;
+                if (preparedDay < 1 || !Settings) return 0;
+                var back = new HashSet<string>();
+                if (returning != null)
+                    foreach (var guest in returning)
+                        if (guest != null) back.Add(guest.GuestId);
+                return back.Count + DailyRoster.NewGuestCount(Settings, preparedDay, back.Count, wordOfMouthBonus);
+            }
+        }
         /// <summary>서빙을 받지 못하고 기다릴 수 있는 한도(초). 말풍선의 남은 비율에 쓴다.</summary>
         public float LeaveAfterSeconds => Settings.LeaveAfterSeconds;
         /// <summary>서빙 직후 기쁨 표정을 보이는 시간(초).</summary>

@@ -3,7 +3,7 @@
 // 역할   : [기다림 원 또는 기호] [문구]를 한 줄로 그린다. 너비는 내용에 맞춰 레이아웃이 정한다 (빈칸 없음).
 //          기다림 원은 남은 비율만큼 12시부터 채워, 시간이 갈수록 반시계 방향으로 줄어든다.
 //          남은 비율 · 점수 구간 · 표정 종류는 받은 값만 그린다. 문구는 💡 가안 (기획 원고 오면 교체).
-// 호출자 : GuestBubblePresenter (ShowWaiting, ShowServed, ShowLeaving, Hide)
+// 호출자 : GuestBubblePresenter (ShowWaiting, ShowServed, ShowWriting, ShowLeaving, Hide)
 // 움직임 : 처음 뜰 때 작게 → 톡 커졌다 제자리 (시안 17 ③). 기다림 구간이 나빠지는 순간 좌우로 흔들림
 // 상태   : 등장 · 흔들림 시간, 지난 기다림 구간
 //
@@ -49,6 +49,10 @@ namespace DOB.UI
         /// <summary>💡 돌려보낸 손님 · 기다리다 떠난 손님의 한마디 (맛 소감 대신).</summary>
         [SerializeField] private string sentHomeLine = "오늘은 그냥 갈게요…";
         [SerializeField] private string waitedOutLine = "너무 오래 기다렸어요…";
+        /// <summary>방명록 쓰는 중 기호 (폰트에 연필 ✎ 글자가 없어 말줄임표).</summary>
+        [SerializeField] private string writingMark = "…";
+        /// <summary>💡 방명록 쓰는 중 문구.</summary>
+        [SerializeField] private string writingLine = "방명록에 쓰는 중";
         [SerializeField] private Color[] faceColors = { new Color32(220, 130, 40, 255), new Color32(70, 45, 25, 255), new Color32(210, 70, 50, 255) };
         [SerializeField] private Color inkColor = new Color32(70, 45, 25, 255);
 
@@ -84,6 +88,15 @@ namespace DOB.UI
             pie.SetActive(false);
             SetText(mark, servedMark, servedColor);
             SetText(line, servedLine, inkColor);
+            Place(canvasPoint);
+        }
+
+        /// <summary>방명록 앞에서 글을 쓰는 중.</summary>
+        public void ShowWriting(Vector2 canvasPoint)
+        {
+            pie.SetActive(false);
+            SetText(mark, writingMark, inkColor);
+            SetText(line, writingLine, inkColor);
             Place(canvasPoint);
         }
 
