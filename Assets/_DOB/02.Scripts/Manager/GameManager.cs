@@ -20,6 +20,7 @@
 //              호감·입소문 기준이 잘못돼도 실패한다. 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부·찾은 단서(+수동 저장 진행의 그날 단서)를 관계 총괄에 넘긴다.
 //              응대(FirstGuestDialogue)는 수첩을 비우고 관계 총괄의 단서로 다시 채우며, 새로 찾은 단서를 관계 총괄에 보관하게 잇는다.
 //              관계 총괄이 판정한 「오늘 올 수 있는 손님」과 입소문 신규 인원, 그 일차의 난수 시드를 손님 총괄에 넘긴다.
+//              (이슈 #82 PR 4) 정산 총괄의 열린 층 수를 읽는 함수도 넘긴다. 아직 보고를 확정하기 전이라 값이 아니라 함수로 넘긴다.
 //              새 게임이면 여기서 새로 정한다. 이전 스키마(1~3) 저장은 DaySeed가 저장 안의 값으로 계산한 같은 시드를 준다.
 //              DayCycle·방명록·Presenter를 만들어 구독한다. 자동 슬롯이 없으면 1일차 시작을 저장한다(파일 오류는 경고만).
 //              모든 준비가 성공한 마지막에 UIManager에 경제·주방 규칙·정산·관계·손님을 잇는다. 준비·보고 화면은 이 연결로 실제 값을 읽는다.
@@ -38,6 +39,9 @@
 //              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
 //              손님 입맛과 접시(요리·양념)로 입맛 점수를 정해 명단에 서빙(대기·입맛 점수 기록)과 파견 종료를 요청한다.
 //              손님은 명단의 종료 알림으로 계단을 향한다.
+//              (김언호 2026-12-01, 이슈 #82 PR 5) 글 등록 → 방문 종료 순서를 지켜 파견 알림 때 글이 이미 있게 한다. 손님은 방명록 차례를 거쳐 계단으로 간다.
+//   방명록 작성 연결 — 하루를 열 때 응대의 작성 시작 요청을 그날 방명록의 StartWriting에, 방명록의 완성 알림을 응대의 FinishWriting에 잇는다.
+//              꺼질 때 응대를 끈 뒤 같은 방명록에서 푼다(끄는 동안 남은 손님의 작성 시작 요청이 닿도록).
 //   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
 //              같은 Δ(사유가 하나라도 있으면 0)로 방명록 작성·조리 시간과, 영업 중이면 명단의 입장·대기를 흘린다.
 //              💡 영업 시간 제한은 없다.
@@ -124,6 +128,8 @@ namespace DOB.Manager
         private FirstServiceSaveData dayStart;
         private DayCycle cycle;
         private DayFlowPresenter dayFlow;
+        // 완성 알림을 구독한 그날 방명록. 하루를 내릴 때 같은 객체에서 푼다.
+        private GuestbookLog writingLog;
         // 귀환 보고 화면의 Presenter. 임시 보고 화면이 연결돼 있으면 null이다.
         private ReturnReportPresenter returnReport;
         private int startDay = 1;
@@ -230,7 +236,9 @@ namespace DOB.Manager
             // 수첩은 화면 쪽 기록이라 비우고 보관소의 단서로 다시 채운다. 응대 화면이 열리기 전인 지금만 한다.
             hud.Dialogue.BeginDay(relationship.Clues, clue => relationship.RecordClue(clue));
             daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
-            guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed);
+            // 열린 층 수는 아침 보고를 확정한 뒤의 값을 손님이 입장할 때 읽도록 함수로 넘긴다.
+            guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed,
+                () => settlement.OpenFloors);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
             returnReport = hud.MorningReport.transform.root.GetComponentInChildren<ReturnReportPresenter>(true);
             if (returnReport) returnReport.Bind(() => settlement.Reports, settlement.IsNewMaterial);
@@ -242,6 +250,7 @@ namespace DOB.Manager
                 () => (kitchen.Gold, kitchen.GarlicStock));
             service.CurrentPhase = () => Phase;
             service.OpenGuestbook = dayFlow.ShowGuestbook;
+            ConnectGuestbookWriting(relationship.Guestbook);
             try
             {
                 if (!replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
@@ -504,6 +513,26 @@ namespace DOB.Manager
             if (settlement) settlement.ReportConfirmed -= OnReportConfirmed;
         }
 
+        // 손님이 방명록 앞에 도착하면 서비스가 그 글을 시작하고, 글이 완성되면 서비스가 그 손님을 계단으로 보낸다(이슈 #82 PR 5).
+        // 서비스는 관계 총괄을 모르므로 여기서 잇는다. 하루를 열 때 그날 방명록에, 내릴 때(null) 끊는다.
+        // 이전 방명록의 구독을 먼저 풀어 다시 열려도 완성 알림이 두 번 처리되지 않게 한다.
+        private void ConnectGuestbookWriting(GuestbookLog log)
+        {
+            if (writingLog != null)
+                writingLog.EntryCompleted -= OnGuestbookLineCompleted;
+            writingLog = log;
+            if (writingLog != null)
+                writingLog.EntryCompleted += OnGuestbookLineCompleted;
+            if (service)
+                service.StartWriting = log != null ? log.StartWriting : (Func<string, bool>)null;
+        }
+
+        private void OnGuestbookLineCompleted(GuestbookEntry entry)
+        {
+            if (service)
+                service.FinishWriting(entry.VisitId);
+        }
+
         private void OnGuestEntered(string visitId) => SoundManager.Play(SoundCue.GuestEntered);
         private void OnCookFinished(string visitId) => SoundManager.Play(SoundCue.CookFinished);
         private void OnServedSound(FirstGuestKitchen.ServedMeal meal) => SoundManager.Play(SoundCue.Served);
@@ -602,6 +631,8 @@ namespace DOB.Manager
                 service.CurrentPhase = null;
                 service.OpenGuestbook = null;
             }
+            // 서비스를 끈 뒤에 끊는다. 끄는 동안 남은 손님의 글 작성 시작 요청이 방명록에 닿아야 한다.
+            ConnectGuestbookWriting(null);
         }
     }
 }

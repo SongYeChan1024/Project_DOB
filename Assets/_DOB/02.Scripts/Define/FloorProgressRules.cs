@@ -1,11 +1,14 @@
 // =====================================================================
 // FloorProgressRules — 층 개방 기준과 층별 위험 축 (08.Data/Resources/SO_FloorProgress)
-// 호출자 : FloorProgress(개방·공개 판정), SettlementManager(하루를 열 때 불러옴)
+// 호출자 : FloorProgress(개방·공개 판정), SettlementManager(하루를 열 때 불러옴),
+//          GuestManager(손님 목적지 추첨의 층 수·비중), FirstGuestDialogue(목적지 글자의 층 이름)
 // 의사코드: 값은 인스펙터에서만 정한다.
 //   AxesOf(층)  — 1부터 센 층의 위험 축 이름. 없는 층이면 빈 목록.
 //   NameOf(층)  — 1부터 센 층의 이름. 없는 층이면 null.
-//   Validate    — 개방 승수·공개 수가 1 이상이고, 층이 하나 이상이며 축이 RiskAxes 이름 안에서 겹치지 않는지 검사한다.
+//   DeepestFloorWeight — 손님 목적지 추첨에서 열린 가장 깊은 층의 비중. 나머지 열린 층은 각각 1 (이슈 #82 PR 4).
+//   Validate    — 개방 승수·공개 수·가장 깊은 층 비중이 1 이상이고, 층이 하나 이상이며 축이 RiskAxes 이름 안에서 겹치지 않는지 검사한다.
 // 💡 값은 기획 3-3 「던전 층과 재료」의 기본 위험 축과 판정·경제 상수 floorOpenWins를 옮긴 것이며 송예찬 확인 전이다.
+// 💡 가장 깊은 층 비중은 김언호 가안이며 송예찬 확인 전이다.
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -32,11 +35,15 @@ namespace DOB.Define
         [SerializeField, Min(1)] private int openWins = 2;
         /// <summary>보고 하나가 공개하는 미확인 위험 축의 최대 수.</summary>
         [SerializeField, Min(1)] private int revealPerReport = 2;
+        /// <summary>💡 손님 목적지 추첨에서 열린 가장 깊은 층의 비중(정수, 1 이상). 나머지 열린 층은 각각 1이다. 1이면 열린 층을 고르게 뽑는다.</summary>
+        [SerializeField, Min(1)] private int deepestFloorWeight = 1;
         /// <summary>1층부터 순서대로. 마지막 층에서는 더 열지 않는다.</summary>
         [SerializeField] private FloorEntry[] floors = Array.Empty<FloorEntry>();
 
         public int OpenWins => openWins;
         public int RevealPerReport => revealPerReport;
+        /// <summary>💡 열린 가장 깊은 층의 목적지 비중(1 이상). 나머지 열린 층은 각각 1.</summary>
+        public int DeepestFloorWeight => deepestFloorWeight;
         public int FloorCount => floors.Length;
 
         /// <summary>Resources의 층 진행 기준. 없으면 null.</summary>
@@ -53,6 +60,7 @@ namespace DOB.Define
         public string Validate()
         {
             if (openWins < 1 || revealPerReport < 1) return "개방 승수와 공개 수는 1 이상이어야 합니다.";
+            if (deepestFloorWeight < 1) return "가장 깊은 층 비중은 1 이상이어야 합니다.";
             if (floors == null || floors.Length == 0) return "층이 하나 이상 있어야 합니다.";
             for (int i = 0; i < floors.Length; i++)
             {

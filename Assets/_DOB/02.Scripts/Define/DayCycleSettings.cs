@@ -12,7 +12,7 @@ namespace DOB.Define
 
         [SerializeField, Min(1)] private int demoEndingServedGuests = 12;
 
-        /// <summary>서빙 뒤 손님이 방명록 글을 완성하기까지의 시간(초).</summary>
+        /// <summary>손님이 방명록 앞에 도착해 글을 완성하기까지의 시간(초). 걸어가는 동안은 흐르지 않는다.</summary>
         public float GuestbookWriteSeconds => guestbookWriteSeconds;
         /// <summary>하루에 서빙을 마친 서로 다른 손님이 이 수 이상이면 마감 확인 뒤 데모 엔딩으로 간다(명). 1 이상.</summary>
         public int DemoEndingServedGuests => demoEndingServedGuests;

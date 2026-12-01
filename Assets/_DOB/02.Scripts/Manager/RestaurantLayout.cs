@@ -14,6 +14,8 @@
 //   소유한 id일 때만 켠다. 소파(EffectProp_Sofa)가 보이는 자리는 Furniture 아래 Chair를 숨긴다. 외형이 없는 자리는 건너뛴다.
 // (김언호 2026-11-29, 이슈 #64 6·7번) 픽업대(PickupCounter)도 같은 방법으로 찾고, 화구 i의 접시 자리 PlatePoint_0{i+1}을 낸다(한 자리 번호만).
 // (김언호 2026-11-30) 바닥 월드 범위(FloorBounds)를 읽기만 하게 낸다. 카메라 이동 범위(CameraBoundsFitter)가 이 범위에서 정해진다.
+// (김언호 2026-12-01, 이슈 #82 PR 5) 식사를 마친 손님이 방명록 앞에 서는 기준점(GuestbookStand)을 Awake에서 자기 직속 자식의 이름으로 한 번 찾는다.
+//   없으면 null이고, FirstGuestService가 방명록 물건 앞 일정 거리에서 멈춘다.
 using System;
 using System.Collections.Generic;
 using DOB.Systems;
@@ -47,6 +49,7 @@ namespace DOB.Manager
         private const string PropPrefix = "EffectProp_";
         private const string SofaProp = "Sofa";
         private RestaurantSeating seating;
+        private Transform guestbookStand;
         // 열린 좌석 수(0 ~ seats.Length). SetOpenSeats 전에는 인스펙터 좌석 수.
         private int openSeats;
 
@@ -70,6 +73,8 @@ namespace DOB.Manager
         public Transform OrderLedger => orderLedger;
         /// <summary>방명록. 없으면 null.</summary>
         public Transform Guestbook => guestbook;
+        /// <summary>식사를 마친 손님이 방명록을 쓸 때 서는 위치·방향(LayoutAnchors/GuestbookStand). 없으면 null.</summary>
+        public Transform GuestbookStand => guestbookStand;
         /// <summary>픽업대. 없으면 null.</summary>
         public Transform PickupCounter => pickupCounter;
         /// <summary>픽업대의 화구 i 접시 자리(PlatePoint_0{i+1}). 없으면 null.</summary>
@@ -106,6 +111,8 @@ namespace DOB.Manager
             if (!noticeBoard) noticeBoard = Named("NoticeBoard");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
+            // shortcut: Restaurant 씬에 GuestbookStand가 아직 없어 기준점이 없으면 손님은 방명록 물건 앞 거리(FirstGuestService)에서 멈춘다. 이기혁이 기준점을 두면 그 위치·방향을 쓴다.
+            guestbookStand = transform.Find("GuestbookStand");
             if (!pickupCounter) pickupCounter = Named("PickupCounter");
             if (burnerVisuals.Length == 0) burnerVisuals = Numbered(null, "Stove_0");
             if (seatGroups.Length == 0)
