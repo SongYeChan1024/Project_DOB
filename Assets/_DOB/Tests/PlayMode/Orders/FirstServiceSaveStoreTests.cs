@@ -577,7 +577,7 @@ namespace DOB.Tests
 
             string path = Path.Combine(directory, "manual.json");
             string text = File.ReadAllText(path);
-            Assert.That(text, Does.Contain("\"spice\":\"garlic\",\"state\":1,\"visitId\":\"v1\""));
+            Assert.That(text, Does.Contain("\"spices\":[\"garlic\"],\"state\":1,\"visitId\":\"v1\""), "스키마 12는 양념 목록으로 쓴다");
             Assert.That(text, Does.Not.Contain("usedGarlic"), "스키마 7은 레시피·양념 id로 쓴다");
             File.WriteAllText(path, text.Replace("\"state\":1,\"visitId\":\"v1\"", "\"state\":1,\"visitId\":\"v9\""));
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var fallback), Is.True, "명단에 없는 주문이면 백업을 읽는다");
@@ -638,7 +638,7 @@ namespace DOB.Tests
         public void DeeperFloorRecipesRoundTripAndAnOlderSaveOpensThemFromItsMaterials()
         {
             var saved = store.SavePreparation(FirstServiceSaveSlot.Auto, 3, 40, Garlic(1), unlockedRecipes: new[] { "Bread", "MossColdSoup" });
-            Assert.That(saved.SchemaVersion, Is.EqualTo(11), "저장 스키마는 올리지 않는다");
+            Assert.That(saved.SchemaVersion, Is.EqualTo(12), "레시피 추가는 스키마를 올리지 않는다(12는 화덕·양념 선반)");
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var loaded), Is.True);
             Assert.That(loaded.UnlockedRecipes, Is.EqualTo(new[] { "Bread", "MossColdSoup" }));
 

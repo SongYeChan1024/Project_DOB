@@ -40,12 +40,14 @@ namespace DOB.Manager
         /// <param name="todaysIncome">그날 서빙 수입(금). 다음 일차의 어제 번 금화가 된다.</param>
         /// <param name="seats">가진 좌석 수. 좌석 구매 전에는 호출자가 시작 좌석 수를 넘긴다.</param>
         /// <param name="props">가진 소품 id. 소품 구매 전에는 빈 목록.</param>
+        /// <param name="hearth">화덕 개량 단계(스키마 12).</param>
+        /// <param name="spiceSlots">요리 하나의 양념 칸 수(스키마 12).</param>
         public FirstServiceSaveData Settle(bool startsNewTimeline, int completedDay, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> reports, IEnumerable<VisitAffinity> affinities,
             int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? nextDaySeed, FloorProgressState floors,
             IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null,
             int? todaysIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
-            IEnumerable<string> props = null)
+            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null)
         {
             if (Settled != null)
                 return Settled;
@@ -54,9 +56,9 @@ namespace DOB.Manager
             Settled = startsNewTimeline
                 ? store.SavePreparation(FirstServiceSaveSlot.Auto, checked(completedDay + 1), gold, spices, materials, reports,
                     affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners, guestbook: guestbook,
-                    yesterdayIncome: todaysIncome, clues: clues, seenMaterials: seenMaterials, seats: seats, props: props)
+                    yesterdayIncome: todaysIncome, clues: clues, seenMaterials: seenMaterials, seats: seats, props: props, hearth: hearth, spiceSlots: spiceSlots)
                 : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners, guestbook,
-                    todaysIncome, clues, seenMaterials, seats, props);
+                    todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots);
             return Settled;
         }
     }

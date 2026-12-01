@@ -11,22 +11,27 @@
 //   (김언호 2026-11-29, 이슈 #64 4번) 같은 Tick에서 화구마다 상태(빈·조리 중·완성)와 진행도(1 − 남은 / 조리 시간)를 KitchenManager 연출에 넘긴다.
 //   E(접시를 든 채 손님 자리 근처): 가장 가까운 착석 손님에게 서빙을 요청한다. 접시 주인이 아니면 장부가 거절한다.
 //   서빙이 성공하면 대금 = PriceJudge(레시피 기본가, 손님 입맛과 접시 맛의 맛 점수, 넣은 양념 수)을 경제에 한 번 더한다.
-//   판정의 보호 칸 = 레시피 효과 + 양념 효과 1칸(RecipeJudge.Protection) + 그 방문이 앉은 자리의 소품 효과 1칸(경제의 Seats.EffectAt).
+//   판정의 보호 칸 = 레시피 효과(+ 화덕 가산) + 양념마다 효과 1칸(RecipeJudge.Protection) + 그 방문이 앉은 자리의 소품 효과 1칸(경제의 Seats.EffectAt).
 //     (김언호 2026-11-30, 이슈 #82 PR 3b) 서빙 판정과 미리보기는 이 합을 내는 한 함수(Protection)만 부른다. 자리는 방문 손님의 좌석 번호다.
 //     서빙 순간의 값이 방문 결과(축별 보호 칸·부족)로 남으므로 뒤에 소품 소유가 바뀌어도 보고는 그대로다.
+//     (김언호 2026-12-02, hearth-and-spice-shelf) 화덕 단계(KitchenManager.HearthLevel)도 이 함수에서만 넘긴다. 양념은 주문의 목록이다:
+//     대금의 양념 수 = 목록 길이(같은 양념 둘이면 2), 접시 맛은 양념 이름 목록(같은 맛은 한 번), ServedMeal의 양념 이름도 목록 그대로다.
+//     맛 소감 원고는 구운 빵의 양념 없음·마늘 하나만 있고, 그 밖(양념 둘 포함)은 「양념·양념 넣은 요리」 임의 문장이다(💡 송예찬 원고 전).
 //   축별 부족을 한 번 계산해 출발 한마디를 고르고, 같은 값을 Served로 알려
 //   GameManager가 방명록 글 등록·방문 결과 확정·명단의 파견 종료를 요청하게 한다.
 //   화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제): IServiceStatus(영업 HUD), IKitchenBurners(화구 표시), IKitchenOrders(요리 화면).
 //     값은 모두 OrderBook·명단에서 읽기만 한다. 주문표는 착석해 연 주문부터 서빙 전까지(취소 제외), 들고 있는 접시는 완성으로 보인다.
 //     요리 화면이 다룰 주문은 완성 > (빈 화구가 있으면) 대기 > 조리 중 순의 첫 주문이다.
 //     조리 시작 요청은 주문 없음 → 착석 안 함 → 주방에서 멂 → 일시 정지 → 화구 사용 중 → 재료 틀림 → 잠긴 레시피 → 도구 틀림
-//     → 재고 부족 순으로 거절하고, 통과하면 OrderBook에 맡긴다. 미리보기는 같은 검사를 상태를 바꾸지 않고 한다.
+//     → 양념 칸 초과 → 재고 부족(양념은 넣은 개수만큼) 순으로 거절하고, 통과하면 OrderBook에 맡긴다. 미리보기는 같은 검사를 상태를 바꾸지 않고 한다.
+//     모르는 양념 id·null 항목은 재료 틀림이다. 양념 하나짜리 Preview·TryStartCooking은 목록 하나(null이면 빈 목록)로 목록 멤버를 부른다.
 //     접시 들기 요청은 이미 들고 있음 → 주방에서 멂 → 안 익음 순으로 거절한다. 거절이면 상태를 바꾸지 않는다.
 //   E(주방, 재료 확인): 요리 화면을 연다(열린 동안 이동·E를 막는다). 화면이 등록되지 않았으면 열지 않는다 (옛 패널은 홍준우 2026-11-30 삭제, PR #87 인계).
 //   MealPrompt — E 처리(Interact)와 같은 조건으로 지금 E의 대상과 동작 이름을 돌려준다([E] 표시용).
 //   (김언호 2026-11-29, 이슈 #64 6·7번) "주방 근처"는 주방 기준점·가진 화구 외형·픽업대 중 상호작용 지점(InteractPoint)이
 //     반경 안인 가장 가까운 것이고, [E] 대상도 그 기구다(KitchenSpot). 완성 접시 자리는 픽업대 PlatePoint_0{i+1}, 없으면 화구 위치.
 using System.Collections.Generic;
+using System.Linq;
 using DOB.Define;
 using DOB.Systems;
 using DOB.UI;
@@ -102,6 +107,9 @@ namespace DOB.Manager
         public event System.Action<string> CookFinished;
         // 입맛 기준(SO_TasteRules)의 양념 이름은 시장 표의 이름과 같다.
         private string SpiceName(string spiceId) => spiceId != null && economy.Rules.TryGet(spiceId, out var spice) ? spice.name : spiceId;
+        // 양념 id 목록의 이름(넣은 순서). 양념이 없으면 null(맛 채점·ServedMeal의 양념 없음).
+        private string[] SpiceNames(IReadOnlyList<string> spiceIds) => spiceIds == null || spiceIds.Count == 0 ? null : spiceIds.Select(SpiceName).ToArray();
+        private static IReadOnlyList<string> One(string spiceId) => spiceId != null ? new[] { spiceId } : System.Array.Empty<string>();
         private string RecipeName(string recipeId) => recipeId != null && Rules.TryGet(recipeId, out var recipe) ? recipe.name : "요리";
 
         private bool ScreenOpen => UIManager.IsKitchenOpen;
@@ -180,34 +188,46 @@ namespace DOB.Manager
         int IKitchenOrders.StockOf(string id) =>
             id == null || economy == null ? 0 : Rules.IsBasic(id) ? int.MaxValue : economy.Rules.TryGet(id, out _) ? economy.SpiceCount(id) : economy.Materials.Count(id);
 
-        DishPreview IKitchenOrders.Preview(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId)
+        int IKitchenOrders.SpiceSlots => book != null ? book.SpiceSlots : kitchenManager ? kitchenManager.SpiceSlots : 1;
+
+        DishPreview IKitchenOrders.Preview(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId) =>
+            ((IKitchenOrders)this).Preview(orderId, ingredients, One(spiceId), toolId);
+
+        DishPreview IKitchenOrders.Preview(string orderId, IReadOnlyDictionary<string, int> ingredients, IReadOnlyList<string> spiceIds, string toolId)
         {
-            var check = CheckCooking(orderId, ingredients, spiceId, toolId, out var recipe);
+            spiceIds = spiceIds ?? System.Array.Empty<string>();
+            var check = CheckCooking(orderId, ingredients, spiceIds, toolId, out var recipe);
             if (string.IsNullOrEmpty(recipe.id))
                 return new DishPreview(check, null, null, null, null, 0, 0);
-            var protections = ExpeditionJudge.PerAxis(axis => Protection(orderId, recipe, spiceId, axis));
+            var protections = ExpeditionJudge.PerAxis(axis => Protection(orderId, recipe, spiceIds, axis));
             string guestId = VisitOf(orderId)?.GuestId;
-            int taste = service.Guests.FlavorScoreFor(economy.Rules, guestId, recipe.name, spiceId != null ? new[] { SpiceName(spiceId) } : null);
-            return new DishPreview(check, recipe.id, recipe.name, recipe.tool, protections, taste, PaymentFor(orderId, recipe, spiceId));
+            int taste = service.Guests.FlavorScoreFor(economy.Rules, guestId, recipe.name, SpiceNames(spiceIds));
+            return new DishPreview(check, recipe.id, recipe.name, recipe.tool, protections, taste, PaymentFor(orderId, recipe, spiceIds));
         }
 
-        /// <summary>요리 화면의 조리 시작 요청(재료·양념·도구 조합). 거절이면 재고·주문을 바꾸지 않는다.</summary>
-        public CookStartResult TryStartCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId)
+        /// <summary>요리 화면의 조리 시작 요청(재료·양념 하나·도구 조합). 양념 목록 하나(null이면 빈 목록)로 요청한 것과 같다.</summary>
+        public CookStartResult TryStartCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId) =>
+            TryStartCooking(orderId, ingredients, One(spiceId), toolId);
+
+        /// <summary>요리 화면의 조리 시작 요청(재료·양념 목록·도구 조합). 거절이면 재고·주문을 바꾸지 않는다.</summary>
+        public CookStartResult TryStartCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, IReadOnlyList<string> spiceIds, string toolId)
         {
-            var check = CheckCooking(orderId, ingredients, spiceId, toolId, out var recipe);
+            spiceIds = spiceIds ?? System.Array.Empty<string>();
+            var check = CheckCooking(orderId, ingredients, spiceIds, toolId, out var recipe);
             if (check != CookStartResult.Started)
                 return check;
-            switch (book.TryStart(orderId, recipe, spiceId))
+            switch (book.TryStart(orderId, recipe, spiceIds.ToArray()))
             {
                 case OrderStartResult.Started: return CookStartResult.Started;
                 case OrderStartResult.BurnerBusy: return CookStartResult.BurnerBusy;
                 case OrderStartResult.NotEnoughStock: return CookStartResult.NotEnoughStock;
+                case OrderStartResult.TooManySpices: return CookStartResult.TooManySpices;
                 default: return CookStartResult.NoOrder;
             }
         }
 
         // 조리 시작과 미리보기가 같은 순서로 검사한다. 재료가 어떤 레시피와 맞으면 거절이어도 recipe를 채운다.
-        private CookStartResult CheckCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, string spiceId, string toolId, out RecipeEntry recipe)
+        private CookStartResult CheckCooking(string orderId, IReadOnlyDictionary<string, int> ingredients, IReadOnlyList<string> spiceIds, string toolId, out RecipeEntry recipe)
         {
             recipe = default;
             var order = HasRoster ? book.Find(orderId) : null;
@@ -224,16 +244,23 @@ namespace DOB.Manager
                 return CookStartResult.NoOrder;
             if (book.FreeBurner < 0)
                 return CookStartResult.BurnerBusy;
-            if (match == RecipeMatch.WrongIngredients || spiceId != null && !economy.Rules.TryGet(spiceId, out _))
+            if (match == RecipeMatch.WrongIngredients || !spiceIds.All(id => id != null && economy.Rules.TryGet(id, out _)))
                 return CookStartResult.WrongIngredients;
             if (match == RecipeMatch.Locked)
                 return CookStartResult.RecipeLocked;
             if (match == RecipeMatch.WrongTool)
                 return CookStartResult.WrongTool;
+            // 칸 초과는 재고 부족보다 먼저다(계약의 검사 순서, OrderBook.TryStart와 같다).
+            if (spiceIds.Count > book.SpiceSlots)
+                return CookStartResult.TooManySpices;
             foreach (var item in recipe.ingredients)
                 if (!Rules.IsBasic(item.id) && economy.Materials.Count(item.id) < item.count)
                     return CookStartResult.NotEnoughStock;
-            return spiceId != null && economy.SpiceCount(spiceId) < 1 ? CookStartResult.NotEnoughStock : CookStartResult.Started;
+            // 같은 양념 둘이면 두 개가 있어야 한다.
+            foreach (string id in spiceIds)
+                if (economy.SpiceCount(id) < spiceIds.Count(other => other == id))
+                    return CookStartResult.NotEnoughStock;
+            return CookStartResult.Started;
         }
         int? IKitchenOrders.KnownRisk(string axis) => ScreenOrder is FirstGuestOrder order ? VisitOf(order.VisitId)?.NotebookRisk(axis) : null;
 
@@ -288,14 +315,14 @@ namespace DOB.Manager
 
         private GuestDialogueVisit VisitOf(string visitId) => service.Guests.Find(visitId)?.Visit;
 
-        /// <summary>그 방문의 축별 보호 칸 = 레시피 + 양념 + 앉은 자리의 소품 효과. 서빙 판정과 미리보기가 함께 쓴다.</summary>
-        private int Protection(string visitId, RecipeEntry recipe, string spiceId, string axis)
+        /// <summary>그 방문의 축별 보호 칸 = 레시피(+ 화덕) + 양념 목록 + 앉은 자리의 소품 효과. 서빙 판정과 미리보기가 함께 쓴다.</summary>
+        private int Protection(string visitId, RecipeEntry recipe, IReadOnlyList<string> spiceIds, string axis)
         {
             int seat = service.Guests.Find(visitId)?.SeatIndex ?? -1;
             string seatEffect = economy.Seats?.EffectAt(seat);
             // 기획 4-5: 소품 자리 효과는 +1칸(🟡 송예찬 검증 항목). 자리 하나에 효과 하나라 중첩하지 않는다.
             int fromSeat = seatEffect != null && RiskAxes.AxisOfEffect(seatEffect) == axis ? 1 : 0;
-            return RecipeJudge.Protection(recipe, economy.Rules, spiceId, axis) + fromSeat;
+            return RecipeJudge.Protection(recipe, economy.Rules, spiceIds, axis, kitchenManager.HearthLevel) + fromSeat;
         }
         private string NameOf(string visitId) => VisitOf(visitId)?.GuestName ?? "손님";
 
@@ -308,12 +335,12 @@ namespace DOB.Manager
             UIManager.ConnectServiceStatus(this);
         }
 
-        // 서빙 대금: 레시피 기본가·맛 점수·넣은 양념 수. 맛 점수는 손님 입맛과 접시 맛(레시피 + 양념)으로 정한다.
-        private int PaymentFor(string visitId, RecipeEntry recipe, string spiceId)
+        // 서빙 대금: 레시피 기본가·맛 점수·넣은 양념 수(목록 길이). 맛 점수는 손님 입맛과 접시 맛(레시피 + 양념)으로 정한다.
+        private int PaymentFor(string visitId, RecipeEntry recipe, IReadOnlyList<string> spiceIds)
         {
             string guestId = VisitOf(visitId)?.GuestId;
-            int taste = service.Guests.FlavorScoreFor(economy.Rules, guestId, recipe.name, spiceId != null ? new[] { SpiceName(spiceId) } : null);
-            return PriceJudge.Payment(economy.Rules, recipe.basePrice, taste, spiceId != null ? 1 : 0);
+            int taste = service.Guests.FlavorScoreFor(economy.Rules, guestId, recipe.name, SpiceNames(spiceIds));
+            return PriceJudge.Payment(economy.Rules, recipe.basePrice, taste, spiceIds.Count);
         }
 
         // Additive UI가 로드되면 해당 씬이 소유한 버튼과 표시창을 한 번 연결한다.
@@ -347,7 +374,7 @@ namespace DOB.Manager
         private void OnEnable()
         {
             receipt.text = string.Empty;
-            book = new OrderBook(Rules, economy.Materials, economy.Spices, () => kitchenManager.OwnedBurners);
+            book = new OrderBook(Rules, economy.Materials, economy.Spices, () => kitchenManager.OwnedBurners, () => kitchenManager.SpiceSlots);
             book.Finished += OnFinished;
             service.GuestSeated += OpenOrder;
             service.Guests.VisitEnded += CancelOrder;
@@ -430,8 +457,8 @@ namespace DOB.Manager
         private void Serve(FirstGuestOrder order)
         {
             Rules.TryGet(order.RecipeId, out var recipe);
-            string spice = order.Spice;
-            int payment = PaymentFor(order.VisitId, recipe, spice);
+            var spices = order.Spices;
+            int payment = PaymentFor(order.VisitId, recipe, spices);
             economy.Earn(payment);
             var visit = VisitOf(order.VisitId);
             string name = NameOf(order.VisitId);
@@ -439,27 +466,28 @@ namespace DOB.Manager
             int[] shortfalls = null, risks = null, protections = null;
             if (visit != null)
             {
-                line = TasteLine(visit, recipe, spice);
+                line = TasteLine(visit, recipe, spices);
                 // 출발 한마디와 방문 결과의 등급이 어긋나지 않도록 부족을 한 번만 계산해 함께 쓴다.
-                shortfalls = ExpeditionJudge.Shortfalls(visit.ActualRisk, axis => Protection(order.VisitId, recipe, spice, axis));
+                shortfalls = ExpeditionJudge.Shortfalls(visit.ActualRisk, axis => Protection(order.VisitId, recipe, spices, axis));
                 // 보고 화면이 "막아냈다" 줄을 그릴 수 있도록 같은 입력의 위험과 효과 칸도 함께 넘긴다.
                 risks = ExpeditionJudge.PerAxis(visit.ActualRisk);
-                protections = ExpeditionJudge.PerAxis(axis => Protection(order.VisitId, recipe, spice, axis));
+                protections = ExpeditionJudge.PerAxis(axis => Protection(order.VisitId, recipe, spices, axis));
                 resolve = $"\n“{visit.DepartureLine(ExpeditionJudge.Total(shortfalls))}”";
             }
             receipt.text = $"{name}   “{line}”{resolve}\n서빙 +{payment}금화   ·   보유 {Gold}금화";
             if (receipt.preferredHeight > receipt.rectTransform.rect.height)
                 receipt.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, receipt.preferredHeight);
-            Served?.Invoke(new ServedMeal(order.VisitId, name, line, recipe.name, spice != null, shortfalls, risks, protections,
-                spice != null ? new[] { SpiceName(spice) } : null));
+            Served?.Invoke(new ServedMeal(order.VisitId, name, line, recipe.name, order.UsedSeasoning, shortfalls, risks, protections,
+                SpiceNames(spices)));
         }
 
-        // 맛 소감 원고는 구운 빵(양념 없음·마늘)만 있다. 💡 다른 요리·양념은 원고 전까지 임의 문장을 쓴다(송예찬 인계).
-        private string TasteLine(GuestDialogueVisit visit, RecipeEntry recipe, string spice)
+        // 맛 소감 원고는 구운 빵(양념 없음·마늘 하나)만 있다. 💡 다른 요리·양념(양념 둘 포함)은 원고 전까지 임의 문장을 쓴다(송예찬 인계).
+        private string TasteLine(GuestDialogueVisit visit, RecipeEntry recipe, IReadOnlyList<string> spices)
         {
-            if (recipe.id == BreadId && (spice == null || spice == GarlicId))
-                return visit.TasteLine(spice == GarlicId);
-            return spice != null ? $"{SpiceName(spice)} 넣은 {recipe.name}, 잘 먹었어." : $"{recipe.name}, 잘 먹었어.";
+            bool garlicOnly = spices.Count == 1 && spices[0] == GarlicId;
+            if (recipe.id == BreadId && (spices.Count == 0 || garlicOnly))
+                return visit.TasteLine(garlicOnly);
+            return spices.Count > 0 ? $"{string.Join("·", SpiceNames(spices))} 넣은 {recipe.name}, 잘 먹었어." : $"{recipe.name}, 잘 먹었어.";
         }
     }
 }

@@ -4,7 +4,10 @@
 // 재고는 따로 저장하지 않는다. 「시작 재고 + 확정한 보고의 전리품」으로 다시 계산되므로 같은 보고를 두 번 받지 않는다(FeatureManagerMap A·B 사례).
 // 스키마 11부터 누른 시점까지의 그날 수입(income)과 그날 찾은 단서(clues)를 담는다. 그 전 진행은 수입 0·단서 없음으로 읽는다.
 //   얻은 적 있는 재료는 담지 않는다. 그날 새로 얻는 재료는 아침 보고 확정에서만 생기고, 불러올 때 확정 보고를 다시 확정하며 기록도 다시 생긴다.
-// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
+// 스키마 12부터 누른 시점의 화덕 단계(hearth)·양념 칸 수(spiceSlots)와 주문마다 넣은 양념 목록(spices)을 담는다 (김언호 2026-12-02).
+//   주문은 양념 목록만 쓰고 옛 spice 칸은 읽기만 한다. 옛 양념 하나는 목록 하나로, 없는 화덕·칸 수는 null(일차 시작 값 → 0단계·기본 칸 수)로 읽는다.
+//   양념 id·개수가 칸 수 안인지는 기준을 아는 FirstServiceSaveData가 본다.
+// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 화덕 ≥ 0·칸 수 ≥ 1, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
 //           영업 단계면 명단이 있고, 방문 ID가 겹치지 않으며 대기·남은 시간이 0 이상, 주문·방명록·결과의 방문 ID가 모두 명단에 있어야 한다.
 using System;
 using System.Collections.Generic;
@@ -88,25 +91,36 @@ namespace DOB.Systems
         // 스키마 6까지는 구운 빵에 넣은 마늘 수만 저장했다. 스키마 7부터는 recipe·spice를 쓴다.
         [DataMember(Name = "usedGarlic", EmitDefaultValue = false)] private int usedGarlic;
         [DataMember(Name = "recipe", EmitDefaultValue = false)] private string recipe;
+        // 스키마 7~11의 양념 하나. 스키마 12는 쓰지 않고 spices를 쓴다.
         [DataMember(Name = "spice", EmitDefaultValue = false)] private string spice;
         [DataMember(Name = "burner", EmitDefaultValue = false)] private int? burner;
+        // 스키마 12: 넣은 양념 목록(넣은 순서, 같은 양념 반복 가능). 양념이 없으면 쓰지 않는다.
+        [DataMember(Name = "spices", EmitDefaultValue = false)] private string[] spices;
 
         public FirstGuestOrderState State => (FirstGuestOrderState)state;
         /// <summary>확정한 레시피 id. 이전 스키마는 구운 빵.</summary>
         public string Recipe => recipe ?? FirstServiceSaveData.LegacyRecipeId;
-        /// <summary>넣은 양념 id. 이전 스키마는 마늘 수가 1 이상이면 마늘.</summary>
-        public string Spice => recipe != null ? spice : usedGarlic > 0 ? FirstServiceSaveData.LegacyGarlicId : null;
+        /// <summary>넣은 양념 id 목록(넣은 순서). 스키마 11 이하는 옛 양념 하나를 목록 하나로 읽는다. 없으면 빈 목록.</summary>
+        public IReadOnlyList<string> Spices => spices ?? (LegacySpice != null ? new[] { LegacySpice } : Array.Empty<string>());
+        /// <summary>첫 양념 id. 없으면 null. 양념 하나만 보던 호출자용.</summary>
+        public string Spice => Spices.Count > 0 ? Spices[0] : null;
+        // 스키마 6까지는 마늘 수가 1 이상이면 마늘, 7~11은 spice 칸.
+        private string LegacySpice => recipe != null ? spice : usedGarlic > 0 ? FirstServiceSaveData.LegacyGarlicId : null;
         /// <summary>조리 중·완성 접시가 놓인 화구 번호. 이전 스키마나 화구 밖이면 null.</summary>
         public int? Burner => burner >= 0 ? burner : null;
         internal int LegacyGarlic => usedGarlic;
 
-        public OrderProgress(string visitId, FirstGuestOrderState state, float remainingSeconds, string recipe, string spice, int burner)
+        /// <param name="spice">양념 하나만 넣은 호출자용. spices가 있으면 무시한다.</param>
+        /// <param name="spices">넣은 양념 목록. null이면 spice 하나(또는 없음)로 본다.</param>
+        public OrderProgress(string visitId, FirstGuestOrderState state, float remainingSeconds, string recipe, string spice, int burner,
+            IEnumerable<string> spices = null)
         {
             VisitId = visitId;
             this.state = (int)state;
             RemainingSeconds = remainingSeconds;
             this.recipe = recipe ?? FirstServiceSaveData.LegacyRecipeId;
-            this.spice = spice;
+            var list = spices != null ? new List<string>(spices) : spice != null ? new List<string> { spice } : new List<string>();
+            this.spices = list.Count > 0 ? list.ToArray() : null;
             this.burner = burner >= 0 ? burner : (int?)null;
         }
     }
@@ -154,8 +168,15 @@ namespace DOB.Systems
         /// <summary>누른 시점까지 그날 서빙으로 번 금화(금). 이전 스키마 진행이면 0.</summary>
         [DataMember(Name = "income")] public int Income { get; private set; }
         [DataMember(Name = "clues")] private ClueRecord[] clues;
+        // 스키마 12. 이전 진행에는 없어서 null로 읽힌다.
+        [DataMember(Name = "hearth")] private int? hearth;
+        [DataMember(Name = "spiceSlots")] private int? spiceSlots;
 
         public DayPhase Phase => (DayPhase)phase;
+        /// <summary>저장을 누른 시점의 화덕 단계(준비 단계 구매 포함). 이전 스키마면 null.</summary>
+        public int? Hearth => hearth;
+        /// <summary>저장을 누른 시점의 양념 칸 수(준비 단계 구매 포함). 이전 스키마면 null.</summary>
+        public int? SpiceSlots => spiceSlots;
         /// <summary>그날 찾은 단서(찾은 순서). 일차 시작까지의 단서는 스냅샷에 있다. 이전 스키마 진행이면 빈 목록.</summary>
         public IReadOnlyList<ClueRecord> Clues => clues ?? Array.Empty<ClueRecord>();
         /// <summary>누른 시점의 양념 재고. 스키마 5 진행이면 마늘만 있다.</summary>
@@ -171,9 +192,11 @@ namespace DOB.Systems
 
         public DayProgress(DayPhase phase, IEnumerable<string> confirmedReports, int gold, IEnumerable<MaterialCount> spices, RosterProgress roster = null,
             IEnumerable<OrderProgress> orders = null, IEnumerable<GuestbookProgress> guestbook = null, IEnumerable<VisitResult> results = null,
-            int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null)
+            int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null, int? hearth = null, int? spiceSlots = null)
         {
             this.burners = burners;
+            this.hearth = hearth;
+            this.spiceSlots = spiceSlots;
             Income = income;
             this.clues = clues == null ? null : new List<ClueRecord>(clues).ToArray();
             this.phase = (int)phase;
@@ -191,7 +214,7 @@ namespace DOB.Systems
         {
             if (Phase != DayPhase.MorningReport && Phase != DayPhase.Preparation && Phase != DayPhase.Service)
                 return false;
-            if (Gold < 0 || garlic < 0 || burners < 1 || Income < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
+            if (Gold < 0 || garlic < 0 || burners < 1 || hearth < 0 || spiceSlots < 1 || Income < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
                 return false;
             var confirmed = new HashSet<string>();
             foreach (string id in ConfirmedReports)

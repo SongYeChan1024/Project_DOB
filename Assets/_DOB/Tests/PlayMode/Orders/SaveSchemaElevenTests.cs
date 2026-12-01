@@ -63,7 +63,7 @@ namespace DOB.Tests
             foreach (var (slot, index) in new[] { (FirstServiceSaveSlot.Auto, 1), (FirstServiceSaveSlot.Manual, 2), (FirstServiceSaveSlot.DemoComplete, 1) })
             {
                 Assert.That(reopened.TryLoad(slot, out var loaded, index), Is.True, slot.ToString());
-                Assert.That(loaded.SchemaVersion, Is.EqualTo(11));
+                Assert.That(loaded.SchemaVersion, Is.EqualTo(FirstServiceSaveData.CurrentSchemaVersion));
                 Assert.That(loaded.YesterdayIncome, Is.EqualTo(22), slot.ToString());
                 var clue = loaded.Clues.Single();
                 Assert.That((clue.GuestId, clue.Key, clue.Tag, clue.Risk, clue.Delta, clue.Cause, clue.Source, clue.RecordTo, clue.Race, clue.Job, clue.Floor),
@@ -104,7 +104,7 @@ namespace DOB.Tests
                 schemaTen = Regex.Replace(schemaTen, ",?\"" + field + "\":-?\\d+", "");
             foreach (string field in new[] { "clues", "seenMaterials", "props" })
                 schemaTen = Regex.Replace(schemaTen, ",?\"" + field + "\":\\[[^\\]]*\\]", "");
-            schemaTen = schemaTen.Replace("{,", "{").Replace("\"schemaVersion\":11", "\"schemaVersion\":10");
+            schemaTen = schemaTen.Replace("{,", "{").Replace("\"schemaVersion\":" + FirstServiceSaveData.CurrentSchemaVersion, "\"schemaVersion\":10");
             Assert.That(schemaTen, Does.Not.Contain("Sofa").And.Not.Contain("herb").And.Not.Contain("line:").And.Not.Contain("visits").And.Contain("\"schemaVersion\":10"));
             File.WriteAllText(path, schemaTen);
             File.Delete(path + ".bak");
