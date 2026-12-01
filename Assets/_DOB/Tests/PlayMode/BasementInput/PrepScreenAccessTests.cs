@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 // preparation-screen-access 명세 (이슈 #64 2번): 준비 단계에는 식당 물건 E·Tab으로 준비 화면을 열고(수첩 Tab은 영업 중에도), 영업 시작은 입구 문패 한 경로로 한 번만 받는다.
 // 방명록은 마감 뒤 저절로 뜨지 않고 물건 E로 연다. 실제 Title → 이어하기 경로와 PlayMode 키보드를 쓴다.
+// (이기혁 2026-12-01) 입구 옆 영업 팻말(OpenSign)도 문패와 같은 화면을 연다(영업 시작 화면은 하나).
 using System.Collections;
 using System.Linq;
 using DOB.Define;
@@ -76,6 +77,16 @@ namespace DOB.Tests
             yield return null;
             Assert.That(Vector3.Distance(start, s.Player.transform.position), Is.LessThan(0.01f), "문패가 열린 동안 이동하지 않는다");
             UIManager.ClosePrepScreen();
+
+            // (이기혁 2026-12-01) 손님이 내려오는 입구 옆 영업 팻말 E도 같은 입구 문패 화면을 연다.
+            Assert.That(s.Layout.OpenSign, Is.Not.Null, "입구 옆 영업 팻말을 이름으로 찾음");
+            StandBeside(s, s.Layout.OpenSign);
+            yield return null;
+            Assert.That((UIManager.InteractionPrompt.Target, UIManager.InteractionPrompt.Action), Is.EqualTo((s.Layout.OpenSign, "문패 보기")), "팻말 앞 [E] 문패 보기");
+            yield return Press(Key.E);
+            Assert.That(doorSign.Current, Is.EqualTo(PrepScreen.DoorSign), "팻말 E로 입구 문패");
+            UIManager.ClosePrepScreen();
+            yield return null;
 
             // Tab → 수첩. 수첩이 열린 채로 장부 E를 눌러도 시장은 열리지 않는다.
             yield return Press(Key.Tab);

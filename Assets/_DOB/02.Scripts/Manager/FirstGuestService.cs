@@ -17,6 +17,7 @@
 //   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
 //   (김언호 2026-11-29, 이슈 #64 2번) GameManager가 준비 단계부터 켜 식당을 걷게 한다. 그날 명단은 영업 단계가 된 뒤 처음 열린다(OpenRosterInService).
 //   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
+//   (이기혁 2026-12-01) 입구 옆 영업 팻말(RestaurantLayout.OpenSign)도 문패와 같은 물건으로 본다. 둘 중 더 가까운 쪽이 대상이고 같은 화면을 연다.
 //   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다.
 //   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
@@ -28,7 +29,7 @@
 //   파견 알림 — 방명록 물건이 있고 손님이 앉아 있으면 차례 목록에 넣는다(좌석은 출발할 때까지 차지). 아니면 지금처럼 바로 계단으로 보내고 작성 시작을 요청한다.
 //   손님 이동 전 매번 — 쓰는 손님 오브젝트가 사라졌으면 작성 시작을 요청하고 자리를 비운다. 쓰는 손님이 없으면 목록 맨 앞을 꺼내 좌석을 풀고,
 //     서는 위치를 한 번 정한 뒤 Leave(ToGuestbook)(일어나기 대기). 그 손님이 없거나 앉아 있지 않으면 작성 시작만 요청하고 다음 손님으로.
-//   서는 위치 — 기준점(RestaurantLayout.GuestbookStand)이 있으면 그 위치. 없으면 수평으로 방명록에서 손님 쪽으로 멈춤 거리만큼 떨어진 점, 높이는 식당 바닥
+//   서는 위치 — 기준점(RestaurantLayout.GuestbookStand)이 있으면 그 위치. 없으면 수평으로 방명록 앞면(로컬 -Z)에서 멈춤 거리만큼 떨어진 점, 높이는 식당 바닥
 //     (WalkTo는 목표와 정확히 같아져야 도착이라 물건 위치를 목표로 쓰지 않는다).
 //   ToGuestbook — 일어난 뒤 서는 위치로 걷는다. 도착하면 방명록(기준점이면 기준점 방향)을 보고 Writing으로 바꾼 뒤 작성 시작을 요청한다.
 //     시작할 글이 없으면(쓰는 시간 0이라 이미 완성, 등록 실패) 곧바로 다 쓴 것으로 처리한다. Writing — WalkTo를 부르지 않는다(서 있는 자세).
@@ -412,6 +413,8 @@ namespace DOB.Manager
             if (phase == DayPhase.Preparation)
             {
                 Consider(layout.NoticeBoard, PrepObject.NoticeBoard, ref target);
+                // 입구 옆 영업 팻말은 문패와 같은 물건으로 본다(더 가까운 쪽이 대상).
+                Consider(layout.OpenSign, PrepObject.NoticeBoard, ref target);
                 Consider(layout.OrderLedger, PrepObject.OrderLedger, ref target);
             }
             Consider(layout.Guestbook, PrepObject.Guestbook, ref target);
@@ -571,16 +574,23 @@ namespace DOB.Manager
             agent.Eating = true;
         }
 
-        // 방명록 앞에 설 위치. 기준점이 있으면 그 위치, 없으면 방명록에서 손님 쪽으로 멈춤 거리만큼 떨어진 바닥.
+        // 방명록 앞에 설 위치. 기준점이 있으면 그 위치, 없으면 방명록 앞면(물건 회전)에서 멈춤 거리만큼 떨어진 바닥.
+        // 손님 쪽 방향을 쓰면 좌석 위치에 따라 옆 물건(술통) 안에 서므로 물건이 놓인 방향을 따른다.
+        // 식당 모델은 로컬 -Z가 앞면이다(바르코 → Blender +Y → Unity -Z 내보내기 규격). 앞면이 수평으로 0이면 손님 쪽으로 대신한다.
         // 물건 높이를 쓰면 손님이 떠오르므로 높이는 식당 바닥이다(Following의 플레이어 앞 지점과 같은 방식).
         private Vector3 GuestbookStandPoint(Vector3 from)
         {
             if (layout.GuestbookStand)
                 return layout.GuestbookStand.position;
             var book = layout.Guestbook.position;
-            var away = from - book;
-            away.y = 0f;
-            var point = book + away.normalized * guestbookStandDistance;
+            var front = -layout.Guestbook.forward;
+            front.y = 0f;
+            if (front.sqrMagnitude < 0.0001f)
+            {
+                front = from - book;
+                front.y = 0f;
+            }
+            var point = book + front.normalized * guestbookStandDistance;
             point.y = layout.GroundedPivotY(0f);
             return point;
         }
