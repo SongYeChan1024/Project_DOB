@@ -37,17 +37,23 @@ namespace DOB.UI
         public string summary;
         /// <summary>대성공 · 성공 · 간신히 · 부상 손님 수 (ReturnResult 순서).</summary>
         public int[] grades = new int[4];
-        /// <summary>예: 슬라임 젤리 ×2 · 숲버섯 ×1. 비면 「가져온 재료가 없어요」.</summary>
-        public string loot;
         /// <summary>손님들 방문 호감 합계와 최대 (최대가 0이면 막대 · 최대를 숨김).</summary>
         public int affectionSum;
         public int affectionMax;
         /// <summary>막대 눈금 (0~1, 예: 0.6 · 0.75 · 0.85 · 1).</summary>
         public float[] affectionSteps = Array.Empty<float>();
-        /// <summary>예: +1명. null이면 줄을 숨긴다.</summary>
-        public string newGuests;
-        /// <summary>새로 알게 된 것 · 단골 · 쉬는 손님 줄 (TMP 서식 가능).</summary>
-        public string[] news = Array.Empty<string>();
+        // ---- 「새로 알게 된 것」 카드 네 칸. 비면 카드에 「없어요」를 흐리게 쓴다 ----
+        /// <summary>새로 열린 층 (예: 2층 곰팡이 동굴). 없으면 null.</summary>
+        public string openedFloor;
+        /// <summary>수첩에 새로 적은 층 이름과 그 층 위험들. 없으면 null · 빈 배열.</summary>
+        public string notedFloor;
+        public string[] notedRisks = Array.Empty<string>();
+        /// <summary>단골까지 남은 점수 (TMP 서식 가능, 예: 하루 6 · 솔 1). 없으면 null.</summary>
+        public string regulars;
+        /// <summary>다쳐서 쉬는 손님 줄 (예: 보리는 다쳐서 며칠 쉬어요). 없으면 null.</summary>
+        public string resting;
+        /// <summary>입소문으로 오늘 오는 새 손님 수. 모르면 -1 (카드를 비운다).</summary>
+        public int newGuests = -1;
         /// <summary>어제 번 금화 · 지금 가진 금화 (예: +31 · 81). 둘 다 null이면 금화 칸을 숨긴다.</summary>
         public string goldEarned;
         public string goldNow;
@@ -113,6 +119,8 @@ namespace DOB.UI
         public string id;
         public string name;
         public Sprite icon;
+        /// <summary>같은 재료를 받은 개수. 2 이상이면 칸 오른쪽 아래에 ×N.</summary>
+        public int count = 1;
         /// <summary>처음 얻은 재료면 "신규" 표시.</summary>
         public bool isNew;
     }

@@ -223,7 +223,7 @@ namespace DOB.Manager
                 doorStats = new[]
                 {
                     // 실제 게임: 오늘 명단(재방문 + 입소문 신규, GuestManager.PrepareDay가 정함)의 인원을 그대로 쓴다
-                    new DoorStatData { label = "오늘 손님", value = UIManager.Guests ? $"{UIManager.Guests.TodaysGuests.Count}명" : "6명" },
+                    new DoorStatData { label = "오늘 손님", value = UIManager.Guests ? $"{UIManager.Guests.ExpectedGuests}명" : "6명" },
                     new DoorStatData { label = "좌석", value = $"{(UIManager.Economy is EconomyManager e && e.Seats != null ? e.OwnedSeats : 3 + upgradeLevels[Seat])}석" },
                     new DoorStatData { label = "화구", value = $"{Burners}개" },
                 },

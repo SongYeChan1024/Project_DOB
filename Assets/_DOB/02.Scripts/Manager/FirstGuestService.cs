@@ -535,6 +535,7 @@ namespace DOB.Manager
                 {
                     TryDepartForDungeon(next);
                     RequestWriting(next);
+                    notice = DispatchedNotice;
                     continue;
                 }
                 layout.Release(agent.SeatIndex, next);
@@ -607,8 +608,13 @@ namespace DOB.Manager
             writingVisit = null;
             var agent = guests ? guests.Find(visitId) : null;
             if (agent)
+            {
                 agent.Leave(GuestAgent.Movement.ToStairs);
+                notice = DispatchedNotice;
+            }
         }
+
+        private const string DispatchedNotice = "식사를 마친 손님이 던전으로 내려갔어요.";
 
         // shortcut: 줄 위치를 GreetingPoint에서 입구 쪽으로 줄 간격씩 뒤로 계산한다. Restaurant에 줄 기준점이 생기면 그 Transform으로 바꾼다.
         private Vector3 QueuePosition(int index)
@@ -668,7 +674,11 @@ namespace DOB.Manager
             // 맞이 중에도 대기 시간은 흐르지만, 응대 화면은 IsScreenOpen에 들지 않아 말풍선이 그 위에 그려지므로 맞이 중에는 띄우지 않는다.
             if (visit.Stage == ServiceVisitStage.AtEntrance || visit.Stage == ServiceVisitStage.Guided || visit.Stage == ServiceVisitStage.Seated)
                 return GuestMoodState.Waiting;
-            return agent.Move == GuestAgent.Movement.ToExit || agent.Move == GuestAgent.Movement.ToStairs ? GuestMoodState.Leaving : GuestMoodState.None;
+            // 맛 소감은 방명록으로 걸어갈 때부터 보인다. 쓰는 동안은 「쓰는 중」, 계단으로 갈 때 다시 맛 소감 (#102 어색한 곳 2)
+            if (agent.Move == GuestAgent.Movement.Writing)
+                return GuestMoodState.Writing;
+            return agent.Move == GuestAgent.Movement.ToExit || agent.Move == GuestAgent.Movement.ToGuestbook || agent.Move == GuestAgent.Movement.ToStairs
+                ? GuestMoodState.Leaving : GuestMoodState.None;
         }
         float IGuestMoods.PatienceLeftAt(int index) =>
             MoodVisit(index) is ServiceVisit visit ? Mathf.Clamp01(Roster.PatienceLeft(visit) / guests.LeaveAfterSeconds) : 0f;
@@ -765,13 +775,12 @@ namespace DOB.Manager
 
         private void OnVisitEnded(string visitId, ServiceVisitEnd end)
         {
-            notice = end == ServiceVisitEnd.Dispatched ? "식사를 마친 손님이 던전으로 내려갔어요."
-                : end == ServiceVisitEnd.SentHome ? "손님을 돌려보냈어요." : "기다리다 지친 손님이 떠났어요.";
             if (end == ServiceVisitEnd.Dispatched)
             {
                 servedMood[visitId] = guests.ServedMoodSeconds;
                 // 앉아 있던 손님은 자리에서 먹은 뒤 방명록 차례를 기다린다(좌석은 출발할 때 푼다).
                 // 방명록 물건이 없으면 차례 처리에서 먹은 뒤 바로 계단으로 가고 글은 시간만 지나면 완성된다.
+                // 「던전으로 내려갔어요」는 손님이 실제로 계단으로 갈 때 띄운다 (#102 어색한 곳 3).
                 if (layout && guests.Find(visitId) is GuestAgent seated && seated && seated.Move == GuestAgent.Movement.Seated)
                 {
                     StartEating(seated);
@@ -781,9 +790,11 @@ namespace DOB.Manager
                 {
                     TryDepartForDungeon(visitId);
                     RequestWriting(visitId);
+                    notice = DispatchedNotice;
                 }
                 return;
             }
+            notice = end == ServiceVisitEnd.SentHome ? "손님을 돌려보냈어요." : "기다리다 지친 손님이 떠났어요.";
             // 맞이 대화 중 대기 한도에 닿으면 플레이어 입력 없이 응대를 닫고 식당 시점으로 돌린다. 방문이 이미 끝나 응대 닫기의 맞이 취소는 거절된다.
             if (end == ServiceVisitEnd.WaitedOut && greeting && greeting.VisitId == visitId)
             {

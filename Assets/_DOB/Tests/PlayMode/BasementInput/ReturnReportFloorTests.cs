@@ -92,7 +92,7 @@ namespace DOB.Tests
 
             Assert.That(settlement.IsReportConfirmed("v2"), Is.True, "[최종 정산]은 안 펼친 보고도 확정을 요청한다");
             Assert.That(settlement.OpenFloors, Is.EqualTo(2));
-            Assert.That(ShowsText("2층 곰팡이 동굴</color>에 갈 수 있게 됐어요"), Is.True, "새로 연 층이 정산 창에 보인다");
+            Assert.That(ShowsText("2층 곰팡이 동굴") && ShowsText("에 갈 수 있게 됐어요"), Is.True, "새로 연 층이 정산 창 카드에 보인다");
 
             // 다시 열어도(재열기) 확정은 한 번뿐이고 층은 더 열리지 않는다
             view.Hide();
@@ -100,6 +100,56 @@ namespace DOB.Tests
             yield return null;
             Assert.That(settlement.OpenFloors, Is.EqualTo(2), "보고를 다시 열어도 층 진행이 다시 바뀌지 않는다");
             Assert.That(ShowsText("1층 슬라임 숲"), Is.True, "이미 확정된 보고는 다시 열 때도 수첩 칸이 보인다");
+        }
+
+        // 같은 재료는 한 칸에 ×N, 칸마다 그림이 있고 ×N 합이 받은 개수와 같다 (#98 획득 목록 표시)
+        [UnityTest]
+        public IEnumerator LootSlotsGroupTheSameMaterialWithACountAndAnIcon()
+        {
+            // 2층 대성공 3개 + 단골 희귀 3개처럼 같은 재료가 겹친 전리품 (6개 → 3칸)
+            var log = new VisitResultLog();
+            Assert.That(log.TryRecord("g1", "v1", "솔", 2, "구운 빵", false, new int[6], new int[6], new int[6], out _), Is.True);
+            var loot = new[] { "물이끼", "물이끼", "슬라임 젤리", "반딧불 이끼", "반딧불 이끼", "반딧불 이끼" };
+            Assert.That(settlement.BeginDay(new[] { log.Results.Single().WithLoot(loot) }, new MaterialStock()), Is.True);
+            UIManager.ConnectDay(settlement, null, null);
+            screen.GetComponentInChildren<ReturnReportPresenter>(true).Bind(() => settlement.Reports, settlement.IsNewMaterial);
+            view.Show(new MorningReportData(2, 50, 0));
+            yield return null;
+
+            var slots = screen.GetComponentsInChildren<HoverInfo>(false)
+                .Where(h => h.transform.Find("Count") && h.transform.Find("Icon")).ToArray();
+            Assert.That(slots.Length, Is.EqualTo(loot.Distinct().Count()), "같은 재료는 한 칸");
+            int shown = slots.Sum(s =>
+            {
+                var count = s.transform.Find("Count");
+                return count.gameObject.activeSelf ? int.Parse(count.GetComponent<TMP_Text>().text.TrimStart('×')) : 1;
+            });
+            Assert.That(shown, Is.EqualTo(loot.Length), "×N 합 = 받은 개수");
+            Assert.That(slots.All(s => s.transform.Find("Icon").GetComponent<Image>().sprite), Is.True, "칸마다 재료 그림");
+
+            // 2~5층 재료도 보고 화면이 그림을 찾는 표(준비 화면 재료 표)에 이름이 있다
+            var rewards = AssetDatabase.LoadAssetAtPath<ExpeditionRewards>(RewardsAsset);
+            var names = PrepScreenPresenter.Ingredients.Values.Select(v => v.name).ToHashSet();
+            for (int floor = 1; floor <= 5; floor++)
+                Assert.That(rewards.Materials(floor).Append(rewards.RareMaterial(floor)).Where(m => m != null && !names.Contains(m)), Is.Empty, floor + "층 재료 그림 이름표");
+        }
+
+        // 최종 정산 창(B수정 시안): 손님마다 장부 한 줄, 「새로 알게 된 것」은 소제목 카드로 나뉜다 (연결 없는 더미 손님 3명)
+        [UnityTest]
+        public IEnumerator TheSettlementShowsALedgerRowPerGuestAndSplitsNewsIntoCards()
+        {
+            view.Show(new MorningReportData(3, 50, 0));
+            yield return null;
+            screen.GetComponentsInChildren<Button>(true).Single(b => b.name == "OpenSettlement").onClick.Invoke();
+            yield return null;
+
+            var rows = screen.transform.Find("Content/Settlement/Paper/Ledger/Viewport/Rows");
+            var shown = rows.Cast<Transform>().Where(r => r.gameObject.activeSelf).ToArray();
+            Assert.That(shown.Select(r => r.Find("Name").GetComponent<TMP_Text>().text), Is.EqualTo(new[] { "하루", "보리", "솔" }), "손님마다 한 줄");
+            Assert.That(shown.All(r => r.Find("Grade/Text").GetComponent<TMP_Text>().text.Length > 0), Is.True, "줄마다 등급 도장");
+            Assert.That(ShowsText("2층 곰팡이 동굴"), Is.True, "새로 열린 층 카드");
+            Assert.That(ShowsText("단골까지"), Is.True, "단골 카드 소제목");
+            Assert.That(ShowsText("새 손님"), Is.True, "오늘 손님 카드");
         }
 
         [UnityTest]
