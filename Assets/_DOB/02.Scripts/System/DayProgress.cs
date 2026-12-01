@@ -7,6 +7,8 @@
 // 스키마 12부터 누른 시점의 화덕 단계(hearth)·양념 칸 수(spiceSlots)와 주문마다 넣은 양념 목록(spices)을 담는다 (김언호 2026-12-02).
 //   주문은 양념 목록만 쓰고 옛 spice 칸은 읽기만 한다. 옛 양념 하나는 목록 하나로, 없는 화덕·칸 수는 null(일차 시작 값 → 0단계·기본 칸 수)로 읽는다.
 //   양념 id·개수가 칸 수 안인지는 기준을 아는 FirstServiceSaveData가 본다.
+// 스키마 13부터 누른 시점의 가진 좌석 수(seats)·소품(props)을 담는다 (김언호 2026-12-02, #95). 화구 수와 같은 방식이다.
+//   없으면 null로 읽고, 불러오는 쪽은 일차 시작 칸의 좌석·소품을 그대로 쓴다. 일차 시작 칸과의 관계·최대·소품 id는 FirstServiceSaveData가 본다.
 // 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 화덕 ≥ 0·칸 수 ≥ 1, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
 //           영업 단계면 명단이 있고, 방문 ID가 겹치지 않으며 대기·남은 시간이 0 이상, 주문·방명록·결과의 방문 ID가 모두 명단에 있어야 한다.
 using System;
@@ -171,8 +173,15 @@ namespace DOB.Systems
         // 스키마 12. 이전 진행에는 없어서 null로 읽힌다.
         [DataMember(Name = "hearth")] private int? hearth;
         [DataMember(Name = "spiceSlots")] private int? spiceSlots;
+        // 스키마 13. 이전 진행에는 없어서 null로 읽힌다.
+        [DataMember(Name = "seats")] private int? seats;
+        [DataMember(Name = "props")] private string[] props;
 
         public DayPhase Phase => (DayPhase)phase;
+        /// <summary>저장을 누른 시점의 가진 좌석 수(준비 단계 구매 포함). 이전 스키마면 null.</summary>
+        public int? Seats => seats;
+        /// <summary>저장을 누른 시점의 가진 소품 id(산 순서). 이전 스키마면 null.</summary>
+        public IReadOnlyList<string> Props => props;
         /// <summary>저장을 누른 시점의 화덕 단계(준비 단계 구매 포함). 이전 스키마면 null.</summary>
         public int? Hearth => hearth;
         /// <summary>저장을 누른 시점의 양념 칸 수(준비 단계 구매 포함). 이전 스키마면 null.</summary>
@@ -192,8 +201,11 @@ namespace DOB.Systems
 
         public DayProgress(DayPhase phase, IEnumerable<string> confirmedReports, int gold, IEnumerable<MaterialCount> spices, RosterProgress roster = null,
             IEnumerable<OrderProgress> orders = null, IEnumerable<GuestbookProgress> guestbook = null, IEnumerable<VisitResult> results = null,
-            int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null, int? hearth = null, int? spiceSlots = null)
+            int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null, int? hearth = null, int? spiceSlots = null,
+            int? seats = null, IEnumerable<string> props = null)
         {
+            this.seats = seats;
+            this.props = props == null ? null : new List<string>(props).ToArray();
             this.burners = burners;
             this.hearth = hearth;
             this.spiceSlots = spiceSlots;
