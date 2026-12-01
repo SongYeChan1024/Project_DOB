@@ -17,6 +17,7 @@
 //   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
 //   (김언호 2026-11-29, 이슈 #64 2번) GameManager가 준비 단계부터 켜 식당을 걷게 한다. 그날 명단은 영업 단계가 된 뒤 처음 열린다(OpenRosterInService).
 //   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
+//   (이기혁 2026-12-01) 입구 옆 영업 팻말(RestaurantLayout.OpenSign)도 문패와 같은 물건으로 본다. 둘 중 더 가까운 쪽이 대상이고 같은 화면을 연다.
 //   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다.
 //   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
@@ -412,6 +413,8 @@ namespace DOB.Manager
             if (phase == DayPhase.Preparation)
             {
                 Consider(layout.NoticeBoard, PrepObject.NoticeBoard, ref target);
+                // 입구 옆 영업 팻말은 문패와 같은 물건으로 본다(더 가까운 쪽이 대상).
+                Consider(layout.OpenSign, PrepObject.NoticeBoard, ref target);
                 Consider(layout.OrderLedger, PrepObject.OrderLedger, ref target);
             }
             Consider(layout.Guestbook, PrepObject.Guestbook, ref target);

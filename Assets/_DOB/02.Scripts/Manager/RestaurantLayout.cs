@@ -8,6 +8,7 @@
 //               TryAssign·ApplySeats의 "영업 좌석"은 인덱스 < 열린 수다. GameManager가 하루를 열 때와 구매 성공 때 부른다.
 // (김언호 2026-11-29, 이슈 #64 2번) 준비 물건(문패·주문 장부·방명록) 기준점을 낸다. 칸이 비어 있으면 Awake에서
 //   같은 씬의 이름(NoticeBoard·OrderLedger·Guestbook)으로 한 번 찾는다. 못 찾으면 null이고 그 물건의 E만 없다.
+// (이기혁 2026-12-01) 손님이 내려오는 입구 옆 영업 팻말(OpenSign)도 같은 방법으로 찾는다. 문패와 같은 화면을 여는 두 번째 자리다.
 // (김언호 2026-11-29, 이슈 #64 3번) 화구·좌석 외형을 낸다. 덮어쓰기 칸이 비어 있으면 Awake에서 이름으로 한 번 찾는다:
 //   화구는 Stove_01부터 이어지는 번호, 좌석 묶음은 Dining 아래 Seat01부터 이어지는 번호. 하나도 못 찾으면 경고 한 번.
 //   ApplySeats(소유 소품) — 좌석 묶음 i의 EffectProp_{id}는 영업 좌석(열린 좌석 i)이고 소유한 id일 때만 켠다.
@@ -37,6 +38,8 @@ namespace DOB.Manager
         [SerializeField] private Collider floor;
         /// <summary>준비 단계에 입구 문패 화면을 여는 물건. 비우면 이름 NoticeBoard로 찾는다.</summary>
         [Header("준비 물건 (비우면 이름으로 찾음)"), SerializeField] private Transform noticeBoard;
+        /// <summary>손님이 내려오는 입구 옆의 영업 팻말. 문패와 같은 화면을 연다. 비우면 이름 OpenSign으로 찾는다. 없으면 문패만 쓴다.</summary>
+        [SerializeField] private Transform openSign;
         /// <summary>준비 단계에 시장 화면을 여는 주문 장부. 비우면 이름 OrderLedger로 찾는다.</summary>
         [SerializeField] private Transform orderLedger;
         /// <summary>방명록 화면을 여는 물건. 비우면 이름 Guestbook으로 찾는다.</summary>
@@ -70,6 +73,8 @@ namespace DOB.Manager
 
         /// <summary>입구 문패. 없으면 null.</summary>
         public Transform NoticeBoard => noticeBoard;
+        /// <summary>입구 옆 영업 팻말(문패와 같은 상호작용). 없으면 null.</summary>
+        public Transform OpenSign => openSign;
         /// <summary>주문 장부. 없으면 null.</summary>
         public Transform OrderLedger => orderLedger;
         /// <summary>방명록. 없으면 null.</summary>
@@ -110,6 +115,7 @@ namespace DOB.Manager
             seats = extra.ToArray();
             seating = new RestaurantSeating(seats.Length);
             if (!noticeBoard) noticeBoard = Named("NoticeBoard");
+            if (!openSign) openSign = Named("OpenSign");
             if (!orderLedger) orderLedger = Named("OrderLedger");
             if (!guestbook) guestbook = Named("Guestbook");
             // shortcut: Restaurant 씬에 GuestbookStand가 아직 없어 기준점이 없으면 손님은 방명록 물건 앞 거리(FirstGuestService)에서 멈춘다. 이기혁이 기준점을 두면 그 위치·방향을 쓴다.
