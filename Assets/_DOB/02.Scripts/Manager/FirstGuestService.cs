@@ -43,6 +43,8 @@
 //     방명록 물건이 없어도 차례 목록을 거치므로 먹은 뒤 계단으로 간다(차례 처리의 "방명록 없음" 갈래). 앉아 있지 않던 손님은 지금처럼 바로 보낸다.
 //   손님 이동 전 매번 — 먹는 시간을 dt만큼 줄이고 다 먹으면 끝낸다. 차례 목록 맨 앞이 아직 먹는 중이면 그 뒤도 기다린다(서빙 순서 유지).
 //   영업을 내리거나 하루를 내리면 먹는 중도 함께 비운다.
+//   (이기혁 2026-12-02) 계단 내려가기: ToStairs — 일어난 뒤 StairsExit로 걷고, 도착하면 RestaurantLayout.StairsDown 점을 차례로 걷는다
+//     (agent.StairsStep을 하나씩 올림). 마지막 점(점이 없으면 StairsExit)에 닿으면 사라진다. 이동 단계는 내내 ToStairs라 말풍선·마감 대기는 그대로다.
 //   전경 카메라는 씬에 둔 추적 카메라(overview)를 쓴다. 연결이 없으면 메인 카메라 자리에 고정 전경 카메라를 만든다.
 //   클로즈업 카메라는 응대 때만 켜고, 끄면 Brain이 전경 카메라로 되돌린다.
 //   (김언호 2026-11-30) 식당을 연결할 때(TryBindRestaurant — 새 게임·이어하기·다음 날이 모두 지나는 곳) 플레이어 이동 범위와 함께
@@ -511,8 +513,17 @@ namespace DOB.Manager
                             Hide(agent);
                         break;
                     case GuestAgent.Movement.ToStairs:
-                        if (!agent.IsStandingUp(dt) && agent.WalkTo(layout.StairsExit.position, guestSpeed, dt))
-                            Hide(agent);
+                        if (agent.IsStandingUp(dt))
+                            break;
+                        var stairs = agent.StairsStep == 0 ? layout.StairsExit : layout.StairsDown(agent.StairsStep - 1);
+                        // 계단 점이 사라졌으면(씬 편집 중) 더 내려가지 않고 그 자리에서 끝낸다.
+                        if (!stairs || agent.WalkTo(stairs.position, guestSpeed, dt))
+                        {
+                            if (stairs && agent.StairsStep < layout.StairsDownCount)
+                                agent.StairsStep++;
+                            else
+                                Hide(agent);
+                        }
                         break;
                 }
             }

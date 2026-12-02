@@ -34,6 +34,9 @@ namespace DOB.Editor
             { "GreetingPoint", new Vector3(-2, 0, -1) },
             { "Kitchen", new Vector3(4, 0, 0) },
             { "StairsExit", new Vector3(4, 0, 4) },
+            // 떠나는 손님이 아치를 지나 계단 꼭대기 → 머리가 바닥 아래로 들어가는 계단 안쪽까지 내려간 뒤 사라진다(이기혁 2026-12-02).
+            { "StairsDown01", new Vector3(5, 0, 6.4f) },
+            { "StairsDown02", new Vector3(5, -1.9f, 9.8f) },
         };
 
         /// <summary>

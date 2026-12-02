@@ -19,6 +19,9 @@
 // (김언호 2026-11-30) 바닥 월드 범위(FloorBounds)를 읽기만 하게 낸다. 카메라 이동 범위(CameraBoundsFitter)가 이 범위에서 정해진다.
 // (김언호 2026-12-01, 이슈 #82 PR 5) 식사를 마친 손님이 방명록 앞에 서는 기준점(GuestbookStand)을 Awake에서 자기 직속 자식의 이름으로 한 번 찾는다.
 //   없으면 null이고, FirstGuestService가 방명록 물건 앞 일정 거리에서 멈춘다.
+// (이기혁 2026-12-02) 계단 내려가기: 떠나는 손님이 StairsExit(아치 앞)에서 바로 사라지지 않고 계단을 조금 내려간 뒤 사라진다.
+//   Awake에서 자기 직속 자식 StairsDown01·StairsDown02…를 끊길 때까지 이름으로 찾아 순서대로 가진다(계단 꼭대기 → 계단 안쪽).
+//   StairsDownCount·StairsDown(i)로 낸다. 하나도 없으면 0이고 손님은 지금처럼 StairsExit에서 사라진다.
 using System;
 using System.Collections.Generic;
 using DOB.Systems;
@@ -54,6 +57,8 @@ namespace DOB.Manager
         private const string PropPrefix = "EffectProp_";
         private RestaurantSeating seating;
         private Transform guestbookStand;
+        // 계단 꼭대기부터 안쪽까지 손님이 내려가며 지나는 점(LayoutAnchors/StairsDown0N). 없으면 빈 배열.
+        private Transform[] stairsDown = Array.Empty<Transform>();
         // 열린 좌석 수(0 ~ seats.Length). SetOpenSeats 전에는 인스펙터 좌석 수.
         private int openSeats;
 
@@ -96,6 +101,10 @@ namespace DOB.Manager
         public Transform Kitchen => kitchen;
         /// <summary>식사를 마친 손님이 던전으로 내려가는 계단.</summary>
         public Transform StairsExit => stairsExit;
+        /// <summary>StairsExit 다음에 손님이 내려가며 지나는 점의 수. 0이면 StairsExit에서 사라진다.</summary>
+        public int StairsDownCount => stairsDown.Length;
+        /// <summary>계단을 내려가는 i번째 점(0 = 계단 꼭대기). 범위 밖이면 null.</summary>
+        public Transform StairsDown(int index) => index >= 0 && index < stairsDown.Length ? stairsDown[index] : null;
 
         /// <summary>플레이 가능한 배치가 연결되어 있는지 검사한다. 좌석이 없으면 안내 요청만 거절한다.</summary>
         public bool IsReady => playerSpawn && guestEntrance && greetingPoint && kitchen && stairsExit && floor;
@@ -120,6 +129,7 @@ namespace DOB.Manager
             if (!guestbook) guestbook = Named("Guestbook");
             // shortcut: Restaurant 씬에 GuestbookStand가 아직 없어 기준점이 없으면 손님은 방명록 물건의 앞면(회전) 쪽 거리(FirstGuestService)에서 멈춘다. 이기혁이 기준점을 두면 그 위치·방향을 쓴다.
             guestbookStand = transform.Find("GuestbookStand");
+            stairsDown = Numbered(transform, "StairsDown0");
             if (!pickupCounter) pickupCounter = Named("PickupCounter");
             if (burnerVisuals.Length == 0) burnerVisuals = Numbered(null, "Stove_0");
             if (seatGroups.Length == 0)

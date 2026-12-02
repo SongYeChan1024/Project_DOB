@@ -485,7 +485,9 @@ namespace DOB.Tests
             Assert.That(service.TryDepartForDungeon(visitId), Is.False);
             Assert.That(layout.IsOccupied(1), Is.False);
             yield return Until(() => !guest.gameObject.activeSelf, "계단으로 퇴장");
-            Assert.That(Vector3.Distance(guest.position, layout.StairsExit.position), Is.LessThan(0.01f));
+            // 계단 점이 있으면 마지막 점(계단 안쪽)까지 내려간 뒤 사라진다.
+            var lastStairs = layout.StairsDownCount > 0 ? layout.StairsDown(layout.StairsDownCount - 1) : layout.StairsExit;
+            Assert.That(Vector3.Distance(guest.position, lastStairs.position), Is.LessThan(0.01f));
             yield return SceneManager.LoadSceneAsync(SceneComposition.Title);
         }
 

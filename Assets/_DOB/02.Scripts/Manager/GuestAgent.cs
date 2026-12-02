@@ -30,6 +30,8 @@
 // (이기혁 2026-12-01) 길찾기: 직선 이동이 탁자·칸막이·벽 장식을 그대로 통과했다. Restaurant의 내비메시(바닥·벽·주방·장식)와
 //   켜진 자리의 장애물(탁자·의자·칸막이 NavMeshObstacle carve)을 피해 걷는다. 앉은 손님의 의자도 장애물이라 그 손님을 통과하지 않는다.
 //   호출 방식(WalkTo)은 그대로다.
+// (이기혁 2026-12-02) 계단 내려가기: StairsStep = ToStairs에서 지금 향하는 점 번호(0 = StairsExit, k = 계단 점 k-1).
+//   Begin에서 0으로 되돌린다. 단계 진행과 사라지기는 FirstGuestService가 정한다. 계단 점은 내비메시 밖이라 WalkTo가 직선으로 걷는다.
 //   WalkTo — 목표가 repathDistance 이상 바뀌었거나 repathSeconds가 지났으면 경로를 다시 구한다. 단 마지막 직선 구간이면 목표가 그대로인 한 다시 구하지 않는다
 //     (내비메시 밖 목표에서 가장자리와 목표 사이를 오가지 않게):
 //     현재 위치와 목표를 내비메시에 투영(SamplePosition)하고 CalculatePath. 투영·경로 실패(내비메시 없음 포함)면 경로 없음 = 직선.
@@ -99,6 +101,8 @@ namespace DOB.Manager
         public bool Eating { get; internal set; }
         /// <summary>배정받은 좌석 번호. 없으면 -1.</summary>
         public int SeatIndex { get; internal set; } = -1;
+        /// <summary>계단으로 떠나는 중(ToStairs) 지금 향하는 점. 0 = StairsExit, k = RestaurantLayout.StairsDown(k - 1).</summary>
+        public int StairsStep { get; internal set; }
         /// <summary>응대 클로즈업이 바라보는 얼굴 기준점(캐릭터 프리팹의 Anchors/FacePoint).</summary>
         public Transform Face { get; private set; }
         /// <summary>외형의 애니메이터. 없으면 null.</summary>
@@ -113,6 +117,7 @@ namespace DOB.Manager
             pose = new AnimatorParams(GetComponentInChildren<Animator>(true));
             Move = Movement.Entering;
             SeatIndex = -1;
+            StairsStep = 0;
             standUpLeft = 0f;
             Eating = false;
             ClearPath();
