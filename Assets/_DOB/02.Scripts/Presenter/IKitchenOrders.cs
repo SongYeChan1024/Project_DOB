@@ -66,6 +66,8 @@ namespace DOB.Manager
         float RemainingSeconds { get; }
         /// <summary>손님에게서 찾아 둔 위험 칸 수. 못 찾았으면 null.</summary>
         int? KnownRisk(string axis);
+        /// <summary>화면 주문의 방문에서 확인한 원인만 제공한다. 주문이나 근거가 없으면 빈 목록.</summary>
+        IReadOnlyList<GuestVisitClue> KnownCauses { get; }
         /// <summary>열린 레시피 id(레시피 목록 순서).</summary>
         IReadOnlyList<string> UnlockedRecipes { get; }
         /// <summary>재료·양념 재고. 기본 재료(밀가루·감자·고기)는 int.MaxValue. 재료 id는 한글 이름, 양념은 시장 id(garlic 등).</summary>

@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DOB.Define;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -199,6 +200,7 @@ namespace DOB.UI
                 Part<TMP_Text>(item, "Title").text = clue.tag;
                 var sub = Part<TMP_Text>(item, "Sub");
                 sub.text = string.IsNullOrEmpty(clue.risk) ? "어떤 위험인지 아직 몰라요" : clue.RiskLabel + " 위험";
+                if (clue.OriginLabel != null) sub.text = $"{clue.OriginLabel} · {sub.text}";
                 sub.color = string.IsNullOrEmpty(clue.risk) ? faintColor : PrepPalette.For(clue.risk);
                 if (fromLine) lines++; else portraits++;
             }
@@ -272,22 +274,23 @@ namespace DOB.UI
                 Part<TMP_Text>(card, "Badge/Number").text = floor.number.ToString();
                 Part<TMP_Text>(card, "Title").text = floor.opened ? $"{floor.number}층 · {floor.name}" : $"{floor.number}층 · ???";
                 var status = Part<TMP_Text>(card, "Status");
-                status.text = floor.opened ? "발견함" : "아직 못 감";
+                status.text = floor.opened ? "개방됨" : "아직 못 감";
                 status.color = floor.opened ? visitedColor : faintColor;
                 card.GetComponent<CanvasGroup>().alpha = floor.opened ? 1f : lockedAlpha;
 
                 // 이 층에 적힌 단서와, 거기서 알게 된 위험 (단서로 찾은 순서 다음 귀환 보고로 공개된 위험, 겹치지 않게)
                 var entry = floor.opened ? record.Floors.FirstOrDefault(e => e.Name == FloorKey(floor)) : null;
                 var clues = entry != null ? entry.Clues : new List<FoundClue>();
-                var found = clues.Select(c => c.risk)
-                    .Concat(floor.opened ? floor.revealedRisks ?? Array.Empty<string>() : Array.Empty<string>())
-                    .Where(r => !string.IsNullOrEmpty(r)).Distinct().ToList();
+                var found = floor.knownBaseRisks ?? clues.Where(c => c.condition != DialogueCondition.Event).Select(c => c.risk)
+                    .Concat(floor.revealedRisks ?? Array.Empty<string>()).Where(r => !string.IsNullOrEmpty(r)).Distinct()
+                    .Select(risk => new NoteAxisData { risk = risk }).ToArray();
+                if (!floor.opened) found = Array.Empty<NoteAxisData>();
 
                 // 위험 칸: 층의 위험 수만큼. 알게 된 것은 그림 + 이름, 나머지는 ?
                 var risks = (RectTransform)card.transform.Find("Risks");
-                int slots = Mathf.Max(floor.riskCount, found.Count);
+                int slots = Mathf.Max(floor.riskCount, found.Length);
                 for (int s = 0; s < slots; s++)
-                    SpawnRiskSlot(risks, s < found.Count ? found[s] : null);
+                    SpawnRiskSlot(risks, s < found.Length ? found[s] : null);
 
                 // 재료 칸: 손님이 가져온 재료는 그림, 못 본 재료는 그림자
                 var ingredients = (RectTransform)card.transform.Find("Ingredients");
@@ -310,7 +313,7 @@ namespace DOB.UI
                 // 찾은 단서 태그
                 var tags = (RectTransform)card.transform.Find("Tags");
                 foreach (var clue in clues)
-                    SpawnTag(tags, clue);
+                    SpawnTag(tags, clue, clue.condition == DialogueCondition.Event);
                 var noClue = Part<TMP_Text>(card, "NoClue");
                 noClue.gameObject.SetActive(floor.opened && clues.Count == 0);
             }
@@ -336,9 +339,10 @@ namespace DOB.UI
             return root.transform.Find(path).GetComponent<T>();
         }
 
-        private void SpawnRiskSlot(RectTransform parent, string risk)
+        private void SpawnRiskSlot(RectTransform parent, NoteAxisData knownRisk)
         {
             var slot = Spawn(riskSlotTemplate, parent);
+            string risk = knownRisk?.risk;
             bool known = risk != null;
             var icon = Part<Image>(slot, "Icon");
             icon.gameObject.SetActive(known);
@@ -348,7 +352,7 @@ namespace DOB.UI
             if (known)
             {
                 SetRiskIcon(icon, risk);
-                label.text = risk;
+                label.text = knownRisk.amount > 0 ? $"{risk} {knownRisk.amount}" : risk;
                 label.color = PrepPalette.For(risk);
             }
             // 아는 칸은 이름까지 들어가게 넓게, 모르는 칸은 동그라미만큼
@@ -356,14 +360,14 @@ namespace DOB.UI
             if (layout) layout.preferredWidth = known ? 110f : 52f;
         }
 
-        private void SpawnTag(RectTransform parent, FoundClue clue)
+        private void SpawnTag(RectTransform parent, FoundClue clue, bool wasFloorEvent = false)
         {
             var tag = Spawn(tagTemplate, parent);
             var color = PrepPalette.For(clue.risk);
             tag.GetComponent<Image>().color = color;
             SetRiskIcon(Part<Image>(tag, "Icon"), clue.risk);
             var label = Part<TMP_Text>(tag, "Label");
-            label.text = clue.tag;
+            label.text = wasFloorEvent ? $"이변 기록 · {clue.tag}" : clue.tag;
             label.color = color;
         }
 

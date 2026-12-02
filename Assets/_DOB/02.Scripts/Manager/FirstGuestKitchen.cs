@@ -265,7 +265,9 @@ namespace DOB.Manager
                     return CookStartResult.NotEnoughStock;
             return CookStartResult.Started;
         }
-        int? IKitchenOrders.KnownRisk(string axis) => ScreenOrder is FirstGuestOrder order ? VisitOf(order.VisitId)?.NotebookRisk(axis) : null;
+        private GuestDialogueVisit ScreenVisit => ScreenOrder is FirstGuestOrder order ? VisitOf(order.VisitId) : null;
+        int? IKitchenOrders.KnownRisk(string axis) => ScreenVisit?.NotebookRisk(axis);
+        IReadOnlyList<GuestVisitClue> IKitchenOrders.KnownCauses => ScreenVisit?.KnownCauses ?? System.Array.Empty<GuestVisitClue>();
 
         /// <summary>요리 화면의 접시 들기 요청. 거절이면 든 접시를 바꾸지 않는다.</summary>
         public PickUpResult TryPickUp(string orderId)

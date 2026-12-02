@@ -292,8 +292,10 @@ namespace DOB.Manager
                 return;
             }
             guest.noteFloor = FloorName(visit.Floor);
-            // 층 위험은 「있다 · 없다」만 공개하므로 한 칸으로 적는다 (칸 수는 그날 손님마다 다른 실제 위험이라 수첩에 옮기지 않는다)
-            guest.noteAxes = outcome.Revealed.Select(axis => Note(axis, 1)).ToArray();
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            guest.noteAxes = rules
+                ? outcome.Revealed.Select(axis => Note(axis, rules.BaseFloorRisk(visit.Floor, axis))).ToArray()
+                : Array.Empty<NoteAxisData>();
         }
 
         // 1부터 센 층 → 「1층 슬라임 숲」 (이름은 SO_FloorProgress. 없으면 「1층」)

@@ -210,7 +210,7 @@ namespace DOB.Manager
             }
             tutorial = tutorialDay;
             daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
-            if (IsTutorialDay && !guests.PrepareTutorial(daySeed, kitchenManager.Rules, economy.Rules))
+            if (IsTutorialDay && !guests.PrepareTutorial(daySeed, kitchenManager.Rules, economy.Rules, relationship.HasLearnedCause))
                 return false;
             // 식당 외형을 가진 화구 수·가진 좌석·소품에 맞춘다(이슈 #64 3번, 이슈 #82 PR 3b).
             restaurant = RestaurantLayoutInScene();
@@ -252,7 +252,7 @@ namespace DOB.Manager
             // 열린 층 수는 아침 보고를 확정한 뒤의 값을 손님이 입장할 때 읽도록 함수로 넘긴다.
             if (!IsTutorialDay)
                 guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed,
-                    () => settlement.OpenFloors);
+                    () => settlement.OpenFloors, settlement.IsRiskRevealed, relationship.HasLearnedCause, pendingProgress?.ReadDungeonNews == true);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
             returnReport = hud.MorningReport.transform.root.GetComponentInChildren<ReturnReportPresenter>(true);
             if (returnReport)
@@ -409,21 +409,19 @@ namespace DOB.Manager
             if (cycle == null)
                 return null;
             var confirmed = settlement.ConfirmedReports;
-            if (cycle.Phase != DayPhase.Service)
+            var roster = guests.Roster;
+            if (cycle.Phase != DayPhase.Service || roster == null)
                 return new DayProgress(cycle.Phase, confirmed, economy.Gold, economy.Spices.All(), burners: kitchenManager.OwnedBurners,
                     income: economy.TodayIncome, clues: relationship.TodaysClues, hearth: kitchenManager.HearthLevel, spiceSlots: kitchenManager.SpiceSlots,
-                    seats: economy.OwnedSeats, props: economy.OwnedProps, spent: economy.TodaySpent);
-            var roster = guests.Roster;
-            // 식당이 아직 준비되지 않았으면 영업에서 바뀐 것이 없으므로 일차 시작으로 충분하다.
-            if (roster == null)
-                return null;
+                    seats: economy.OwnedSeats, props: economy.OwnedProps, spent: economy.TodaySpent, readDungeonNews: guests.HasReadDungeonNews,
+                    openingService: cycle.Phase == DayPhase.Service);
             var visits = roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore,
                 v.TasteScore, guests.Find(v.VisitId) is GuestAgent agent ? agent.SeatIndex : -1, v.AteDisliked));
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex, o.Spices));
             return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),
                 new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue, visits), orders, relationship.Guestbook.Snapshot(),
                 settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome, relationship.TodaysClues, kitchenManager.HearthLevel, kitchenManager.SpiceSlots,
-                economy.OwnedSeats, economy.OwnedProps, economy.TodaySpent);
+                economy.OwnedSeats, economy.OwnedProps, economy.TodaySpent, readDungeonNews: guests.HasReadDungeonNews);
         }
 
         // 저장된 확정 보고를 다시 확정하고(전리품·층 진행이 한 번씩 반영된다) 누른 시점의 금화·양념·좌석·소품으로 바꾼 뒤 저장된 단계까지 넘긴다.
@@ -441,7 +439,7 @@ namespace DOB.Manager
             kitchenManager.RestoreBurners(progress.Burners);
             kitchenManager.RestoreUpgrades(progress.Hearth, progress.SpiceSlots);
             while (cycle.Phase != progress.Phase && cycle.TryComplete(cycle.Phase, out _)) { }
-            if (cycle.Phase != DayPhase.Service)
+            if (cycle.Phase != DayPhase.Service || progress.OpeningService)
                 pendingProgress = null;
         }
 
@@ -569,12 +567,14 @@ namespace DOB.Manager
                 kitchen.Served += OnServedSound;
                 economy.GoldEarned += OnGoldEarned;
                 settlement.ReportConfirmed += OnReportConfirmed;
+                relationship.ClueRecorded += guests.RefreshFloorKnowledge;
                 return;
             }
             if (guests) guests.GuestEntered -= OnGuestEntered;
             if (kitchen) { kitchen.CookFinished -= OnCookFinished; kitchen.Served -= OnServedSound; }
             if (economy) economy.GoldEarned -= OnGoldEarned;
             if (settlement) settlement.ReportConfirmed -= OnReportConfirmed;
+            if (relationship && guests) relationship.ClueRecorded -= guests.RefreshFloorKnowledge;
         }
 
         // 손님이 방명록 앞에 도착하면 서비스가 그 글을 시작하고, 글이 완성되면 서비스가 그 손님을 계단으로 보낸다(이슈 #82 PR 5).
@@ -605,6 +605,7 @@ namespace DOB.Manager
         private void OnReportConfirmed(string visitId)
         {
             kitchenManager.Refresh(economy.Materials);
+            guests.RefreshFloorKnowledge();
         }
 
         // 최종 결재는 클릭 즉시 준비 단계로 넘어가며, 도장은 아직 보이는 정산 종이에 뒤늦게 착지한다.

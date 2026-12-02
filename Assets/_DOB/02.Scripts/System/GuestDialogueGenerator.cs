@@ -27,9 +27,9 @@ namespace DOB.Systems
             foreach (var cause in active)
             {
                 if (!string.IsNullOrEmpty(cause.observation))
-                    clues.Add(new GuestVisitClue(cause, DialogueClueChannel.Observation, cause.observation));
+                    clues.Add(new GuestVisitClue(cause, input.Floor, DialogueClueChannel.Observation, cause.observation));
                 if (!string.IsNullOrEmpty(cause.news))
-                    clues.Add(new GuestVisitClue(cause, DialogueClueChannel.News, cause.news));
+                    clues.Add(new GuestVisitClue(cause, input.Floor, DialogueClueChannel.News, cause.news));
             }
 
             var candidates = active.Where(r => r.delta > 0 && risk[r.axis] > 0).ToList();
@@ -54,11 +54,11 @@ namespace DOB.Systems
                     throw new InvalidOperationException(chosen.causeId + "에 클릭할 표현을 넣은 대사가 필요합니다.");
                 lines.Add(lineVariant);
                 foreach (string word in Phrase.Matches(lineVariant).Cast<Match>().Select(m => m.Groups[1].Value).Distinct())
-                    clues.Add(new GuestVisitClue(chosen, DialogueClueChannel.Dialogue, word));
+                    clues.Add(new GuestVisitClue(chosen, input.Floor, DialogueClueChannel.Dialogue, word));
             }
 
             string line = lines.Count == 0 ? rules.CalmLine : string.Join(" ", lines);
-            return new GuestDialogueVisit(input, line, clues, risk, rules.BreadLines);
+            return new GuestDialogueVisit(input, line, clues, active, risk, rules.BreadLines);
         }
 
         private static bool Applies(DialogueCauseRule rule, GuestVisitInput input)

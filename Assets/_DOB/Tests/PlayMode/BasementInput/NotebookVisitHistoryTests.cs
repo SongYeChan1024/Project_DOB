@@ -7,6 +7,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DOB.UI;
+using DOB.Define;
+using DOB.Systems;
+using UnityEngine.InputSystem;
 using NUnit.Framework;
 using TMPro;
 using UnityEditor;
@@ -130,6 +133,36 @@ namespace DOB.Tests
             var scroll = Spread.Find("Lines").GetComponent<ScrollRect>();
             Assert.That(scroll.content.rect.height, Is.GreaterThan(((RectTransform)scroll.transform).rect.height), "보이는 칸보다 길면 휠로 내린다");
             Assert.That(Active("HistoryLine").First().Find("Label").GetComponent<TMP_Text>().text, Is.EqualTo("30일차 · 글 30"));
+        }
+    }
+
+    public sealed partial class BasementFirstDayTests
+    {
+        [UnityTest]
+        public IEnumerator DungeonBookmarkKeepsThirdFloorHeatAtThreeAndShowsPastEventBesideUnknownRisks()
+        {
+            // 전날 열 이변(+1)을 본 손님의 기록과 귀환 보고로 공개한 3층 기본 열을 함께 복원한다.
+            var pastEvent = new ClueRecord("지난손님", "인간", "전사", "3층 용암 균열",
+                "event.heat/Dialogue/열기", "열기", "열", 1, "event.heat",
+                (int)ClueSource.Line, (int)ClueRecordTarget.Floor);
+            var floors = new FloorProgressState(3, 0, new[] { new FloorReveal(3, new[] { "열" }) });
+            new FirstServiceSaveStore(directory).SavePreparation(FirstServiceSaveSlot.Auto, 3, 50, Garlic(1),
+                daySeed: 17, floors: floors, clues: new[] { pastEvent });
+            yield return ContinueToPreparation(3);
+            yield return Press(Key.Tab);
+            yield return Click("Bookmark_1");
+
+            var notebook = Object.FindAnyObjectByType<PrepNotebookView>();
+            var title = notebook.GetComponentsInChildren<TMP_Text>()
+                .Single(t => t.name == "Title" && t.text == "3층 · 용암 균열");
+            var card = title.transform.parent;
+            var risks = card.Find("Risks").GetComponentsInChildren<TMP_Text>()
+                .Where(t => t.isActiveAndEnabled).Select(t => t.text).ToArray();
+            Assert.That(risks, Is.EquivalentTo(new[] { "열 3", "?", "?" }),
+                "지난 열 이변을 기본 강도에 더하지 않고, 모르는 두 축은 이름 대신 ?로 보인다");
+            var tags = card.Find("Tags").GetComponentsInChildren<TMP_Text>()
+                .Where(t => t.isActiveAndEnabled).Select(t => t.text);
+            Assert.That(tags, Does.Contain("이변 기록 · 열기"), "같은 3층 카드에 지난 이변의 표현이 남는다");
         }
     }
 }

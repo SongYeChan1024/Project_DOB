@@ -49,7 +49,8 @@ namespace DOB.Systems
             if (axes.Count == 0)
                 return null;
             string chosen = axes[random.Next(axes.Count)];
-            return new FloorEvent(floor, chosen, causes.First(c => c.axis == chosen).news ?? string.Empty);
+            var cause = causes.First(c => c.axis == chosen);
+            return new FloorEvent(floor, chosen, cause.news ?? string.Empty, cause.causeId);
         }
     }
 }

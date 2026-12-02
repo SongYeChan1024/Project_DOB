@@ -202,6 +202,8 @@ namespace DOB.Manager
 
         private PrepViewData BuildData()
         {
+            var guests = UIManager.Guests;
+            var ev = guests ? guests.TodaysEvent : null;
             var spices = BuildSpices();
             var book = OrderedBook();
             foreach (var recipe in book)
@@ -209,8 +211,9 @@ namespace DOB.Manager
             return new PrepViewData
             {
                 gold = Gold,
-                news = UIManager.Guests ? (UIManager.Guests.TodaysEvent is DOB.Define.FloorEvent ev ? $"{ev.Floor}층 {DOB.Define.FloorProgressRules.Load()?.NameOf(ev.Floor)} — {ev.News}" : "") : "2층 곰팡이 동굴에 박쥐 떼가 늘었대요",
-                newsRisk = UIManager.Guests ? UIManager.Guests.TodaysEvent?.Axis : "어둠",
+                news = guests ? (string.IsNullOrWhiteSpace(ev?.News) ? "" : $"{ev.Floor}층 {DOB.Define.FloorProgressRules.Load()?.NameOf(ev.Floor)} — {ev.News}") : "2층 곰팡이 동굴에 박쥐 떼가 늘었대요",
+                newsRisk = guests ? ev?.Axis : "어둠",
+                newsShown = ev == null ? null : () => { if (guests) guests.ReadDungeonNews(ev); },
                 spices = spices,
                 recipes = book,
                 recipeTotal = book.Length,
@@ -336,6 +339,7 @@ namespace DOB.Manager
         {
             var settlement = UIManager.Settlement;
             var rules = settlement ? Define.FloorProgressRules.Load() : null;
+            var dialogue = Resources.Load<Define.GuestDialogueRules>("SO_GuestDialogueRules");
             var owned = OwnedIngredients();
             (string name, int risks, string[] items)[] table =
             {
@@ -357,9 +361,11 @@ namespace DOB.Manager
                     name = rules && !string.IsNullOrEmpty(rules.NameOf(number)) ? rules.NameOf(number) : t.name,
                     opened = settlement ? number <= settlement.OpenFloors : i < 2,
                     riskCount = axes != null && axes.Count > 0 ? axes.Count : t.risks,
-                    revealedRisks = settlement && axes != null
-                        ? axes.Where(axis => settlement.IsRiskRevealed(number, axis)).ToArray()
-                        : Array.Empty<string>(),
+                    knownBaseRisks = settlement && dialogue && axes != null
+                        ? axes.Where(axis => settlement.IsRiskRevealed(number, axis)
+                            || (UIManager.Guests && UIManager.Guests.IsFloorRiskKnown(number, axis)))
+                            .Select(axis => new NoteAxisData { risk = axis, amount = dialogue.BaseFloorRisk(number, axis) }).ToArray()
+                        : null,
                     ingredients = t.items.Select(id => new FloorIngredientData
                     {
                         id = id, icon = Icon("Ing" + id), seen = Seen(id, owned),

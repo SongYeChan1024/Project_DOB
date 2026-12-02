@@ -30,6 +30,7 @@
 // 오늘의 이변도 같은 이유로 그날 난수를 쓰지 않고 그날 시드로 따로 정한다. 그날 시드와 일차 시작의 열린 층 수만으로 정해지므로 저장하지 않는다.
 // 영업 중 저장을 불러올 때는 확정 보고를 다시 확정한 뒤 영업을 되살리므로 열린 층 수가 저장 전과 같고, 같은 방문이 같은 층으로 다시 만들어진다.
 // 방문 원고를 만들 수 없으면(Resources 누락) 오류를 남기고 그 입장을 미룬 채 둔다.
+// 소식·층 지식 — 하루를 열 때 그날의 열람 기록을 새로 만든다. 방문을 배치할 때와 새 정보를 얻을 때 같은 규칙으로 수첩을 갱신한다.
 using System;
 using System.Collections.Generic;
 using DOB.Define;
@@ -71,6 +72,7 @@ namespace DOB.Manager
         private Func<int> openFloors;
         // BeginService가 정한 그날의 열린 층 수 읽기. 준비된 입력이 없으면 null(모두 1층).
         private Func<int> openFloorsToday;
+        private DungeonFloorKnowledge floorKnowledge;
 
         private ServiceRosterSettings Settings => SettingsOverride ? SettingsOverride : settings;
         private GuestPortraitCatalog Portraits => PortraitsOverride ? PortraitsOverride : Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
@@ -82,6 +84,25 @@ namespace DOB.Manager
         public IReadOnlyList<GuestRecord> TodaysGuests => todaysGuests;
         /// <summary>그날의 이변(층·축·소식 문장). PrepareDay가 그날 아침 시작 때 열린 층으로 한 번 정한다. 이변이 없는 날·준비된 입력이 없으면 null.</summary>
         public FloorEvent TodaysEvent { get; private set; }
+        /// <summary>오늘의 이변을 실제 준비 화면에서 읽었는지. 일차 진행 저장에 사용한다.</summary>
+        public bool HasReadDungeonNews => floorKnowledge?.HasReadNews == true;
+
+        /// <summary>수첩에 표시할 수 있는 층 기본 위험인지.</summary>
+        public bool IsFloorRiskKnown(int floor, string axis) => floorKnowledge?.IsFloorRiskKnown(floor, axis) == true;
+
+        /// <summary>시장·문패가 실제로 표시한 이변을 받는다. 같은 날 이미 입장한 방문에도 적용한다.</summary>
+        internal void ReadDungeonNews(FloorEvent shown)
+        {
+            if (floorKnowledge?.Read(shown) == true)
+                RefreshFloorKnowledge();
+        }
+
+        /// <summary>새 단서 발견·보고 공개 뒤 이미 만들어진 방문의 수첩도 바로 갱신한다.</summary>
+        internal void RefreshFloorKnowledge()
+        {
+            foreach (var agent in agents)
+                floorKnowledge?.ApplyTo(agent.Visit);
+        }
         /// <summary>그날 올 손님 수(명). 영업 중이면 명단 수, 영업 전(준비 단계)이면 PrepareDay 입력을 명단과 같은 규칙으로 센다. 준비된 입력이 없으면 0.</summary>
         public int ExpectedGuests
         {
@@ -163,7 +184,8 @@ namespace DOB.Manager
         /// <param name="openFloorsSource">손님이 입장하는 순간의 열린 층 수를 읽는다. null이면 모두 1층.
         /// 그날의 이변은 이 함수를 여기서 한 번 읽은 값(그날 아침 시작 때 열린 층)으로 정한다.</param>
         public void PrepareDay(int serviceDay, int wordOfMouthNewGuests, IReadOnlyList<GuestRecord> comingToday,
-            IEnumerable<string> knownNames, int seed, Func<int> openFloorsSource)
+            IEnumerable<string> knownNames, int seed, Func<int> openFloorsSource, Func<int, string, bool> isRiskRevealed = null,
+            Func<string, bool> isCauseLearned = null, bool readDungeonNews = false)
         {
             tutorialGuests = null;
             preparedDay = serviceDay;
@@ -173,10 +195,12 @@ namespace DOB.Manager
             daySeed = seed;
             openFloors = openFloorsSource;
             TodaysEvent = DrawEvent(serviceDay, seed, openFloorsSource?.Invoke() ?? 1);
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            floorKnowledge = new DungeonFloorKnowledge(rules ? rules.Causes : null, TodaysEvent, isRiskRevealed, isCauseLearned, readDungeonNews);
         }
 
         /// <summary>연습은 첫 접시를 만들 수 있는 세 방문을 미리 뽑고 입장까지 같은 대사와 위험을 보관한다.</summary>
-        public bool PrepareTutorial(int seed, KitchenRules kitchen, MarketRules market)
+        public bool PrepareTutorial(int seed, KitchenRules kitchen, MarketRules market, Func<string, bool> isCauseLearned = null)
         {
             var pool = Resources.Load<GuestArrivalPool>(GuestArrivalPool.ResourceName);
             var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
@@ -196,6 +220,7 @@ namespace DOB.Manager
             daySeed = seed;
             openFloors = null;
             TodaysEvent = null;
+            floorKnowledge = new DungeonFloorKnowledge(rules.Causes, null, null, isCauseLearned, false);
             return true;
         }
 
@@ -229,7 +254,10 @@ namespace DOB.Manager
             random = new System.Random(prepared ? daySeed : Guid.NewGuid().GetHashCode());
             openFloorsToday = prepared ? openFloors : null;
             if (!prepared)
+            {
                 TodaysEvent = null;
+                floorKnowledge = null;
+            }
             bool tutorial = prepared && tutorialGuests != null;
             todaysGuests = tutorial ? tutorialGuests.ConvertAll(entry => entry.Guest)
                 : DailyRoster.Compose(Settings, pool, day, prepared ? returning : null, prepared ? takenNames : null,
@@ -292,6 +320,7 @@ namespace DOB.Manager
 
         private void Spawn(GuestDialogueVisit visit)
         {
+            floorKnowledge?.ApplyTo(visit);
             var prefab = BodyOf(visit);
             var source = prefab ? prefab : template.gameObject;
             var body = Instantiate(source, template.parent);

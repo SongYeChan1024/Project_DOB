@@ -16,6 +16,7 @@
 //   옛 고정 손님 원고(튜토리얼 경로)는 종족·직업이 따로 없어 저장하지 않는다.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DOB.Define;
 using DOB.Systems;
 using DOB.UI;
@@ -36,7 +37,7 @@ namespace DOB.Manager
         private Image fadeOverlay;
         private GuestDialogueProfile legacyGuest;
         private GuestDialogueData display;
-        private GuestDialogueVisit pendingConditionLayout;
+        private GuestDialogueVisit pendingPortraitLayout;
         private GuestPortraitCatalog.Entry currentPortrait;
         private Func<string, string> requestFollow;
         private Func<string, string> requestSendHome;
@@ -69,11 +70,14 @@ namespace DOB.Manager
             NotebookRecord.ResetSession();
             if (savedClues == null)
                 return;
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            var origins = rules ? rules.Causes.ToLookup(rule => rule.causeId) : null;
             foreach (var clue in savedClues)
                 NotebookRecord.Session.Add(clue.GuestId, new FoundClue
                 {
                     key = clue.Key, tag = clue.Tag, risk = clue.Risk, delta = clue.Delta, cause = clue.Cause,
-                    source = (ClueSource)clue.Source, recordTo = (ClueRecordTarget)clue.RecordTo
+                    source = (ClueSource)clue.Source, recordTo = (ClueRecordTarget)clue.RecordTo,
+                    condition = origins?[clue.Cause].FirstOrDefault()?.condition
                 }, clue.Race, clue.Job, clue.Floor);
         }
 
@@ -100,8 +104,7 @@ namespace DOB.Manager
             data.canSendHome = canSendHome;
             SetPortrait(data, visit.GuestName, visit.Race, visit.Job, visit.PersonalWeakness, visit.IsTired);
             if (!Open(data)) return false;
-            if (visit.IsTired || !string.IsNullOrEmpty(visit.PersonalWeakness))
-                pendingConditionLayout = visit;
+            pendingPortraitLayout = visit;
             return true;
         }
 
@@ -176,10 +179,10 @@ namespace DOB.Manager
         private void LateUpdate()
         {
             // Bind는 페이드 중에 표식을 복제한다. 만들어진 프레임에 한 번 맞춰 입력을 풀기 전에 끝낸다.
-            if (pendingConditionLayout != null && activeView && activeView.IsOpen)
+            if (pendingPortraitLayout != null && activeView && activeView.IsOpen)
             {
-                PlaceConditionTargets(pendingConditionLayout);
-                pendingConditionLayout = null;
+                PlacePortraitTargets(pendingPortraitLayout);
+                pendingPortraitLayout = null;
             }
             if (activeView && !activeView.IsOpen && !fadeOverlay.raycastTarget)
                 CancelDialogue();
@@ -197,7 +200,7 @@ namespace DOB.Manager
 
         public void CancelDialogue()
         {
-            pendingConditionLayout = null;
+            pendingPortraitLayout = null;
             if (activeView)
             {
                 activeView.FollowClicked -= OnFollow;
@@ -270,7 +273,10 @@ namespace DOB.Manager
                 guestId = visit.GuestId, guestName = visit.GuestName, race = visit.Race, job = visit.Job,
                 destinationLabel = DestinationLabel(visit.Floor),
                 line = visit.Line, keywords = keywords.ToArray(), clues = markers.ToArray(),
-                discover = visit.Discover, rememberTrait = visit.RememberTrait, notebookRisk = visit.NotebookRisk, foundThisVisit = visit.IsDiscovered
+                discover = visit.Discover, rememberTrait = visit.RememberTrait, notebookRisk = visit.NotebookRisk,
+                foundThisVisit = visit.IsDiscovered,
+                conditionOf = id => visit.Clues.FirstOrDefault(clue => clue.CauseId == id)?.Condition,
+                knownCauses = () => visit.KnownCauses.Select(c => new FoundClue { cause = c.CauseId, risk = c.Axis, delta = c.Delta })
             };
         }
 
@@ -308,16 +314,36 @@ namespace DOB.Manager
         }
 
         // 같은 원화에 그려진 눈·뺨·목도리·목발의 클릭 영역을 실제 표시된 레이어에 맞춘다.
-        private void PlaceConditionTargets(GuestDialogueVisit visit)
+        private void PlacePortraitTargets(GuestDialogueVisit visit)
         {
             var portrait = activeView.PortraitArea;
-            if (!portrait) return;
+            if (!portrait || !currentPortrait.basePortrait) return;
             var markers = portrait.GetComponentsInChildren<ClueTooltip>(true);
             int index = 0;
             foreach (var clue in visit.Clues)
             {
                 if (clue.Channel != DialogueClueChannel.Observation) continue;
                 var marker = (RectTransform)markers[index++].transform;
+                if (clue.Condition == DialogueCondition.Race || clue.Condition == DialogueCondition.Job)
+                {
+                    bool race = clue.Condition == DialogueCondition.Race;
+                    var area = race ? currentPortrait.raceTarget : currentPortrait.jobTarget;
+                    if (area.width <= 0 || area.height <= 0) continue;
+                    var sprite = currentPortrait.basePortrait;
+                    PlaceTarget(marker, portrait, sprite, area.center, area.size);
+                    var second = currentPortrait.secondRaceTarget;
+                    if (race && second.width > 0 && second.height > 0)
+                    {
+                        // 두 귀 사이의 얼굴은 비워 두고, 어느 귀를 눌러도 부모의 동일 관찰 단서로 보낸다.
+                        var ear = new GameObject("SecondRaceTarget", typeof(RectTransform), typeof(Image));
+                        ear.layer = marker.gameObject.layer;
+                        var rect = (RectTransform)ear.transform;
+                        rect.SetParent(marker, false);
+                        ear.GetComponent<Image>().color = Color.clear;
+                        PlaceTarget(rect, portrait, sprite, second.center, second.size);
+                    }
+                    continue;
+                }
                 bool tired = clue.Condition == DialogueCondition.Fatigue;
                 if (!tired && clue.Condition != DialogueCondition.PersonalWeakness) continue;
                 string condition = tired ? GuestPortraitCatalog.TiredCondition : clue.Axis;
@@ -338,13 +364,18 @@ namespace DOB.Manager
                         size.x = right - left;
                     }
                 }
-                var art = layer.sprite.rect.size;
-                var drawn = art * Mathf.Min(portrait.rect.width / art.x, portrait.rect.height / art.y);
-                // preserveAspect의 가로·세로 여백은 클릭 영역에서 제외한다.
-                var relative = new Vector2(center.x, 1f - center.y) - portrait.pivot;
-                marker.position = portrait.TransformPoint(Vector2.Scale(relative, drawn));
-                marker.sizeDelta = Vector2.Scale(size, drawn);
+                PlaceTarget(marker, portrait, layer.sprite, center, size);
             }
+        }
+
+        private static void PlaceTarget(RectTransform marker, RectTransform portrait, Sprite sprite, Vector2 center, Vector2 size)
+        {
+            var art = sprite.rect.size;
+            var drawn = art * Mathf.Min(portrait.rect.width / art.x, portrait.rect.height / art.y);
+            // preserveAspect의 가로·세로 여백은 클릭 영역에서 제외한다.
+            var relative = new Vector2(center.x, 1f - center.y) - portrait.pivot;
+            marker.position = portrait.TransformPoint(Vector2.Scale(relative, drawn));
+            marker.sizeDelta = Vector2.Scale(size, drawn);
         }
 
         private GuestDialogueData BuildDisplayData(GuestDialogueProfile guest)

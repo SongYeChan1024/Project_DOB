@@ -88,7 +88,18 @@ namespace DOB.Manager
         public GuestRecord FindGuest(string guestId) => ledger.Find(guestId);
 
         /// <summary>응대 화면에서 찾은 단서를 보관한다. 잘못됐거나 이미 보관한 단서면 false.</summary>
-        public bool RecordClue(ClueRecord clue) => clues.Add(clue);
+        public bool RecordClue(ClueRecord clue)
+        {
+            if (!clues.Add(clue)) return false;
+            ClueRecorded?.Invoke();
+            return true;
+        }
+
+        /// <summary>응대로 단서가 추가되면 입장해 있는 손님들의 층 지식을 갱신한다.</summary>
+        public event System.Action ClueRecorded;
+
+        /// <summary>저장으로 복원했거나 이번 응대에서 찾은 원인인지.</summary>
+        public bool HasLearnedCause(string causeId) => clues.HasLearnedCause(causeId);
 
         /// <summary>그날의 방명록을 열고 일차 시작 스냅샷의 전날 방문 호감·입소문 추가 인원·손님 명부·찾은 단서를 받는다. 작성 시간은 DayCycleSettings 기준값(초).</summary>
         /// <param name="serviceDay">오늘 일차. 1 이상.</param>

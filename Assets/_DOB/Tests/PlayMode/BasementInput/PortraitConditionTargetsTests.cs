@@ -115,6 +115,61 @@ namespace DOB.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator BeastkinMageEarsAndStaffReceivePointersAndShareTheSpokenRaceCause()
+        {
+            yield return StartFromTitle();
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            var input = new GuestVisitInput
+            {
+                GuestId = Guid.NewGuid().ToString("N"), VisitId = "mage-ears", GuestName = "관찰 시험",
+                Race = "수인", Job = "마법사", Day = 1, Floor = 1
+            };
+            var visit = Enumerable.Range(0, 32)
+                .Select(seed => GuestDialogueGenerator.Generate(rules, input, new System.Random(seed)))
+                .First(v => v.Clues.Any(c => c.Condition == DialogueCondition.Race && c.Channel == DialogueClueChannel.Dialogue));
+            var presenter = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
+            Assert.That(presenter.TryOpenVisit(visit, true), Is.True);
+            yield return Until(DialogueReady, "수인 마법사 응대");
+            var view = UnityEngine.Object.FindAnyObjectByType<GuestDialogueView>();
+            Assert.That(view.PortraitArea.GetComponent<Image>().sprite.name, Does.EndWith("Beastkin_Mage"));
+            // 카탈로그를 읽어 역산하지 않고 1:1 원화의 양쪽 귀 안쪽과 지팡이의 굽은 끝을 직접 누른다.
+            yield return ClickPortraitArt(view, visit, DialogueCondition.Race, .679f, .129f, 1f);
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1));
+            yield return ClickPortraitArt(view, visit, DialogueCondition.Race, .337f, .142f, 1f);
+            Assert.That(NotebookRecord.Session.CluesOf(visit.GuestId).Count, Is.EqualTo(1));
+            yield return ClickPortraitArt(view, visit, DialogueCondition.Job, .90f, .415f, 1f);
+            Assert.That(visit.NotebookRisk("열"), Is.EqualTo(0));
+            var speech = visit.Clues.First(c => c.Channel == DialogueClueChannel.Dialogue && c.Condition == DialogueCondition.Race);
+            yield return ClickPhrase(view.GetComponentInChildren<TextLinkClick>().GetComponent<TMPro.TMP_Text>(), speech.Text);
+            Assert.That(visit.IsDiscovered(speech.Key), Is.True);
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "말과 귀로 같은 원인을 찾아도 독 1칸");
+        }
+
+        [Test]
+        public void TraitTargetsUseRegionsInsideEachBasePortrait()
+        {
+            var catalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            foreach (var entry in catalog.Entries)
+            {
+                Assert.That(entry.basePortrait, Is.Not.Null, entry.portraitId);
+                AssertInside(entry.jobTarget, entry.portraitId);
+                if (entry.race != "인간") AssertInside(entry.raceTarget, entry.portraitId);
+                if (entry.race == "수인" || entry.race == "엘프")
+                    AssertInside(entry.secondRaceTarget, entry.portraitId);
+            }
+        }
+
+        private static void AssertInside(Rect target, string portraitId)
+        {
+            Assert.That(target.width, Is.GreaterThan(0), portraitId);
+            Assert.That(target.height, Is.GreaterThan(0), portraitId);
+            Assert.That(target.xMin, Is.GreaterThanOrEqualTo(0), portraitId);
+            Assert.That(target.yMin, Is.GreaterThanOrEqualTo(0), portraitId);
+            Assert.That(target.xMax, Is.LessThanOrEqualTo(1), portraitId);
+            Assert.That(target.yMax, Is.LessThanOrEqualTo(1), portraitId);
+        }
+
         private static GuestDialogueVisit PortraitVisit(string name, string race, string job, bool tired, string weakness)
         {
             return GuestDialogueGenerator.Generate(Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules"), new GuestVisitInput

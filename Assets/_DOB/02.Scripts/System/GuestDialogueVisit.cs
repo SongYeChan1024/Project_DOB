@@ -19,6 +19,8 @@ namespace DOB.Systems
     {
         public string Key { get; }
         public string CauseId { get; }
+        /// <summary>원인 항목의 이름. 같은 원인이 어떤 표현으로 드러나도 일정하다.</summary>
+        public string ItemName { get; }
         /// <summary>원인 데이터의 짧은 이름. 비어 있을 수 있고 발견 키·판정에는 쓰지 않는다.</summary>
         public string TagName { get; }
         public DialogueCondition Condition { get; }
@@ -27,7 +29,7 @@ namespace DOB.Systems
         public string Text { get; }
         public DialogueClueChannel Channel { get; }
 
-        internal GuestVisitClue(DialogueCauseRule cause, DialogueClueChannel channel, string text)
+        internal GuestVisitClue(DialogueCauseRule cause, int floor, DialogueClueChannel channel = DialogueClueChannel.Remembered, string text = null)
         {
             CauseId = cause.causeId;
             TagName = cause.tagName;
@@ -36,7 +38,17 @@ namespace DOB.Systems
             Delta = cause.delta;
             Channel = channel;
             Text = text;
-            Key = cause.causeId + "/" + channel + "/" + text;
+            Key = channel == DialogueClueChannel.Remembered ? null : cause.causeId + "/" + channel + "/" + text;
+            switch (Condition)
+            {
+                case DialogueCondition.Floor:
+                case DialogueCondition.Event: ItemName = $"{floor}층 {Axis}"; break;
+                case DialogueCondition.Race:
+                case DialogueCondition.Job: ItemName = cause.qualifier; break;
+                case DialogueCondition.Fatigue: ItemName = GuestPortraitCatalog.TiredCondition; break;
+                case DialogueCondition.PersonalWeakness: ItemName = Axis + " 취약"; break;
+                default: throw new ArgumentOutOfRangeException(nameof(cause.condition));
+            }
         }
     }
 
@@ -59,16 +71,20 @@ namespace DOB.Systems
         public int AffinityBefore { get; }
         public string Line { get; }
         public IReadOnlyList<GuestVisitClue> Clues { get; }
+        /// <summary>이번 방문에 적용되는 확인된 원인. 발견 순서로 원인마다 한 건만 담는다.</summary>
+        public IReadOnlyList<GuestVisitClue> KnownCauses { get; }
 
         private readonly Dictionary<string, int> actualRisk;
         private readonly BreadDialogueLines breadLines;
         private readonly Dictionary<string, GuestVisitClue> cluesByKey = new Dictionary<string, GuestVisitClue>();
         private readonly HashSet<string> foundKeys = new HashSet<string>();
         private readonly HashSet<string> foundCauses = new HashSet<string>();
+        private readonly List<GuestVisitClue> knownCauses = new List<GuestVisitClue>();
+        private readonly Dictionary<string, GuestVisitClue> activeCauses = new Dictionary<string, GuestVisitClue>();
         private readonly Dictionary<string, int> knownRisk = new Dictionary<string, int>();
 
         internal GuestDialogueVisit(GuestVisitInput input, string line, List<GuestVisitClue> clues,
-            Dictionary<string, int> actualRisk, BreadDialogueLines breadLines)
+            IReadOnlyList<DialogueCauseRule> active, Dictionary<string, int> actualRisk, BreadDialogueLines breadLines)
         {
             GuestId = input.GuestId;
             VisitId = input.VisitId;
@@ -82,9 +98,12 @@ namespace DOB.Systems
             AffinityBefore = input.Affinity;
             Line = line;
             Clues = clues.AsReadOnly();
+            KnownCauses = knownCauses.AsReadOnly();
             this.actualRisk = actualRisk;
             this.breadLines = breadLines;
             foreach (var clue in clues) cluesByKey.Add(clue.Key, clue);
+            // 기억으로 확인할 원인에는 이번 방문의 표현 키를 부여하지 않는다.
+            foreach (var cause in active) activeCauses.Add(cause.causeId, new GuestVisitClue(cause, Floor));
         }
 
         public int ActualRisk(string axis) => actualRisk.TryGetValue(axis, out int n) ? Math.Max(0, n) : 0;
@@ -111,25 +130,26 @@ namespace DOB.Systems
             return true;
         }
 
-        // 이미 배운 종족·직업 보정만 적용한다. 오늘의 표현을 관찰한 것으로 처리하지 않는다.
+        /// <summary>알고 있는 원인이 이번 방문에 활성이고 처음 반영됐으면 true. 표현의 발견 여부는 바꾸지 않는다.</summary>
+        public bool RememberCause(string causeId) =>
+            causeId != null && activeCauses.TryGetValue(causeId, out var clue) && ApplyCause(clue);
+
+        /// <summary>이미 배운 종족·직업이 이번 방문에 해당하면 true. 보정은 최초 한 번만 적용한다.</summary>
         public bool RememberTrait(string cause)
         {
-            foreach (var clue in Clues)
-                if (clue.CauseId == cause && (clue.Condition == DialogueCondition.Race || clue.Condition == DialogueCondition.Job))
-                {
-                    ApplyCause(clue);
-                    return true;
-                }
-            return false;
+            if (cause == null || !activeCauses.TryGetValue(cause, out var clue) ||
+                (clue.Condition != DialogueCondition.Race && clue.Condition != DialogueCondition.Job)) return false;
+            ApplyCause(clue);
+            return true;
         }
 
-        private void ApplyCause(GuestVisitClue clue)
+        private bool ApplyCause(GuestVisitClue clue)
         {
-            if (foundCauses.Add(clue.CauseId))
-            {
-                knownRisk.TryGetValue(clue.Axis, out int n);
-                knownRisk[clue.Axis] = n + clue.Delta;
-            }
+            if (!foundCauses.Add(clue.CauseId)) return false;
+            knownCauses.Add(clue);
+            knownRisk.TryGetValue(clue.Axis, out int n);
+            knownRisk[clue.Axis] = n + clue.Delta;
+            return true;
         }
     }
 }

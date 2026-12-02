@@ -58,6 +58,8 @@ namespace DOB.UI
         /// <summary>독 · 열 · 냉기 · 어둠 · 체력 · 함정 중 하나.</summary>
         public string risk;
         public int amount;
+        /// <summary>이 축의 확인된 원인별 출처·항목·부호 있는 증감값. 위험 줄을 누르면 펼친다.</summary>
+        public string[] evidence = Array.Empty<string>();
     }
 
     /// <summary>주문서 꼬리표 하나.</summary>

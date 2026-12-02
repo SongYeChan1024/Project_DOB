@@ -67,6 +67,25 @@ namespace DOB.Tests
             screen.GetComponentsInChildren<TMP_Text>(true).Any(t => t.gameObject.activeInHierarchy && t.text != null && t.text.Contains(part));
 
         [UnityTest]
+        public IEnumerator ARevealedFloorWritesItsBaseStrengthWithoutTheGuestsOrTodaysModifiers()
+        {
+            var log = new VisitResultLog();
+            var risks = new[] { 0, 4, 0, 0, 1, 1 };
+            var shortfalls = new[] { 0, 1, 0, 0, 0, 0 };
+            Assert.That(log.TryRecord("guest", "visit", "솔", 3, "구운 빵", false, shortfalls, risks,
+                new[] { 0, 3, 0, 0, 1, 1 }, out _), Is.True);
+            Assert.That(settlement.BeginDay(log.Results, new MaterialStock(), new FloorProgressState(3, 0, null)), Is.True);
+            UIManager.ConnectDay(settlement, null, null);
+            screen.GetComponentInChildren<ReturnReportPresenter>(true).Bind(() => settlement.Reports, settlement.IsNewMaterial);
+            view.Show(new MorningReportData(3, 50, 0));
+            yield return null;
+
+            Assert.That(settlement.IsRiskRevealed(3, "열"), Is.True);
+            Assert.That(ShowsText("열 ■■■"), Is.True, "손님의 열 4 중 용암 균열의 기본 열 3을 수첩에 옮긴다");
+            Assert.That(ShowsText("열 ■■■■"), Is.False);
+        }
+
+        [UnityTest]
         public IEnumerator OpeningTheReportConfirmsTheFirstGuestAndWritesRevealedFloorRisks()
         {
             BeginDayWithTwoSuccesses();

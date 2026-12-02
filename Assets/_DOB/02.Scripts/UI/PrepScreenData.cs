@@ -37,6 +37,8 @@ namespace DOB.UI
         public string news;
         /// <summary>오늘의 소식이 올리는 위험 이름 (예: 독). 문패 소식 띠의 색 · 아이콘. 없으면 비움.</summary>
         public string newsRisk;
+        /// <summary>시장·문패의 활성 소식 칸에 이변 문구를 표시했을 때 호출한다.</summary>
+        [NonSerialized] public Action newsShown;
 
         public SpiceItemData[] spices = Array.Empty<SpiceItemData>();
 
@@ -193,6 +195,8 @@ namespace DOB.UI
         public int riskCount;
         /// <summary>귀환 보고로 공개된 이 층의 위험 이름 (예: 독 · 체력). 단서로 찾은 위험과 함께 칸에 보인다.</summary>
         public string[] revealedRisks = Array.Empty<string>();
+        /// <summary>실제 영업에서 알아낸 층 기본 위험과 강도. null이면 예전 표시 데이터의 단서 목록을 쓴다.</summary>
+        public NoteAxisData[] knownBaseRisks;
         /// <summary>이 층에서 나오는 재료. seen = 손님이 가져와 본 적 있음.</summary>
         public FloorIngredientData[] ingredients = Array.Empty<FloorIngredientData>();
     }

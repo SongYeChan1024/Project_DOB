@@ -18,6 +18,12 @@ MonoBehaviour:
     job: "\uB9C8\uBC95\uC0AC"
     portraitId: Haru
     basePortrait: {fileID: 21300000, guid: b2e0acd3683433d408ca9194646f17be, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8075
+      y: 0.1950
+      width: 0.0850
+      height: 0.5900
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: e0a0cc6c24886e145a498c421b113dc7, type: 3}
@@ -49,6 +55,24 @@ MonoBehaviour:
     job: "\uC0AC\uC81C"
     portraitId: Bori
     basePortrait: {fileID: 21300000, guid: a93abe9278c9b814590dc3c584d10353, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2085
+      y: 0.3380
+      width: 0.0750
+      height: 0.0760
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.7465
+      y: 0.3430
+      width: 0.0670
+      height: 0.0700
+    jobTarget:
+      serializedVersion: 2
+      x: 0.4150
+      y: 0.6160
+      width: 0.1700
+      height: 0.1400
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 2b521c783d3356741b9429778735f2f0, type: 3}
@@ -80,6 +104,12 @@ MonoBehaviour:
     job: "\uC804\uC0AC"
     portraitId: Sol
     basePortrait: {fileID: 21300000, guid: 722f4eb569f620b4191eaa774741e8e1, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8780
+      y: 0.6850
+      width: 0.1200
+      height: 0.2800
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 93821baaac4a2b34c9dd57559c6361db, type: 3}
@@ -111,6 +141,12 @@ MonoBehaviour:
     job: "\uB3C4\uC801"
     portraitId: Human_Rogue
     basePortrait: {fileID: 21300000, guid: 7479a93fb95218e4b9e47b286298b9a2, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6460
+      y: 0.7370
+      width: 0.1000
+      height: 0.2300
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 15c81d5d8b2914645a0e3b0c1a87d364, type: 3}
@@ -142,6 +178,12 @@ MonoBehaviour:
     job: "\uC0AC\uC81C"
     portraitId: Human_Priest
     basePortrait: {fileID: 21300000, guid: d8cc16318add3d84eb85e4ab40f6a9f0, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.3930
+      y: 0.6000
+      width: 0.1600
+      height: 0.1600
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: e8805fc77983e08428ffd280b69b1286, type: 3}
@@ -173,6 +215,12 @@ MonoBehaviour:
     job: "\uAD11\uBD80"
     portraitId: Human_Miner
     basePortrait: {fileID: 21300000, guid: 7e6e2245e9f288c4aa27649c0504b3a1, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6850
+      y: 0.8080
+      width: 0.2500
+      height: 0.1200
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 1de1cd4cd8a1e334c888b807bac4de46, type: 3}
@@ -204,6 +252,12 @@ MonoBehaviour:
     job: "\uAD81\uC218"
     portraitId: Human_Archer
     basePortrait: {fileID: 21300000, guid: 8280d45847ff4fa4c836e6bf3a9e07fd, type: 3}
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8845
+      y: 0.4200
+      width: 0.0870
+      height: 0.4400
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 9c940ecb1e697d945a3750f0a98eaf3d, type: 3}
@@ -235,6 +289,24 @@ MonoBehaviour:
     job: "\uC804\uC0AC"
     portraitId: Beastkin_Warrior
     basePortrait: {fileID: 21300000, guid: 9bc2ea87665f8464aad7260ff6b3dccb, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2875
+      y: 0.0160
+      width: 0.0810
+      height: 0.1740
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6525
+      y: 0.0090
+      width: 0.0830
+      height: 0.1660
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6930
+      y: 0.8020
+      width: 0.2100
+      height: 0.1900
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: c5e063cf962a01d4d90f08778522db45, type: 3}
@@ -266,6 +338,24 @@ MonoBehaviour:
     job: "\uB9C8\uBC95\uC0AC"
     portraitId: Beastkin_Mage
     basePortrait: {fileID: 21300000, guid: 79b749010a83ff54493c24346933bb81, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2830
+      y: 0.0550
+      width: 0.1000
+      height: 0.1700
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6360
+      y: 0.0460
+      width: 0.0960
+      height: 0.1700
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8160
+      y: 0.3820
+      width: 0.1200
+      height: 0.6120
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 5d43094ecf5dcc94ab45d43f6f853b34, type: 3}
@@ -297,6 +387,24 @@ MonoBehaviour:
     job: "\uB3C4\uC801"
     portraitId: Beastkin_Rogue
     basePortrait: {fileID: 21300000, guid: 66378731fbd358d428b9620375dd7e81, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2890
+      y: 0.0200
+      width: 0.0800
+      height: 0.1500
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6390
+      y: 0.0270
+      width: 0.0800
+      height: 0.1400
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6820
+      y: 0.7690
+      width: 0.1900
+      height: 0.2000
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: acb864407aaf0de42a955abbc0da4d4f, type: 3}
@@ -328,6 +436,24 @@ MonoBehaviour:
     job: "\uC0AC\uC81C"
     portraitId: Beastkin_Priest
     basePortrait: {fileID: 21300000, guid: 570896eb7c44e254f957d82f5a109ace, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.3040
+      y: 0.0585
+      width: 0.1020
+      height: 0.0910
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6090
+      y: 0.0580
+      width: 0.1020
+      height: 0.0900
+    jobTarget:
+      serializedVersion: 2
+      x: 0.4195
+      y: 0.4330
+      width: 0.1150
+      height: 0.1000
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: b096a101bc2ecc94f8505a65eb309ad0, type: 3}
@@ -359,6 +485,24 @@ MonoBehaviour:
     job: "\uAD11\uBD80"
     portraitId: Beastkin_Miner
     basePortrait: {fileID: 21300000, guid: ead50b5f99196544cb1d2e9743b6a877, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2880
+      y: 0.0090
+      width: 0.0900
+      height: 0.1800
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6050
+      y: 0.0100
+      width: 0.0900
+      height: 0.1800
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7615
+      y: 0.8830
+      width: 0.1750
+      height: 0.1000
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 04c61d9fe1bd21e41a4757c9a3bbf01e, type: 3}
@@ -390,6 +534,24 @@ MonoBehaviour:
     job: "\uAD81\uC218"
     portraitId: Beastkin_Archer
     basePortrait: {fileID: 21300000, guid: bd0f603a87679ce42bd2e7c64edad161, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2890
+      y: 0.0400
+      width: 0.0840
+      height: 0.1400
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6400
+      y: 0.0440
+      width: 0.0840
+      height: 0.1400
+    jobTarget:
+      serializedVersion: 2
+      x: 0.2075
+      y: 0.4200
+      width: 0.0850
+      height: 0.4000
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 0de179a5cfefed24d87590e161ec4460, type: 3}
@@ -421,6 +583,24 @@ MonoBehaviour:
     job: "\uC804\uC0AC"
     portraitId: Elf_Warrior
     basePortrait: {fileID: 21300000, guid: ad63d310456624d438a4ec1d4112f66a, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2340
+      y: 0.2800
+      width: 0.0960
+      height: 0.0700
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6885
+      y: 0.2685
+      width: 0.1070
+      height: 0.0710
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7290
+      y: 0.6450
+      width: 0.2200
+      height: 0.2700
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 47d8db2a648903c40be33777ed9ca71f, type: 3}
@@ -452,6 +632,24 @@ MonoBehaviour:
     job: "\uB9C8\uBC95\uC0AC"
     portraitId: Elf_Mage
     basePortrait: {fileID: 21300000, guid: 95bdf13b5e0713444a8a39c962b8930c, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2340
+      y: 0.3400
+      width: 0.0900
+      height: 0.0740
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6840
+      y: 0.3420
+      width: 0.0900
+      height: 0.0720
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7875
+      y: 0.1500
+      width: 0.1170
+      height: 0.5700
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 950fccdd52ca7ab4a8f2e8f190611938, type: 3}
@@ -483,6 +681,24 @@ MonoBehaviour:
     job: "\uB3C4\uC801"
     portraitId: Elf_Rogue
     basePortrait: {fileID: 21300000, guid: 0fc9dca66bc4f4146af73512bfecc41f, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2980
+      y: 0.2630
+      width: 0.0600
+      height: 0.0720
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6330
+      y: 0.2500
+      width: 0.0820
+      height: 0.0700
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6235
+      y: 0.9170
+      width: 0.0730
+      height: 0.0780
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 07e391c56bc80824dbcc54e2bd0a6269, type: 3}
@@ -514,6 +730,24 @@ MonoBehaviour:
     job: "\uC0AC\uC81C"
     portraitId: Elf_Priest
     basePortrait: {fileID: 21300000, guid: 67e9612808b8b18419ec6cae0517fca2, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.3030
+      y: 0.2720
+      width: 0.0680
+      height: 0.0700
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6335
+      y: 0.2600
+      width: 0.0830
+      height: 0.0720
+    jobTarget:
+      serializedVersion: 2
+      x: 0.3955
+      y: 0.5545
+      width: 0.1070
+      height: 0.1150
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: a8a8bc90768a7d343b7e97502496143a, type: 3}
@@ -545,6 +779,24 @@ MonoBehaviour:
     job: "\uAD11\uBD80"
     portraitId: Elf_Miner
     basePortrait: {fileID: 21300000, guid: c5d6e3b45af00d2468469bfadf0ce882, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.1855
+      y: 0.3580
+      width: 0.1050
+      height: 0.0760
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.7040
+      y: 0.3500
+      width: 0.1080
+      height: 0.0800
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7520
+      y: 0.8120
+      width: 0.1400
+      height: 0.1600
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 697aba0e443df924ba8e59bd59c3240d, type: 3}
@@ -576,6 +828,24 @@ MonoBehaviour:
     job: "\uAD81\uC218"
     portraitId: Elf_Archer
     basePortrait: {fileID: 21300000, guid: 67b6c33a540333c4b8ba95072100d067, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2610
+      y: 0.2520
+      width: 0.0720
+      height: 0.0680
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6560
+      y: 0.2435
+      width: 0.0860
+      height: 0.0730
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8425
+      y: 0.6175
+      width: 0.0950
+      height: 0.2650
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: c40a71518664c384da3d7940b75d8c12, type: 3}
@@ -607,6 +877,18 @@ MonoBehaviour:
     job: "\uC804\uC0AC"
     portraitId: Dwarf_Warrior
     basePortrait: {fileID: 21300000, guid: d21f6d69733abfe4c930832188ed700c, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.4025
+      y: 0.5195
+      width: 0.1710
+      height: 0.1690
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7540
+      y: 0.6740
+      width: 0.2100
+      height: 0.2900
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 781684b73b598554faacbe4e3a9380c4, type: 3}
@@ -638,6 +920,18 @@ MonoBehaviour:
     job: "\uB9C8\uBC95\uC0AC"
     portraitId: Dwarf_Mage
     basePortrait: {fileID: 21300000, guid: f5161eede4af4f64f827def33babafb8, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2240
+      y: 0.4990
+      width: 0.0960
+      height: 0.2300
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7505
+      y: 0.7425
+      width: 0.1470
+      height: 0.1350
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 4f66a9b4e1878434d9d40779ce27d1eb, type: 3}
@@ -669,6 +963,18 @@ MonoBehaviour:
     job: "\uB3C4\uC801"
     portraitId: Dwarf_Rogue
     basePortrait: {fileID: 21300000, guid: 20f68b004c5428d4f9f5867524803425, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.4120
+      y: 0.6030
+      width: 0.1500
+      height: 0.1500
+    jobTarget:
+      serializedVersion: 2
+      x: 0.5910
+      y: 0.7430
+      width: 0.1000
+      height: 0.1000
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: c762d03e18ebaea4f98d31df2e164c57, type: 3}
@@ -700,6 +1006,18 @@ MonoBehaviour:
     job: "\uC0AC\uC81C"
     portraitId: Dwarf_Priest
     basePortrait: {fileID: 21300000, guid: f5c3661a37cf6b94e95dcae38bee89e2, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.4200
+      y: 0.6160
+      width: 0.1460
+      height: 0.1600
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7615
+      y: 0.5605
+      width: 0.1450
+      height: 0.1710
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 4d40c28d145f83d438e94220aa54100e, type: 3}
@@ -731,6 +1049,18 @@ MonoBehaviour:
     job: "\uAD11\uBD80"
     portraitId: Dwarf_Miner
     basePortrait: {fileID: 21300000, guid: 2b92f984479e5b34585cc89d490f7fed, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2870
+      y: 0.5000
+      width: 0.1020
+      height: 0.1800
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8290
+      y: 0.7880
+      width: 0.0920
+      height: 0.1820
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 169a85d023cd14a48924345bd823767c, type: 3}
@@ -762,6 +1092,18 @@ MonoBehaviour:
     job: "\uAD81\uC218"
     portraitId: Dwarf_Archer
     basePortrait: {fileID: 21300000, guid: ca5c9dd176ca8fb4e9b5bec3c415a710, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.3940
+      y: 0.4545
+      width: 0.2000
+      height: 0.1730
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7505
+      y: 0.2750
+      width: 0.1270
+      height: 0.1620
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 026aeeaf568969d469e2d5b834f9df5c, type: 3}
@@ -793,6 +1135,24 @@ MonoBehaviour:
     job: "\uC804\uC0AC"
     portraitId: Halfling_Warrior
     basePortrait: {fileID: 21300000, guid: bfca318bc3f1a2a4d887d9bf344964b2, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2425
+      y: 0.2745
+      width: 0.0750
+      height: 0.0770
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6790
+      y: 0.2650
+      width: 0.0800
+      height: 0.0760
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7335
+      y: 0.7130
+      width: 0.1710
+      height: 0.2500
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 74517c01ead0b34459219ed746da74fe, type: 3}
@@ -824,6 +1184,24 @@ MonoBehaviour:
     job: "\uB9C8\uBC95\uC0AC"
     portraitId: Halfling_Mage
     basePortrait: {fileID: 21300000, guid: d90ada874cb2de1408641561d5856c88, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2610
+      y: 0.3845
+      width: 0.0680
+      height: 0.0750
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6715
+      y: 0.3805
+      width: 0.0710
+      height: 0.0650
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7630
+      y: 0.2400
+      width: 0.1080
+      height: 0.5100
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: a46c3ccc3c6fc7e4a833e108683dc645, type: 3}
@@ -855,6 +1233,24 @@ MonoBehaviour:
     job: "\uB3C4\uC801"
     portraitId: Halfling_Rogue
     basePortrait: {fileID: 21300000, guid: c9d6062a501d01a45abb4abcdacada07, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2660
+      y: 0.3240
+      width: 0.0620
+      height: 0.0580
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6485
+      y: 0.3175
+      width: 0.0690
+      height: 0.0590
+    jobTarget:
+      serializedVersion: 2
+      x: 0.6345
+      y: 0.8300
+      width: 0.0850
+      height: 0.1700
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 7ac2c58b68c127c4ea13ffa483fc2581, type: 3}
@@ -886,6 +1282,24 @@ MonoBehaviour:
     job: "\uAD11\uBD80"
     portraitId: Halfling_Miner
     basePortrait: {fileID: 21300000, guid: 385552751411cc7438a44cbf11d18331, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2660
+      y: 0.3625
+      width: 0.0780
+      height: 0.0810
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6520
+      y: 0.3685
+      width: 0.0820
+      height: 0.0750
+    jobTarget:
+      serializedVersion: 2
+      x: 0.7735
+      y: 0.6540
+      width: 0.2050
+      height: 0.1440
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: bb834135400c7204da080352eca13f4f, type: 3}
@@ -917,6 +1331,24 @@ MonoBehaviour:
     job: "\uAD81\uC218"
     portraitId: Halfling_Archer
     basePortrait: {fileID: 21300000, guid: 6234ac85e2c5a6b48839948c070d6f5b, type: 3}
+    raceTarget:
+      serializedVersion: 2
+      x: 0.2985
+      y: 0.3640
+      width: 0.0610
+      height: 0.0620
+    secondRaceTarget:
+      serializedVersion: 2
+      x: 0.6360
+      y: 0.3395
+      width: 0.0820
+      height: 0.0670
+    jobTarget:
+      serializedVersion: 2
+      x: 0.8115
+      y: 0.7125
+      width: 0.0970
+      height: 0.2150
     conditions:
     - condition: "\uB3C5"
       sprite: {fileID: 21300000, guid: 0381b39e01fe0244b8a63d210d399a99, type: 3}
