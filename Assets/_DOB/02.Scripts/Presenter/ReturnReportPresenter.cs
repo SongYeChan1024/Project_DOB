@@ -20,7 +20,7 @@
 //            확정: 화면은 확정하지 않아도 된다 (준비로 넘어갈 때 백엔드가 남은 보고를 모두 한 번씩 확정)
 //          층 공개 · 개방 (홍준우 2026-11-28, FeatureManagerMap F9 홍준우 인계): UIManager.ConnectDay로 정산 · 호감 Manager가 이어지면
 //            손님 보고를 펼칠 때 그 보고의 확정을 요청하고(SettlementManager.ConfirmReport — 다시 요청해도 한 번만 처리),
-//            FloorOutcomeOf의 공개 축 → 「수첩에 적은 층 위험」, 새로 연 층 → 정산 창 첫 줄로 옮긴다.
+//            FloorOutcomeOf의 공개 축 → 「수첩에 적은 층 위험」으로 옮긴다 (새로 연 층은 아침 귀환 보고에서만, 정산 창에는 없음).
 //            호감은 Bind 세 번째 인자가 없으면 RelationshipManager.YesterdayAffinities를, 「오늘 새 손님」은 WordOfMouthBonus를 읽는다.
 //
 // 의사코드
@@ -34,7 +34,8 @@
 //             → 확정을 요청하고 층 공개 결과가 있으면 수첩 칸을 채운다. 복원 중이 아닌 새 확정만 이번 착지를 기다린다.
 // [도장]      기다리던 손님이나 최종 승인 도장이 착지하면 GameManager에 알린다. 다른 장을 열면 이전 손님의 착지는 취소한다.
 // [정산 창]   정산 Manager가 없으면 그대로 둔다 → 보고를 모두 확정 요청하고 수첩 칸을 채운다
-//             → 정산 값을 다시 모은다 (새로 연 층은 맨 위 줄, 오늘 새 손님 +N명, 지금 금화)
+//             → 정산 값을 다시 모은다: 어제 방문 기록(요리 · 대기 · 입맛 · 돌려보냄)만, 오늘 새 손님, 지금 · 어제 번 금화
+//             (정산 창은 영업 중에 알게 된 것만 — 등급 · 위험 · 재료 · 층 · 던전 호감은 귀환 보고에서 먼저 보이지 않게, 홍준우 2026-12-02)
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -116,12 +117,19 @@ namespace DOB.Manager
             if (readReports == null)
             {
                 var dummy = new[] { Haru(), Bori(), Sol() };
-                var dummySettle = Settle(day - 1, dummy);
-                // 더미: 아직 화면으로 오지 않는 값(층 개방 · 입소문 · 어제 번 금화)도 시안처럼 채워 본다
-                dummySettle.openedFloor = "2층 곰팡이 동굴";
-                dummySettle.newGuests = 2;
-                dummySettle.goldEarned = "+31";
-                dummySettle.goldNow = "81";
+                // 더미: 보고 손님 셋을 서빙한 손님으로, 하나는 돌려보낸 손님으로 (시안 「정산 · 영업만」)
+                var dummySettle = new DaySettlementData
+                {
+                    day = Mathf.Max(1, day - 1), summary = "어제 영업을 정리했어요 · 손님 4명이 다녀갔어요",
+                    guests = new[]
+                    {
+                        DummyServed(dummy[0], "구운 빵", "Bread", true, 2, 1),
+                        DummyServed(dummy[1], "숲버섯 수프", "MushroomSoup", false, 1, -1),
+                        DummyServed(dummy[2], "구운 빵", "Bread", false, 1, 0),
+                        new SettleGuestData { name = "그렌", sub = "드워프 · 전사", notServed = "돌려보냈어요", wait = 0, service = -4 },
+                    },
+                    newGuests = 2, guestbookNew = 3, goldEarned = "+31", goldNow = "81",
+                };
                 view.ShowReport(new ReturnReportViewData
                 {
                     illustrationTier = 2, // TODO(계약) 그날 총합 점수 등급 1~5
@@ -190,20 +198,26 @@ namespace DOB.Manager
             }
             var fresh = RealSettle();
             shownSettlement.summary = fresh.summary;
-            shownSettlement.openedFloor = fresh.openedFloor;
-            shownSettlement.notedFloor = fresh.notedFloor;
-            shownSettlement.notedRisks = fresh.notedRisks;
-            shownSettlement.regulars = fresh.regulars;
-            shownSettlement.resting = fresh.resting;
+            shownSettlement.guests = fresh.guests;
             shownSettlement.newGuests = fresh.newGuests;
+            shownSettlement.guestbookNew = fresh.guestbookNew;
             shownSettlement.goldNow = fresh.goldNow;
             shownSettlement.goldEarned = fresh.goldEarned;
         }
 
-        // 실제 정산 창 값: 손님 보고에서 모은 값 + 새로 연 층(맨 위) · 오늘 새 손님 · 지금 금화
+        // 실제 정산 창 값: 어제 방문 기록(영업 중에 본 것) + 오늘 새 손님 · 지금 금화 · 어제 번 금화
         private DaySettlementData RealSettle()
         {
-            var settle = Settle(shownDay - 1, shownGuests);
+            var affinities = readAffinities?.Invoke() ?? UIManager.Relationship?.YesterdayAffinities ?? Array.Empty<VisitAffinity>();
+            var guests = affinities.Where(a => a != null).Select(ToSettleGuest).ToArray();
+            var settle = new DaySettlementData
+            {
+                day = Mathf.Max(1, shownDay - 1),
+                summary = guests.Length > 0 ? $"어제 영업을 정리했어요 · 손님 {guests.Length}명이 다녀갔어요" : "어제는 온 손님이 없었어요",
+                guests = guests,
+                // 서빙한 손님은 모두 방명록에 한 줄씩 남긴다
+                guestbookNew = guests.Count(g => g.notServed == null),
+            };
             if (UIManager.Economy is EconomyManager economy)
             {
                 settle.goldNow = economy.Gold.ToString();
@@ -211,19 +225,59 @@ namespace DOB.Manager
                 settle.goldEarned = economy.YesterdayIncome is int income ? $"+{income}" : "없음";
             }
             if (UIManager.Relationship is RelationshipManager relationship) settle.newGuests = relationship.WordOfMouthBonus;
-            settle.openedFloor = OpenedFloors();
             return settle;
         }
 
-        // 확정된 보고가 새로 연 층 이름 (예: 2층 곰팡이 동굴). 확정 전 · 없으면 null
-        private string OpenedFloors()
+        // 의사코드: 방문 하나(호감 기록) → 장부 한 줄. 이름 · 종족 · 직업 · 초상은 보고(서빙한 손님) 또는 손님 명부(돌려보낸 손님)에서,
+        //   요리는 보고의 접시, 호감은 대기 + 입맛만 (던전 점수는 귀환 보고에서 알게 되는 것이라 뺀다)
+        private SettleGuestData ToSettleGuest(VisitAffinity affinity)
         {
-            if (!(UIManager.Settlement is SettlementManager settlement)) return null;
-            var opened = shownGuests
-                .Select(g => settlement.FloorOutcomeOf(g.visitId)?.OpenedFloor)
-                .Where(floor => floor.HasValue).Select(floor => FloorName(floor.Value)).Distinct().ToArray();
-            return opened.Length > 0 ? string.Join(" · ", opened) : null;
+            shownVisits.TryGetValue(affinity.VisitId ?? string.Empty, out var visit);
+            var record = UIManager.Relationship ? UIManager.Relationship.FindGuest(affinity.GuestId) : null;
+            string name = visit?.GuestName ?? record?.Name ?? "손님";
+            string race = visit?.Race ?? record?.Race, job = visit?.Job ?? record?.Job;
+            string raceJob = string.Join(" · ", new[] { race, job }.Where(s => !string.IsNullOrEmpty(s)));
+            bool served = affinity.End == ServiceVisitEnd.Dispatched;
+            var row = new SettleGuestData
+            {
+                name = name,
+                sub = served && visit != null ? (raceJob.Length > 0 ? $"{raceJob} · {visit.Floor}층으로 출발" : $"{visit.Floor}층으로 출발") : raceJob,
+                face = visit != null ? Portrait(visit.PortraitId) : PortraitOf(name, race, job),
+                notServed = affinity.End == ServiceVisitEnd.SentHome ? "돌려보냈어요" : affinity.End == ServiceVisitEnd.WaitedOut ? "기다리다 떠났어요" : null,
+                wait = affinity.Wait,
+                taste = served ? affinity.Taste : (int?)null,
+                service = affinity.Total - affinity.Expedition,
+            };
+            if (served && visit != null)
+            {
+                row.dish = visit.Dish;
+                row.seasoned = visit.UsedSeasoning;
+                row.dishIcon = DishIcon(visit.Dish);
+            }
+            return row;
         }
+
+        // 요리 이름 → 그림 T_UI_Dish{id} (id는 주방 기준 SO_Kitchen에서)
+        private Sprite DishIcon(string dish)
+        {
+            var kitchen = KitchenRules.Load();
+            var id = kitchen && kitchen.Recipes != null ? kitchen.Recipes.FirstOrDefault(r => r.name == dish).id : null;
+            return id == null ? null : itemIcons.FirstOrDefault(sp => sp && sp.name == "T_UI_Dish" + id);
+        }
+
+        // 보고가 없는 손님(돌려보냄 · 기다리다 떠남)의 초상: 손님 외형 목록에서 이름 · 종족 · 직업으로
+        private Sprite PortraitOf(string name, string race, string job)
+        {
+            if (!portraitCatalog) portraitCatalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
+            return portraitCatalog && portraitCatalog.Find(name, race, job, out var entry) ? entry.basePortrait : null;
+        }
+
+        private SettleGuestData DummyServed(ReturnGuestData g, string dish, string dishId, bool seasoned, int wait, int taste) => new SettleGuestData
+        {
+            name = g.name, sub = g.raceJob, face = g.face, dish = dish, seasoned = seasoned,
+            dishIcon = itemIcons.FirstOrDefault(sp => sp && sp.name == "T_UI_Dish" + dishId),
+            wait = wait, taste = taste, service = wait + taste,
+        };
 
         // 그 보고가 공개한 층 위험을 수첩 칸으로 옮긴다. 확정 전 · 공개한 축이 없으면 칸을 비운다
         private void FillNote(ReturnGuestData guest)
@@ -250,40 +304,6 @@ namespace DOB.Manager
             return string.IsNullOrEmpty(name) ? $"{floor}층" : $"{floor}층 {name}";
         }
 
-        // ---------------- 전날 정산 창 (시안 27 · 28) ----------------
-        // 의사코드: 손님 보고에 이미 있는 값만 모아 카드 칸으로 옮긴다 (등급별 수 · 호감 합 · 수첩에 적은 층 위험 · 단골까지 · 쉬는 손님).
-        //           손님별 장부 줄(초상 · 등급 · 위험 · 재료 · 호감)은 화면이 report.guests로 직접 그린다.
-        //           호감 막대의 최대 · 눈금은 SO_AffinityRules에서 읽는다. 층 개방 · 입소문 인원 · 지금 금화 · 어제 번 금화는 RealSettle이 실제 값으로 채운다
-        //           (SettlementManager.FloorOutcomeOf · RelationshipManager.WordOfMouthBonus · EconomyManager.Gold · YesterdayIncome).
-        private DaySettlementData Settle(int day, IReadOnlyList<ReturnGuestData> guests)
-        {
-            var grades = new int[4];
-            foreach (var g in guests) grades[(int)g.result]++;
-            var noted = guests.Where(g => !string.IsNullOrEmpty(g.noteFloor) && g.noteAxes.Length > 0).ToArray();
-            // 단골까지 남은 점수는 숫자만 금색으로 (예: 하루 6 · 솔 1)
-            var regular = guests.Where(g => !string.IsNullOrEmpty(g.affectionNext))
-                .Select(g => $"{g.name} <color=#B07A1E>{g.affectionNext.Replace("단골까지", "").Trim()}</color>").ToArray();
-            var resting = guests.Where(g => g.result == ReturnResult.GreatFailure).Select(g => g.name).ToArray();
-            int perVisit = affinityRules ? affinityRules.VisitMaxPoints : 0;
-            // 호감 합 · 최대는 입소문과 같은 분모(돌려보낸 · 기다리다 떠난 손님 포함, #82 PR 1). 연결이 없으면(더미) 보고 손님으로 센다
-            var (sum, count) = UIManager.Relationship
-                ? UIManager.Relationship.YesterdayTally
-                : (guests.Sum(g => g.affectionDelta), guests.Count);
-            return new DaySettlementData
-            {
-                day = Mathf.Max(1, day),
-                summary = guests.Count > 0 ? $"어제 하루를 정리했어요 · 손님 {guests.Count}명이 다녀갔어요" : "어제는 던전에 간 손님이 없었어요",
-                grades = grades,
-                affectionSum = sum,
-                affectionMax = perVisit * count,
-                affectionSteps = affinityRules ? affinityRules.ThresholdPercents.Select(p => p / 100f).ToArray() : Array.Empty<float>(),
-                notedFloor = noted.Length > 0 ? string.Join(" · ", noted.Select(g => g.noteFloor).Distinct()) : null,
-                notedRisks = noted.SelectMany(g => g.noteAxes).Select(n => n.risk).Distinct().ToArray(),
-                regulars = regular.Length > 0 ? string.Join(" · ", regular) : null,
-                resting = resting.Length > 0 ? $"{string.Join(" · ", resting)}{Topic(resting[resting.Length - 1])} 다쳐서 며칠 쉬어요" : null,
-            };
-        }
-
         // 같은 방문의 호감 합계와 내역만 옮긴다. 기록이 없으면 호감 칸을 비운다 ("+0"으로 보이지 않게)
         private ReturnGuestData WithAffinity(ReturnGuestData guest, VisitAffinity affinity)
         {
@@ -296,13 +316,6 @@ namespace DOB.Manager
         }
 
         private static string Signed(int value) => value > 0 ? "+" + value : value.ToString();
-
-        // 이름 끝 글자에 받침이 있으면 「은」, 없으면 「는」 (보리는 · 솔은)
-        private static string Topic(string name)
-        {
-            char last = string.IsNullOrEmpty(name) ? 'a' : name[name.Length - 1];
-            return last >= '가' && last <= '힣' && (last - '가') % 28 != 0 ? "은" : "는";
-        }
 
         // ---------------- 실제 보고 (SettlementManager.Reports의 VisitResult → 화면 데이터) ----------------
 

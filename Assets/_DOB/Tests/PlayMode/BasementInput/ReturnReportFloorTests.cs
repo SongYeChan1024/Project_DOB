@@ -1,6 +1,6 @@
 #if UNITY_EDITOR
 // 귀환 보고 화면이 정산 Manager에 이어졌을 때(UIManager.ConnectDay): 손님 보고를 펼치면 확정을 요청하고,
-// 공개된 층 위험을 「수첩에 적은 층 위험」 칸에, 새로 연 층을 전날 정산 창에 보이는지 (FeatureManagerMap F9 홍준우 인계).
+// 공개된 층 위험을 「수첩에 적은 층 위험」 칸에 보이는지, 최종 정산은 남은 보고를 확정하고 층을 한 번만 여는지 (FeatureManagerMap F9 홍준우 인계).
 using System.Collections;
 using System.Linq;
 using DOB.Define;
@@ -92,7 +92,6 @@ namespace DOB.Tests
 
             Assert.That(settlement.IsReportConfirmed("v2"), Is.True, "[최종 정산]은 안 펼친 보고도 확정을 요청한다");
             Assert.That(settlement.OpenFloors, Is.EqualTo(2));
-            Assert.That(ShowsText("2층 곰팡이 동굴") && ShowsText("에 갈 수 있게 됐어요"), Is.True, "새로 연 층이 정산 창 카드에 보인다");
 
             // 다시 열어도(재열기) 확정은 한 번뿐이고 층은 더 열리지 않는다
             view.Hide();
@@ -134,9 +133,9 @@ namespace DOB.Tests
                 Assert.That(rewards.Materials(floor).Append(rewards.RareMaterial(floor)).Where(m => m != null && !names.Contains(m)), Is.Empty, floor + "층 재료 그림 이름표");
         }
 
-        // 최종 정산 창(B수정 시안): 손님마다 장부 한 줄, 「새로 알게 된 것」은 소제목 카드로 나뉜다 (연결 없는 더미 손님 3명)
+        // 최종 정산 창(영업만 시안): 손님마다 장부 한 줄(돌려보낸 손님도), 영업 중에 알게 된 것만 — 귀환 보고에서 알게 되는 등급 · 위험 · 재료 · 층은 없다
         [UnityTest]
-        public IEnumerator TheSettlementShowsALedgerRowPerGuestAndSplitsNewsIntoCards()
+        public IEnumerator TheSettlementShowsOnlyWhatServiceRevealed()
         {
             view.Show(new MorningReportData(3, 50, 0));
             yield return null;
@@ -145,13 +144,13 @@ namespace DOB.Tests
 
             var rows = screen.transform.Find("Content/Settlement/Paper/Ledger/Viewport/Rows");
             var shown = rows.Cast<Transform>().Where(r => r.gameObject.activeSelf).ToArray();
-            Assert.That(shown.Select(r => r.Find("Name").GetComponent<TMP_Text>().text), Is.EqualTo(new[] { "하루", "보리", "솔" }), "손님마다 한 줄");
-            Assert.That(shown.All(r => r.Find("Grade") == null), Is.True, "탐험 등급 도장은 아침 귀환 보고에만 (정산 장부에는 없음)");
-            Assert.That(screen.transform.Find("Content/Settlement/Paper").GetComponentsInChildren<TMP_Text>(false).Any(t => t.text.Contains("대성공")), Is.False,
-                "정산 창에 등급 글자 없음");
-            Assert.That(ShowsText("2층 곰팡이 동굴"), Is.True, "새로 열린 층 카드");
-            Assert.That(ShowsText("단골까지"), Is.True, "단골 카드 소제목");
-            Assert.That(ShowsText("새 손님"), Is.True, "오늘 손님 카드");
+            Assert.That(shown.Select(r => r.Find("Name").GetComponent<TMP_Text>().text), Is.EqualTo(new[] { "하루", "보리", "솔", "그렌" }), "손님마다 한 줄");
+            Assert.That(shown.Select(r => r.Find("Dish/Text").GetComponent<TMP_Text>().text).Last(), Is.EqualTo("돌려보냈어요"), "돌려보낸 손님은 요리 대신 이유");
+            Assert.That(shown.All(r => r.Find("Grade") == null && r.Find("Axes") == null && r.Find("Loot") == null), Is.True, "등급 · 위험 · 재료 칸 없음");
+            var paper = screen.transform.Find("Content/Settlement/Paper").GetComponentsInChildren<TMP_Text>(false).Select(t => t.text).ToArray();
+            Assert.That(paper.Where(t => t.Contains("대성공") || t.Contains("막음") || t.Contains("층 곰팡이") || t.Contains("단골까지")), Is.Empty,
+                "귀환 보고에서 알게 되는 것은 정산 창에 없다");
+            Assert.That(paper.Any(t => t.Contains("새 손님")) && paper.Any(t => t.Contains("새 글")), Is.True, "오늘 손님 · 방명록 카드");
         }
 
         // 손님이 장부 칸보다 많으면 「▼ N명 더 있어요」, 끝까지 내리면 사라진다
@@ -160,8 +159,8 @@ namespace DOB.Tests
         {
             view.Show(new MorningReportData(3, 50, 0));
             yield return null;
-            var guests = Enumerable.Range(0, 5).Select(i => new ReturnGuestData { guestId = "g" + i, visitId = "v" + i, name = "손님" + i }).ToArray();
-            view.ShowReport(new ReturnReportViewData { guests = guests, settlement = new DaySettlementData { day = 2 } });
+            var guests = Enumerable.Range(0, 5).Select(i => new SettleGuestData { name = "손님" + i, dish = "구운 빵" }).ToArray();
+            view.ShowReport(new ReturnReportViewData { settlement = new DaySettlementData { day = 2, guests = guests } });
             yield return null;
             screen.GetComponentsInChildren<Button>(true).Single(b => b.name == "OpenSettlement").onClick.Invoke();
             yield return null;

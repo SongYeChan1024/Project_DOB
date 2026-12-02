@@ -27,36 +27,44 @@ namespace DOB.UI
     }
 
     /// <summary>전날 정산 창에 보여 줄 값. 모두 Presenter가 받은 값을 글자로 옮긴 것이고 화면은 계산하지 않는다.
+    /// 어제 영업 중에 알게 된 것만 담는다 (탐험 등급 · 위험 · 재료 · 층 · 던전 호감은 아침 귀환 보고에서만).
     /// 값이 없는 칸(null · 0)은 숨긴다.</summary>
     [Serializable]
     public sealed class DaySettlementData
     {
         /// <summary>정산하는 날 (어제). 예: 1 → 「1일차 영업 정산」</summary>
         public int day;
-        /// <summary>예: 어제 하루를 정리했어요 · 손님 3명이 다녀갔어요</summary>
+        /// <summary>예: 어제 영업을 정리했어요 · 손님 4명이 다녀갔어요</summary>
         public string summary;
-        /// <summary>대성공 · 성공 · 간신히 · 부상 손님 수 (ReturnResult 순서).</summary>
-        public int[] grades = new int[4];
-        /// <summary>손님들 방문 호감 합계와 최대 (최대가 0이면 막대 · 최대를 숨김).</summary>
-        public int affectionSum;
-        public int affectionMax;
-        /// <summary>막대 눈금 (0~1, 예: 0.6 · 0.75 · 0.85 · 1).</summary>
-        public float[] affectionSteps = Array.Empty<float>();
-        // ---- 「새로 알게 된 것」 카드 네 칸. 비면 카드에 「없어요」를 흐리게 쓴다 ----
-        /// <summary>새로 열린 층 (예: 2층 곰팡이 동굴). 없으면 null.</summary>
-        public string openedFloor;
-        /// <summary>수첩에 새로 적은 층 이름과 그 층 위험들. 없으면 null · 빈 배열.</summary>
-        public string notedFloor;
-        public string[] notedRisks = Array.Empty<string>();
-        /// <summary>단골까지 남은 점수 (TMP 서식 가능, 예: 하루 6 · 솔 1). 없으면 null.</summary>
-        public string regulars;
-        /// <summary>다쳐서 쉬는 손님 줄 (예: 보리는 다쳐서 며칠 쉬어요). 없으면 null.</summary>
-        public string resting;
+        /// <summary>어젯밤 손님들 (온 순서). 돌려보낸 · 기다리다 떠난 손님도 한 줄씩.</summary>
+        public SettleGuestData[] guests = Array.Empty<SettleGuestData>();
         /// <summary>입소문으로 오늘 오는 새 손님 수. 모르면 -1 (카드를 비운다).</summary>
         public int newGuests = -1;
+        /// <summary>어제 방명록에 새로 남은 글 수. 모르면 -1.</summary>
+        public int guestbookNew = -1;
         /// <summary>어제 번 금화 · 지금 가진 금화 (예: +31 · 81). 둘 다 null이면 금화 칸을 숨긴다.</summary>
         public string goldEarned;
         public string goldNow;
+    }
+
+    /// <summary>정산 장부 한 줄: 어젯밤 손님 한 명을 영업 중에 본 그대로.</summary>
+    [Serializable]
+    public sealed class SettleGuestData
+    {
+        public string name;
+        /// <summary>예: 인간 · 마법사 · 1층으로 출발 (출발하지 않은 손님은 층 없이).</summary>
+        public string sub;
+        public Sprite face;
+        /// <summary>대접한 요리 이름 · 그림 · 양념을 넣었는지. 서빙하지 않았으면 dish가 null.</summary>
+        public string dish;
+        public Sprite dishIcon;
+        public bool seasoned;
+        /// <summary>서빙하지 않고 끝난 이유 (돌려보냈어요 · 기다리다 떠났어요). 서빙했으면 null.</summary>
+        public string notServed;
+        /// <summary>영업 호감 내역: 기다림 · 입맛(서빙 안 했으면 null) · 영업 합(던전 점수 제외).</summary>
+        public int wait;
+        public int? taste;
+        public int service;
     }
 
     /// <summary>손님 한 명의 보고 (기획 4-7).</summary>
