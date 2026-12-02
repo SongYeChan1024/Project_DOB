@@ -475,7 +475,7 @@ namespace DOB.Manager
                     ShowDemoEnding();
                 return;
             }
-            if (!SaveSettlement())
+            if (!SaveSettlement() || !SaveClosingTasteNotes())
                 return;
             if (cycle.TryEndDemo(servedToday, Settings.DemoEndingServedGuests, out _))
             {
@@ -510,6 +510,22 @@ namespace DOB.Manager
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 Debug.LogWarning("[DOB] 데모 완료 슬롯을 저장할 수 없습니다. " + e.Message, this);
+            }
+        }
+
+        // 정산은 마감이 시작될 때 이미 썼다. 그 뒤 마감 단계에 수첩에서 바꾼 입맛 짐작을 다음 일차 자동 저장에 싣는다(바뀐 게 없으면 쓰지 않는다).
+        // 실패하면 다음 일차로 넘어가지 않아 마감 확인(방명록 닫기)으로 다시 시도한다.
+        private bool SaveClosingTasteNotes()
+        {
+            try
+            {
+                saveManager.UpdateTasteNotes(relationship.TasteNotes.Snapshot());
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[DOB] 마감 중 적은 입맛 짐작을 저장할 수 없습니다. 마감 확인으로 다시 시도합니다. " + e.Message, this);
+                return false;
             }
         }
 

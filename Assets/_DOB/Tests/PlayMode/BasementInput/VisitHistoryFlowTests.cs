@@ -57,6 +57,7 @@ namespace DOB.Tests
             // 방명록을 닫아 마감 → 다음 날 자동 저장
             yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(2), "다음 날");
+            Assert.That(Object.FindAnyObjectByType<RelationshipManager>().TasteNotes.Of(guestId), Is.EqualTo(new[] { taste }), "바로 이어지는 다음 날에도 짐작이 있다");
             Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var auto), Is.True);
             Assert.That(auto.TasteNotes.Single().GuestId, Is.EqualTo(guestId), "마감 자동 저장에 짐작이 담긴다");
 

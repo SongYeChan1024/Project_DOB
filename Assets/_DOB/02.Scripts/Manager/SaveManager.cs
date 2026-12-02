@@ -10,10 +10,14 @@
 //                   다음 일차를 바로 쓰고, 아니면 저장소의 멱등 SettleDay에 맡긴다(같은 날 두 번째 정산은 기존 저장본).
 //                   파일 오류는 호출자에게 전달하고 결과를 남기지 않아 다음 마감 확인 때 다시 시도한다.
 //                   스키마 11: 그날 수입을 다음 일차의 어제 번 금화로, 찾은 단서·얻은 적 있는 재료·좌석 수·소품을 그대로 싣는다.
+//   UpdateTasteNotes(메모) — 정산은 마지막 방문이 끝난 순간(마감 시작) 쓰므로, 마감 단계에 수첩 「방문」에서 바꾼 입맛 짐작(스키마 16)은
+//                   빠진다. 다음 일차로 넘어가기 직전에 정산 결과와 메모가 다르면 같은 값 + 지금 메모로 자동 슬롯을 다시 쓰고 결과를 바꾼다.
+//                   같으면 쓰지 않는다. 파일 오류는 호출자에게 전달하고 결과는 그대로 둔다(다음 마감 확인 때 다시 시도).
 // 일차 시작·수동 저장·데모 완료 슬롯 쓰기는 아직 GameManager가 저장소에 직접 요청한다.
 // =====================================================================
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DOB.Define;
 using DOB.Systems;
 using UnityEngine;
@@ -62,5 +66,23 @@ namespace DOB.Manager
                     todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, tasteNotes);
             return Settled;
         }
+
+        /// <summary>정산 뒤(마감 단계)에 바뀐 입맛 짐작을 다음 일차 자동 저장에 반영한다. 정산 결과와 같으면 쓰지 않는다. 파일 오류는 그대로 던진다.</summary>
+        public FirstServiceSaveData UpdateTasteNotes(IEnumerable<TasteNote> notes)
+        {
+            if (Settled == null)
+                throw new InvalidOperationException("정산 전에는 입맛 짐작을 다음 일차에 쓸 수 없습니다.");
+            var now = (notes ?? Enumerable.Empty<TasteNote>()).ToList();
+            var s = Settled;
+            if (SameNotes(s.TasteNotes, now))
+                return s;
+            Settled = store.SavePreparation(FirstServiceSaveSlot.Auto, s.Day, s.Gold, s.Spices, s.Materials, s.PendingReports, s.VisitAffinities,
+                s.WordOfMouthBonus, s.Guests, s.DaySeed, null, s.Floors, s.UnlockedRecipes, s.Burners, 1, s.Guestbook,
+                s.YesterdayIncome, s.Clues, s.SeenMaterials, s.Seats, s.Props, s.Hearth, s.SpiceSlots, now);
+            return Settled;
+        }
+
+        private static bool SameNotes(IReadOnlyList<TasteNote> a, IReadOnlyList<TasteNote> b) =>
+            a.Count == b.Count && a.Zip(b, (x, y) => x.GuestId == y.GuestId && x.Tastes.SequenceEqual(y.Tastes)).All(same => same);
     }
 }
