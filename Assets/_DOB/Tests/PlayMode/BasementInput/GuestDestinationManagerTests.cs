@@ -9,7 +9,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using DOB.Define;
 using DOB.Manager;
 using DOB.Systems;
@@ -75,10 +74,9 @@ namespace DOB.Tests
             return guests;
         }
 
-        // 외형 표 없이 여는 테스트라 그 오류 한 줄은 기대한다. 손님 3명이 모두 들어올 때까지 시계를 넘긴다.
+        // 손님 3명이 모두 들어올 때까지 시계를 넘긴다.
         private static Dictionary<string, int> OpenAndAdmitAll(GuestManager guests, Transform entrance)
         {
-            LogAssert.Expect(LogType.Error, new Regex("손님 외형 표가 연결되지 않아"));
             Assert.That(guests.BeginService(1, entrance), Is.True);
             Assert.That(guests.Agents.Count, Is.EqualTo(1), "첫 입장 대기 0이면 BeginService가 첫 손님을 바로 들인다");
             for (int i = 0; i < 10 && guests.Agents.Count < 3; i++)

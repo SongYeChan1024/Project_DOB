@@ -28,8 +28,8 @@ namespace DOB.Tests
                 $"{{\"firstArrivalSeconds\":0,\"baseGuests\":{guests},\"arrivalMinSeconds\":{arrivalSeconds},\"arrivalMaxSeconds\":{arrivalSeconds}," +
                 $"\"queueCapacity\":{queue},\"waitStartScore\":2,\"scoreStepSeconds\":{scoreStep},\"leaveAfterSeconds\":{leaveAfter}}}", settings);
             GuestManager.SettingsOverride = settings;
-            // 손님 흐름 테스트는 씬의 기본 템플릿(첫 손님 = PF_Guest, 착석 보정 0)을 전제로 한다.
-            // 외형 모델 연결은 RandomGuestStandsAsTheCatalogModelForItsRaceAndJob이 따로 확인한다.
+            // 손님 흐름 테스트는 외형 목록을 이름 없이 종족·직업으로만 찾는다(AssertBodiesMatchVisits가 같은 규칙으로 대조).
+            // 이름까지 쓰는 실제 외형 고르기는 RandomGuestStandsAsTheCatalogModelForItsRaceAndJob이 따로 확인한다.
             GuestManager.TemplateOnlyOverride = true;
             // 2일차 이후 기대값(위험·등급·대사·방문 ID)이 💡 오늘의 이변 확률에 흔들리지 않게 끈다. 이변을 보는 테스트는 Use 뒤에 다시 켠다.
             GuestManager.NoFloorEventOverride = true;
@@ -65,9 +65,9 @@ namespace DOB.Tests
             if (RelationshipManager.RulesOverride)
                 Object.DestroyImmediate(RelationshipManager.RulesOverride);
             RelationshipManager.RulesOverride = null;
-            if (GuestManager.BodiesOverride)
-                Object.DestroyImmediate(GuestManager.BodiesOverride);
-            GuestManager.BodiesOverride = null;
+            if (GuestManager.PortraitsOverride)
+                Object.DestroyImmediate(GuestManager.PortraitsOverride);
+            GuestManager.PortraitsOverride = null;
         }
     }
 
@@ -97,17 +97,15 @@ namespace DOB.Tests
                 .Single(obj => obj.name == "RuntimeCharacters").transform.Find("PF_Player").GetComponent<CharacterController>()
         };
 
-        private const string BodyCatalogPath = "Assets/_DOB/08.Data/SO_GuestBodyCatalog.asset";
-
-        // guest-appearance: 입장한 손님마다 그 방문의 종족·직업에 대응하는 외형 프리팹에서 생성되었는지(이름 = 프리팹_입장 순번).
+        // guest-look-catalog: 입장한 손님마다 그 방문의 종족·직업에 대응하는 외형 목록의 모델에서 생성되었는지(이름 = 프리팹_입장 순번).
         private static void AssertBodiesMatchVisits(Dining s)
         {
-            var bodies = UnityEditor.AssetDatabase.LoadAssetAtPath<GuestBodyCatalog>(BodyCatalogPath);
+            var looks = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
             for (int i = 0; i < s.Guests.Agents.Count; i++)
             {
                 var agent = s.Guests.Agents[i];
-                var prefab = bodies.Find(agent.Visit.Race, agent.Visit.Job);
-                Assert.That(prefab, Is.Not.Null, $"{agent.Visit.Race} {agent.Visit.Job} 외형이 표에 있다");
+                var prefab = looks.Find(null, agent.Visit.Race, agent.Visit.Job, out var entry) ? entry.model : null;
+                Assert.That(prefab, Is.Not.Null, $"{agent.Visit.Race} {agent.Visit.Job} 외형이 목록에 있다");
                 Assert.That(agent.name, Is.EqualTo(prefab.name + "_" + (i + 1)), $"{agent.Visit.Race} {agent.Visit.Job} 외형으로 입장");
             }
         }
@@ -158,19 +156,19 @@ namespace DOB.Tests
             Assert.That(Object.FindAnyObjectByType<SettlementManager>().TodayResults.Single().VisitId, Is.EqualTo(served.VisitId));
         }
 
-        // guest-appearance: 외형 표에 대응 외형이 없으면 기본 외형(꺼 둔 PF_Guest의 복제)으로 입장하고,
+        // guest-look-catalog: 외형 목록에 대응 외형이 없으면 기본 외형(꺼 둔 PF_Guest의 복제)으로 입장하고,
         // 종족·직업 조합마다 오류를 한 번만 남기며 입장·응대·서빙·퇴장·마감은 그대로 진행한다.
         [UnityTest]
         public IEnumerator GuestsWithoutABodyEnterAsTheDefaultAndTheServiceStillCloses()
         {
             TestGuestRoster.Use(guests: 3);
-            GuestManager.BodiesOverride = ScriptableObject.CreateInstance<GuestBodyCatalog>();
+            GuestManager.PortraitsOverride = ScriptableObject.CreateInstance<GuestPortraitCatalog>();
             var missing = new System.Collections.Generic.List<string>();
             var others = new System.Collections.Generic.List<string>();
             Application.LogCallback record = (message, stack, type) =>
             {
                 if (type != LogType.Error && type != LogType.Exception) return;
-                (message.Contains("손님 외형 표에") ? missing : others).Add(message);
+                (message.Contains("손님 외형 목록에") ? missing : others).Add(message);
             };
             // 외형 없음 오류는 의도한 결과라 실패로 보지 않고 직접 센다. 그 밖의 오류는 others로 실패시킨다.
             LogAssert.ignoreFailingMessages = true;
