@@ -77,12 +77,12 @@ namespace DOB.Tests
         }
 
         [Test]
-        public void OnlyPauseMenuAndTransitionStopTheClock()
+        public void PauseMenuTransitionGreetingAndKitchenStopTheClock()
         {
-            // 응대·수첩·재료 선택은 시간을 멈추지 않는다 (F2 노션 확정: ESC만 정지). 사유로 남은 것은 둘뿐이다.
-            CollectionAssert.AreEquivalent(new[] { ServicePauseReason.PauseMenu, ServicePauseReason.Transition },
-                (ServicePauseReason[])System.Enum.GetValues(typeof(ServicePauseReason)));
-            foreach (var reason in new[] { ServicePauseReason.PauseMenu, ServicePauseReason.Transition })
+            // Esc·전환·응대 클로즈업·요리 화면만 시간을 멈춘다 (F2, 2026-12-02 송예찬 확인). 수첩·준비 화면은 사유가 아니다.
+            var stopping = new[] { ServicePauseReason.PauseMenu, ServicePauseReason.Transition, ServicePauseReason.Greeting, ServicePauseReason.Kitchen };
+            CollectionAssert.AreEquivalent(stopping, (ServicePauseReason[])System.Enum.GetValues(typeof(ServicePauseReason)));
+            foreach (var reason in stopping)
             {
                 var pauses = new ServicePauseReasons();
                 pauses.Set(reason, true);

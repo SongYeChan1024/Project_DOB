@@ -262,7 +262,7 @@ namespace DOB.Tests
         }
 
         [UnityTest]
-        public IEnumerator IngredientChoiceKeepsEveryClockRunningWhilePauseStopsAll()
+        public IEnumerator IngredientChoiceAndPauseBothStopEveryClock()
         {
             TestGuestRoster.Use(guests: 2, arrivalSeconds: 100f);
             yield return StartFromTitle();
@@ -274,15 +274,20 @@ namespace DOB.Tests
             var book = (OrderBook)typeof(FirstGuestKitchen).GetField("book", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(s.Kitchen);
             var visit = s.Guests.Roster.Find(guest.VisitId);
 
-            // 요리 화면을 연다. 시간은 ESC에서만 멈추므로 조리·대기·입장 시계가 모두 흐른다 (F2).
+            // 요리 화면을 연 동안 조리·대기·입장 시계가 모두 멈추고, 닫으면 멈춘 값에서 이어진다 (F2, 2026-12-02 화면 정지).
             Assert.That(UIManager.OpenKitchen(0), Is.True);
             yield return null;
             float wait = visit.WaitSeconds, arrival = s.Guests.Roster.NextArrivalSeconds, cooking = book.Cooking.RemainingSeconds;
             yield return new WaitForSeconds(0.5f);
-            Assert.That(book.Cooking.RemainingSeconds, Is.LessThan(cooking), "재료 선택 중에도 조리는 흐른다");
-            Assert.That(visit.WaitSeconds, Is.GreaterThan(wait), "재료 선택 중에도 대기 시간은 흐른다");
-            Assert.That(s.Guests.Roster.NextArrivalSeconds, Is.LessThan(arrival), "재료 선택 중에도 입장 간격은 흐른다");
+            Assert.That(book.Cooking.RemainingSeconds, Is.EqualTo(cooking), "재료 선택 중 조리 정지");
+            Assert.That(visit.WaitSeconds, Is.EqualTo(wait), "재료 선택 중 대기 정지");
+            Assert.That(s.Guests.Roster.NextArrivalSeconds, Is.EqualTo(arrival), "재료 선택 중 입장 정지");
+            Assert.That(Time.timeScale, Is.EqualTo(1f), "게임 시간 배율은 그대로");
             UIManager.CloseKitchen();
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(book.Cooking.RemainingSeconds, Is.LessThan(cooking), "닫으면 조리가 이어진다");
+            Assert.That(visit.WaitSeconds, Is.GreaterThan(wait), "닫으면 대기가 이어진다");
+            Assert.That(s.Guests.Roster.NextArrivalSeconds, Is.LessThan(arrival), "닫으면 입장 간격이 이어진다");
 
             yield return Press(Key.Escape);
             Assert.That(Time.timeScale, Is.Zero);
@@ -856,9 +861,10 @@ namespace DOB.Tests
         }
 
         [UnityTest]
-        public IEnumerator ServedMoodStopsOnlyForPauseAndRunsBehindTheKitchenScreen()
+        public IEnumerator ServedMoodStopsForPauseAndBehindTheKitchenScreen()
         {
-            // served-mood-timer 명세 (PR #58): 서빙 기쁨 표정은 ESC에서만 멈추고, 요리 화면 뒤에서도 줄어든다. 손님 이동은 화면이 열린 동안 멈춘다.
+            // served-mood-timer 명세 (PR #58): 서빙 기쁨 표정은 ESC에서 멈춘다. 화면 정지(F2, 2026-12-02): 요리 화면 뒤에서도 멈추고 닫으면 이어진다.
+            // 손님 이동은 화면이 열린 동안 멈춘다.
             TestGuestRoster.Use(guests: 2);
             yield return StartFromTitle();
             var s = FindScene();
@@ -883,10 +889,11 @@ namespace DOB.Tests
             Vector3 queuedAt = queued.transform.position, leavingAt = first.transform.position;
             yield return new WaitForSeconds(moodSeconds + 0.5f);
             Assert.That(UIManager.IsKitchenOpen, Is.True, "요리 화면이 열린 채");
-            Assert.That(moods.StateAt(0), Is.Not.EqualTo(GuestMoodState.Served), "요리 화면 뒤에서도 표정 시간이 흐른다");
+            Assert.That(moods.StateAt(0), Is.EqualTo(GuestMoodState.Served), "요리 화면 뒤에서는 표정 시간이 멈춘다");
             Assert.That(Vector3.Distance(queued.transform.position, queuedAt), Is.LessThan(0.01f), "줄 선 손님은 움직이지 않는다");
             Assert.That(Vector3.Distance(first.transform.position, leavingAt), Is.LessThan(0.01f), "떠나는 손님도 움직이지 않는다");
             UIManager.CloseKitchen();
+            yield return Until(() => moods.StateAt(0) != GuestMoodState.Served, "닫으면 표정 시간이 이어진다");
         }
 
         [UnityTest]
@@ -909,12 +916,14 @@ namespace DOB.Tests
                 .Any(b => b.GetComponentsInChildren<TMPro.TMP_Text>().Any(t => t.text.Contains("오늘은 그냥 갈게요"))), "돌려보냄 한마디");
         }
 
-        // guest-waiting: 맞이 대화 중에도 앞 구간이 흐르고, 한도에 닿으면 입력 없이 응대가 닫히고 식당 시점으로 돌아간 뒤 손님이 기분 나쁘게 떠난다.
+        // screen-time-pause (F2, 2026-12-02): 맞이 대화 중에는 대기 시간이 멈춰 한도를 넘겨 열어 두어도 떠나지 않는다(2026-11-27 맞이 중 대기 이탈을 대체).
+        // 「따라오세요」를 고르면 이탈 시계가 0부터 다시 시작하고, 줌아웃이 끝난 뒤부터 흐른다.
         [UnityTest]
-        public IEnumerator AGuestWhoWaitsOutDuringTheGreetingClosesTheDialogueAndLeavesDispleased()
+        public IEnumerator AGuestBeingGreetedNeverWaitsOutAndFollowingRestartsTheLeaveClock()
         {
-            // 둘째 손님은 이 테스트 동안 들어오지 않게 간격을 길게 둔다(한 명이면 이탈 즉시 마감으로 넘어간다).
-            TestGuestRoster.Use(guests: 2, arrivalSeconds: 120f, leaveAfter: 12f);
+            // 둘째 손님은 이 테스트 동안 들어오지 않게 간격을 길게 둔다.
+            const float leaveAfter = 12f;
+            TestGuestRoster.Use(guests: 2, arrivalSeconds: 120f, leaveAfter: leaveAfter);
             yield return StartFromTitle();
             var s = FindScene();
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "첫 손님 줄 섬");
@@ -922,23 +931,20 @@ namespace DOB.Tests
             var visit = s.Guests.Roster.Find(guest.VisitId);
             yield return Greet(s, guest);
             float greetedAt = visit.FrontWaitSeconds;
+            // 맞이를 시작했을 때 남은 대기보다 오래 응대 화면을 열어 둔다.
+            yield return new WaitForSeconds(leaveAfter - greetedAt + 0.5f);
+            Assert.That(visit.End, Is.EqualTo(ServiceVisitEnd.None), "맞이 중에는 떠나지 않는다");
+            Assert.That(visit.FrontWaitSeconds, Is.EqualTo(greetedAt), "맞이 중에는 앞 구간이 멈춘다");
+            Assert.That(s.Hud.Dialogue.BlocksWorldInput, Is.True, "응대 화면이 그대로 열려 있다");
+
+            yield return Click("FollowButton");
+            Assert.That((visit.Followed, visit.WaitSeconds), Is.EqualTo((true, 0f)), "따라오세요에서 이탈 시계가 0부터");
+            Assert.That(s.Service.IsCloseUp, Is.True, "줌아웃 중");
             yield return null;
-            Assert.That(visit.FrontWaitSeconds, Is.GreaterThan(greetedAt), "맞이 중에도 앞 구간이 흐른다");
-
-            yield return Until(() => visit.End == ServiceVisitEnd.WaitedOut, "맞이 중 대기 이탈");
-            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-            Assert.That(s.Hud.Dialogue.BlocksWorldInput, Is.False, "응대 화면이 닫혔다");
-            Assert.That(typeof(FirstGuestService).GetField("observing", flags).GetValue(s.Service), Is.False, "클로즈업 카메라가 꺼졌다");
-            Assert.That(typeof(FirstGuestService).GetField("greeting", flags).GetValue(s.Service), Is.Null);
-            Assert.That(s.Guests.Roster.TryGuide(guest.VisitId), Is.False, "닫힌 뒤 늦은 따라오세요");
-            Assert.That(s.Guests.Roster.TryEnd(guest.VisitId, ServiceVisitEnd.SentHome), Is.False, "닫힌 뒤 늦은 돌려보내기");
-            Assert.That(guest.SeatIndex, Is.EqualTo(-1), "좌석을 잡지 않았다");
-            var moods = UIManager.GuestMoods;
-            Assert.That((moods.StateAt(0), moods.ReactionAt(0)), Is.EqualTo((GuestMoodState.Leaving, TasteReaction.Dislike)));
-
-            var canMove = typeof(FirstGuestService).GetMethod("CanMovePlayer", flags);
-            yield return Until(() => (bool)canMove.Invoke(s.Service, null), "줌아웃 뒤 플레이어 이동 가능");
-            yield return Until(() => !guest.gameObject.activeSelf, "손님이 문으로 나감");
+            Assert.That(visit.WaitSeconds, Is.Zero, "줌아웃이 끝날 때까지는 멈춘다");
+            yield return Until(() => !s.Service.IsCloseUp, "줌아웃 끝");
+            yield return Until(() => visit.WaitSeconds > 0f, "줌아웃 뒤 이탈 시계가 흐른다");
+            Assert.That(visit.End, Is.EqualTo(ServiceVisitEnd.None));
         }
 
         // kitchen-burners: 시작 1칸, 준비 단계에서만 💡 금화 60으로 두 번째 화구를 산다. 산 화구는 수동 저장을 불러와도 남고, 영업에서 두 칸이 된다.

@@ -12,9 +12,14 @@
 //   응대로 바꾸고, 그 얼굴 정면으로 줌인한 뒤 응대를 연다. ③ 그 밖은 주방(MealInteraction)에 맡긴다.
 //   응대가 안내·돌려보냄 없이 닫히면 그 손님을 입구 대기로 되돌리고 전경으로 줌아웃한다. 줌·응대·전환 동안 이동과 E를 잠근다.
 //   (홍준우 2026-11-28 입력 검수) 준비·요리·방명록 화면(UIManager.IsScreenOpen)이 덮고 있어도 이동과 E를 잠근다.
-//   E 안내가 숨은 채 뒤에서 응대·서빙이 실행되지 않게 한다. 손님 걸음·대기 시간은 그대로 흐른다.
+//   E 안내가 숨은 채 뒤에서 응대·서빙이 실행되지 않게 한다. 준비·방명록 화면 뒤에서는 손님 걸음·대기 시간이 그대로 흐른다.
 //   (김언호 2026-11-29, PR #58) 서빙 기쁨 표정 시간은 일시 정지·로딩 검사 바로 뒤에서 줄인다(TickServedMood).
-//   줌·응대·주방 화면이 열려 있어도 줄고, 손님 이동·안내·E만 화면이 열린 동안 멈춘다.
+//   (김언호 제안, 송예찬 확인 2026-12-02, F2) 화면 정지: 응대 클로즈업(IsCloseUp = 줌인 시작 ~ 줌아웃 끝)이나 요리 화면이 열린 동안은
+//   화면 밖 식당이 멈춘다. GameManager가 IsCloseUp·요리 화면으로 영업 시계(입장·대기·조리·방명록 쓰기)를 0으로 만들고,
+//   여기서는 같은 조건으로 표정 시간을 0만큼 줄이고 맞이 중인 손님을 뺀 손님의 애니메이터를 멈춘다(GuestAgent.Animate).
+//   손님 이동·먹는 시간은 원래 화면이 열린 동안 AdvanceGuests 전에 돌아가므로 함께 멈춘다. 닫히면 멈춘 자리에서 이어진다.
+//   맞이 중인 손님의 말하는 자세, 카메라 줌, 응대 화면 조작은 이 정지와 무관하게 움직인다.
+//   맞이 중에는 대기 시간이 흐르지 않으므로 맞이 중 대기 이탈은 일어나지 않는다(2026-11-27 「맞이 대화 중 30초면 떠남」을 대체).
 //   (김언호 2026-11-29, 이슈 #64 2번) GameManager가 준비 단계부터 켜 식당을 걷게 한다. 그날 명단은 영업 단계가 된 뒤 처음 열린다(OpenRosterInService).
 //   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
 //   (이기혁 2026-12-01) 입구 옆 영업 팻말(RestaurantLayout.OpenSign)도 문패와 같은 물건으로 본다. 둘 중 더 가까운 쪽이 대상이고 같은 화면을 연다.
@@ -58,7 +63,7 @@
 //   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(준비 물건 → 좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
 //                        응대·줌·관찰·요리 화면·일시 정지·로딩 중, 아침 보고·데모 엔딩 단계이면 대상이 없다.
 //   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
-//                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
+//                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩·응대 클로즈업·요리 화면 중에 멈춘다),
 //                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음(방명록으로 가는·쓰는 중 포함). 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
 //                        떠날 때 표정은 싫어하는 맛을 먹었으면 싫음, 아니면 그 방문의 입맛 점수(+ 좋음, 0·없음 보통, − 싫음), 돌려보냄·대기 이탈은 싫음(💡).
 //                        퇴장 사유는 명단이 확정한 그 방문의 종료 방식이고, 방문이 없거나 끝나지 않았으면 None.
@@ -171,6 +176,10 @@ namespace DOB.Manager
         public int Day => serviceDay;
         /// <summary>주방 메뉴가 열려 있으면 플레이어와 손님 이동을 멈춘다.</summary>
         public Func<bool> KitchenIsOpen { get; set; }
+        /// <summary>응대 클로즈업 중인지(맞이 줌인 시작부터 줌아웃이 끝날 때까지). GameManager가 영업 시계 정지 사유로 읽는다.</summary>
+        public bool IsCloseUp => observing || zoomTimer > 0f;
+        // 화면 밖 식당이 멈추는 동안(응대 클로즈업·요리 화면).
+        private bool ScreenPaused => IsCloseUp || KitchenIsOpen?.Invoke() == true;
         /// <summary>지금 하루 단계. 준비 물건 E를 고를 때와 식당 입력을 받는 단계인지 볼 때 읽는다. GameManager가 연결하며, 없으면 준비 물건이 없고 입력은 받는다.</summary>
         public Func<DayPhase> CurrentPhase { get; set; }
         /// <summary>방명록 물건 E. GameManager가 하루 진행 화면의 방명록 열기를 연결한다.</summary>
@@ -348,14 +357,15 @@ namespace DOB.Manager
             if (!layout || Time.timeScale <= 0f || SceneLoadService.IsLoading)
                 return;
             // 줌인 · 응대 · 줌아웃 동안 화면 HUD를 숨긴다 (이슈 #76 홍준우 10)
-            UIManager.IsCloseUp = observing || zoomTimer > 0f;
+            UIManager.IsCloseUp = IsCloseUp;
             OpenRosterInService();
-            // 표정 시간은 실제 시간이라 아래의 화면 잠금보다 먼저 줄인다.
-            TickServedMood(Time.deltaTime);
-            // 대화 값은 응대 화면이 열린 동안 켜져야 하므로 화면 잠금보다 먼저 넣는다.
+            bool paused = ScreenPaused;
+            // 표정 시간은 영업 시계처럼 응대·요리 화면 동안 멈춘다. 일시 정지·로딩 검사 뒤라는 순서는 그대로 둔다.
+            TickServedMood(paused ? 0f : Time.deltaTime);
+            // 대화 값은 응대 화면이 열린 동안 켜져야 하므로 화면 잠금보다 먼저 넣는다. 맞이 중인 손님은 응대 화면의 일부라 멈추지 않는다.
             bool talking = greeting && dialogue && dialogue.BlocksWorldInput;
             foreach (var agent in guests.Agents)
-                if (agent) agent.Animate(talking && agent == greeting);
+                if (agent) agent.Animate(talking && agent == greeting, paused && agent != greeting);
             if (zoomTimer > 0f)
             {
                 zoomTimer -= Time.deltaTime;
@@ -698,7 +708,7 @@ namespace DOB.Manager
                 return GuestMoodState.None;
             if (servedMood.ContainsKey(visit.VisitId))
                 return GuestMoodState.Served;
-            // 맞이 중에도 대기 시간은 흐르지만, 응대 화면은 IsScreenOpen에 들지 않아 말풍선이 그 위에 그려지므로 맞이 중에는 띄우지 않는다.
+            // 응대 화면은 IsScreenOpen에 들지 않아 말풍선이 그 위에 그려지므로 맞이 중에는 띄우지 않는다(맞이 중에는 대기 시간도 멈춘다).
             if (visit.Stage == ServiceVisitStage.AtEntrance || visit.Stage == ServiceVisitStage.Guided || visit.Stage == ServiceVisitStage.Seated)
                 return GuestMoodState.Waiting;
             // 맛 소감은 방명록으로 걸어갈 때부터 보인다. 쓰는 동안은 「쓰는 중」, 계단으로 갈 때 다시 맛 소감 (#102 어색한 곳 2)
@@ -825,13 +835,6 @@ namespace DOB.Manager
                 return;
             }
             notice = end == ServiceVisitEnd.SentHome ? "손님을 돌려보냈어요." : "기다리다 지친 손님이 떠났어요.";
-            // 맞이 대화 중 대기 한도에 닿으면 플레이어 입력 없이 응대를 닫고 식당 시점으로 돌린다. 방문이 이미 끝나 응대 닫기의 맞이 취소는 거절된다.
-            if (end == ServiceVisitEnd.WaitedOut && greeting && greeting.VisitId == visitId)
-            {
-                dialogue.CancelDialogue();
-                RestoreCamera();
-                greeting = null;
-            }
             var agent = guests.Find(visitId);
             if (!agent || agent.Move >= GuestAgent.Movement.ToExit)
                 return;

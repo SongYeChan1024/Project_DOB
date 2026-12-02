@@ -21,8 +21,10 @@
 //   ShowCooking(i, 상태, 진행도) — 주방이 조리 시계를 흘릴 때마다 화구마다 부른다. 지난 상태와 비교해
 //             빈 → 조리 중: 불 켜기·냄비 시작, 조리 중: 진행도 전달, → 완성: 완성 연출 한 번, → 빈(접시 들기·취소): 불 끄기·냄비 멈춤.
 //             불러오기로 복원된 칸은 첫 호출이 빈 → 조리 중(또는 완성)이 되어 지금 진행도부터 보인다.
-//             shortcut: 연출 컴포넌트(이기혁)의 driveWithGameTime은 켠 채 둔다. 흔들림·불빛은 게임 시간(ESC에서 0)으로 흐르고
-//             진행도는 조리 시계 값을 매번 넣으므로 ESC에서 함께 멈춘다. 전환 중 정지까지 맞춰야 하면 공개 설정을 받아 Tick으로 바꾼다.
+//   (김언호 2026-12-02, F2 화면 정지) 연출 시간은 조리 시계로 돌린다. 연결할 때 불·냄비 컴포넌트를 꺼(enabled = false) 게임 시간으로 도는
+//             Update를 막고(driveWithGameTime은 비공개 설정이라 이기혁 파일을 고치지 않는 방법), 그 아래 입자(ParticleSystem)를 모아 둔다.
+//             TickBurnerEffects(Δ) — GameManager가 매 프레임 영업 시계와 같은 Δ로 부른다. Δ가 0(ESC·전환·응대·요리 화면)이면 입자를 Pause하고
+//             불·냄비를 진행하지 않는다. Δ가 있으면 Pause한 입자를 다시 Play하고 불·냄비 Tick(Δ).
 using System.Collections.Generic;
 using DOB.Define;
 using DOB.Systems;
@@ -43,6 +45,8 @@ namespace DOB.Manager
         private RestaurantLayout restaurant;
         private StoveFire[] fires = new StoveFire[0];
         private CookingPotRattle[] pots = new CookingPotRattle[0];
+        // 화구 외형 아래 입자(불빛·김). 영업 시계가 멈추면 함께 멈춘다.
+        private ParticleSystem[] particles = new ParticleSystem[0];
         // 화구마다 마지막으로 연출에 넣은 상태·진행도. 상태가 바뀔 때만 시작·완성·정지를 부른다.
         private BurnerState[] shownStates = new BurnerState[0];
         private float[] shownProgress = new float[0];
@@ -91,12 +95,18 @@ namespace DOB.Manager
             pots = new CookingPotRattle[count];
             shownStates = new BurnerState[count];
             shownProgress = new float[count];
+            var found = new List<ParticleSystem>();
             for (int i = 0; i < count; i++)
             {
                 var visual = layout.BurnerVisual(i);
                 fires[i] = visual ? visual.GetComponentInChildren<StoveFire>(true) : null;
                 pots[i] = visual ? visual.GetComponentInChildren<CookingPotRattle>(true) : null;
+                // 스스로 게임 시간으로 돌지 않게 끄고 TickBurnerEffects로 돌린다. 꺼도 Tick·Ignite 같은 공개 호출은 그대로 된다.
+                if (fires[i]) fires[i].enabled = false;
+                if (pots[i]) pots[i].enabled = false;
+                if (visual) found.AddRange(visual.GetComponentsInChildren<ParticleSystem>(true));
             }
+            particles = found.ToArray();
             warnedMissingBurner = false;
             ShowBurners();
         }
@@ -149,6 +159,25 @@ namespace DOB.Manager
                 return;
             if (fire) fire.SetProgress(shown);
             if (pot) pot.SetProgress(shown);
+        }
+
+        /// <summary>화구 불·냄비 연출을 영업 시계 Δ(초)만큼 진행한다. 0이면 입자까지 멈춘다. GameManager가 매 프레임 부른다.</summary>
+        public void TickBurnerEffects(float deltaSeconds)
+        {
+            bool stopped = deltaSeconds <= 0f;
+            foreach (var particle in particles)
+            {
+                if (!particle) continue;
+                if (stopped && particle.isPlaying) particle.Pause(false);
+                else if (!stopped && particle.isPaused) particle.Play(false);
+            }
+            // StoveFire.Tick은 방출량이 있으면 멈춘 입자를 Play하므로 멈춘 동안은 부르지 않는다.
+            if (stopped)
+                return;
+            foreach (var fire in fires)
+                if (fire) fire.Tick(deltaSeconds);
+            foreach (var pot in pots)
+                if (pot) pot.Tick(deltaSeconds);
         }
 
         /// <summary>화구 i에 마지막으로 보인 연출 상태와 진행도(시험·화면 확인용).</summary>
