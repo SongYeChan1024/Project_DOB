@@ -184,7 +184,8 @@ namespace DOB.Systems
             return true;
         }
 
-        /// <summary>입구에서 기다리던 방문의 응대를 연다. 응대 중에도 앞 구간 대기 시간은 흐른다.</summary>
+        /// <summary>입구에서 기다리던 방문의 응대를 연다. Tick을 받으면 응대 중에도 앞 구간 대기 시간이 흐른다
+        /// (본영업에서는 응대 클로즈업 동안 GameManager가 Tick에 0을 넘겨 멈춘다, F2).</summary>
         public bool TryBeginGreeting(string visitId) => Move(visitId, ServiceVisitStage.AtEntrance, ServiceVisitStage.Greeting);
 
         /// <summary>안내·돌려보냄 없이 응대를 닫으면 입구 대기로 돌아간다.</summary>

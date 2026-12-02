@@ -5,7 +5,8 @@
 // (김언호 2026-11-29, 이슈 #64 6번)
 //   SitAt(좌석) — 의자 반대 방향(카메라 쪽)을 보게 돌리고, 좌석 위치에서 외형별 보정만큼 위·앞(바라보는 쪽)으로 옮긴 뒤 Seated.
 //     보정은 손님 프리팹의 이 컴포넌트 칸(외형 설정, 기획 수치 아님)이고 프리팹에 이 컴포넌트가 없으면 0이다.
-//   Animate(대화 중) — 애니메이터에 Seated = 착석 상태, Talking = 응대 화면이 이 손님을 다루는 중을 넣는다. 파라미터가 없으면 건너뛴다.
+//   Animate(대화 중, 멈춤) — 애니메이터에 Seated = 착석 상태, Talking = 응대 화면이 이 손님을 다루는 중을 넣는다. 파라미터가 없으면 건너뛴다.
+//   (김언호 2026-12-02, F2 화면 정지) 멈춤이면 애니메이터 속도를 0으로 하고 값은 그대로 둔다(풀린 순간 걷던 동작에서 이어지게). 풀리면 속도 1.
 // (이기혁 2026-11-30) 걷기 모션: 애니메이터 Locomotion은 Speed(0 = 서기, 1 = 걷기)로 섞는데 손님은 Speed를 넣지 않아 걸어도 서 있는 자세였다.
 //   WalkTo — 이번 호출에서 실제로 움직인 수평 거리 / (걷기 속도 × dt)를 0~1로 기억한다. dt가 0이면 0.
 //   Animate — 기억한 비율을 Speed로 넣고 0으로 되돌린다. 그 사이 WalkTo가 없으면(줄 끝 도착·따라가기 거리 안·화면 정지) 다음 Speed는 0.
@@ -260,9 +261,16 @@ namespace DOB.Manager
             return false;
         }
 
-        /// <summary>걷기·착석·대화 상태를 애니메이터에 넣는다. talking은 응대 화면이 이 손님을 다루는 중인지. 매 프레임 한 번 부른다.</summary>
-        internal void Animate(bool talking)
+        /// <summary>걷기·착석·대화 상태를 애니메이터에 넣는다. talking은 응대 화면이 이 손님을 다루는 중인지,
+        /// frozen은 응대·요리 화면이 열려 화면 밖 식당이 멈춘 동안인지. 매 프레임 한 번 부른다.</summary>
+        internal void Animate(bool talking, bool frozen = false)
         {
+            var animator = pose?.Animator;
+            if (animator)
+                animator.speed = frozen ? 0f : 1f;
+            // 멈춘 동안은 값을 바꾸지 않아 풀린 순간 멈춘 동작(걷기 포함)에서 이어진다.
+            if (frozen)
+                return;
             pose?.Set(SpeedId, walkRatio);
             pose?.Set(WalkRateId, WalkRate());
             walkRatio = 0f;

@@ -37,7 +37,8 @@
 // 호출   : KitchenPresenter
 // 상태   : 등록된 요리 화면 Presenter 하나.
 // [열기]      등록된 화면이 없으면 경고하고 false → 있으면 그 화구의 요리 화면을 연다
-// [열림 여부] 재료 고르는 중에는 손님 대기 시간을 멈춘다(기획 4-1). 손님 쪽이 IsKitchenOpen을 읽는다
+// [열림 여부] 요리 화면이 열린 동안 영업 시계(입장·대기·조리·방명록 쓰기)와 화면 밖 손님·화구 연출이 멈춘다(F2, 송예찬 확인 2026-12-02).
+//             GameManager가 정지 사유로, 손님 쪽이 이동·표정·애니메이터 정지로 IsKitchenOpen을 읽는다. Time.timeScale은 바꾸지 않는다
 // [실제 주문] 주방(FirstGuestKitchen)이 ConnectKitchenOrders로 IKitchenOrders를 붙이면 요리 화면이 그 주문을 읽는다. 없으면 더미
 // [손님 말풍선] 손님 쪽이 ConnectGuestMoods로 IGuestMoods를 붙이면 손님 머리 위에 기다림 원 · 불평 · 기쁨 · 퇴장 표정이 뜬다
 // [화구 표시] 주방이 ConnectKitchenBurners로 IKitchenBurners를 붙이면 조리 중인 화구 위에 요리 그림 · 남은 초가 뜬다

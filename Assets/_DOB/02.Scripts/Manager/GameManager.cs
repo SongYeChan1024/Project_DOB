@@ -45,8 +45,10 @@
 //              (김언호 2026-12-01, 이슈 #82 PR 5) 글 등록 → 방문 종료 순서를 지켜 파견 알림 때 글이 이미 있게 한다. 손님은 방명록 차례를 거쳐 계단으로 간다.
 //   방명록 작성 연결 — 하루를 열 때 응대의 작성 시작 요청을 그날 방명록의 StartWriting에, 방명록의 완성 알림을 응대의 FinishWriting에 잇는다.
 //              꺼질 때 응대를 끈 뒤 같은 방명록에서 푼다(끄는 동안 남은 손님의 작성 시작 요청이 닿도록).
-//   Update   — 일시 정지·전환으로 정지 사유를 갱신한다. 응대·수첩·재료 선택은 정지 사유가 아니다(F2 노션 확정: ESC만 정지).
+//   Update   — 일시 정지·전환·응대 클로즈업(FirstGuestService.IsCloseUp: 맞이 줌인 시작 ~ 줌아웃 끝)·요리 화면(UIManager.IsKitchenOpen)으로
+//              정지 사유를 갱신한다(김언호 제안, 송예찬 확인 2026-12-02, F2). 수첩·준비 화면·방명록 책은 정지 사유가 아니다. Time.timeScale은 건드리지 않는다.
 //              같은 Δ(사유가 하나라도 있으면 0)로 방명록 작성·조리 시간과, 영업 중이면 명단의 입장·대기를 흘린다.
+//              화구 불·냄비 연출도 같은 Δ로 돌린다(KitchenManager.TickBurnerEffects).
 //              💡 영업 시간 제한은 없다.
 //              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되고 마지막 손님이 계단·문 밖으로 나가면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
 //              (김언호 2026-11-30) 마감 확인 버튼은 쓰지 않는다. 마감 단계에 플레이어가 방명록을 E로 열어 보고 닫으면 Settle로 하루를 마무리한다.
@@ -632,8 +634,10 @@ namespace DOB.Manager
             }
             pauses.Set(ServicePauseReason.PauseMenu, BasementPauseMenu.IsPaused);
             pauses.Set(ServicePauseReason.Transition, BasementComposition.IsEntering || SceneLoadService.IsLoading);
+            pauses.Set(ServicePauseReason.Greeting, service.IsCloseUp);
+            pauses.Set(ServicePauseReason.Kitchen, UIManager.IsKitchenOpen);
             bool paused = pauses.IsStopped;
-            // 응대·수첩·재료 선택 중에도 입장·대기·조리·방명록 작성은 흐른다. 일시 정지·전환에만 모두 멈춘다 (F2 노션 확정).
+            // 수첩·준비 화면 중에는 입장·대기·조리·방명록 작성이 흐른다. 일시 정지·전환·응대·요리 화면에는 모두 멈춘다 (F2).
             float clock = paused ? 0f : Time.deltaTime;
             relationship.Tick(clock);
             if (cycle.Phase == DayPhase.Service)
@@ -641,6 +645,7 @@ namespace DOB.Manager
                 kitchen.Tick(clock);
                 guests.Tick(clock);
             }
+            kitchenManager.TickBurnerEffects(clock);
 
             // 마지막 방문이 끝난 순간 한 번 마감·정산한다.
             if (cycle.Phase == DayPhase.Service && cycle.TrySettle(AllVisitsEnded, out _))
