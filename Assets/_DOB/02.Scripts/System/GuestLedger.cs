@@ -3,7 +3,7 @@
 // 호출자 : RelationshipManager (일차 시작 때 저장된 명부로 생성, 마감 정산 때 SettleDay, 조회 전달)
 // 상태   : 등록 순서의 손님 기록(신원·누적 호감·영구 거절·복귀 일차·방문 수), 마지막으로 정산한 일차
 // 의사코드:
-//   생성       — 저장된 기록을 받는다. 손님 ID가 비었거나 겹치면 예외. 입맛 기준이 있으면 입맛이 없는 기록을 TasteDraw로 채운다.
+//   생성       — 저장된 기록을 받는다. 손님 ID가 비었거나 겹치면 예외. 입맛 기준이 있으면 입맛·싫어하는 맛이 없는 기록을 TasteDraw로 채운다.
 //   Find       — 손님 ID로 기록을 찾는다. 없으면 null. 상태를 바꾸지 않는다.
 //   EligibleOn — 그 일차에 올 수 있는 손님(영구 거절 아님 + 복귀 일차 ≤ 일차)을 등록 순서로 돌려준다. 상태를 바꾸지 않는다.
 //   SettleDay  — 그 일차를 이미 정산했으면 아무것도 바꾸지 않고 false.
@@ -33,7 +33,7 @@ namespace DOB.Systems
         private int settledDay;
 
         /// <summary>저장된 명부로 연다. 손님 ID가 비었거나 겹치면 ArgumentException.</summary>
-        /// <param name="tasteRules">입맛 기준. 있으면 입맛이 없는 이전 저장의 손님에게 입맛 태그를 정해 둔다.</param>
+        /// <param name="tasteRules">입맛 기준. 있으면 입맛·싫어하는 맛이 없는 이전 저장의 손님에게 정해 둔다.</param>
         public GuestLedger(IEnumerable<GuestRecord> saved = null, TasteRules tasteRules = null)
         {
             if (saved == null)

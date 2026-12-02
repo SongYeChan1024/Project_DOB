@@ -67,7 +67,7 @@ namespace DOB.Systems
                 while (!ids.Add(id))
                     id = NewId(random);
                 var guest = pool.DrawIdentity(id, day, random, names);
-                // 입맛은 손님 ID로 정해 신원과 함께 고정한다. 그날 난수를 쓰지 않아 다른 추첨 순서에 영향을 주지 않는다.
+                // 입맛·싫어하는 맛은 손님 ID로 정해 신원과 함께 고정한다. 그날 난수를 쓰지 않아 다른 추첨 순서에 영향을 주지 않는다.
                 roster.Add(tasteRules ? TasteDraw.Fill(tasteRules, guest) : guest);
                 names.Add(guest.Name);
             }

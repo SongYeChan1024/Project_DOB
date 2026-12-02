@@ -836,7 +836,11 @@ namespace DOB.Tests
             yield return Until(() => moods.StateAt(0) != GuestMoodState.Served, "기쁨 표정 시간이 지남");
             Assert.That(moods.StateAt(0), Is.EqualTo(GuestMoodState.Leaving).Or.EqualTo(GuestMoodState.None));
             int taste = s.Guests.Roster.Find(first.VisitId).TasteScore ?? 0;
-            Assert.That(moods.ReactionAt(0), Is.EqualTo(taste > 0 ? TasteReaction.Like : taste < 0 ? TasteReaction.Dislike : TasteReaction.Neutral));
+            // 싫어하는 맛이 마늘 구운 빵에 들었으면 입맛 점수와 관계없이 싫음이다(disliked-taste). 무작위 손님이라 둘 다 나올 수 있다.
+            bool disliked = s.Guests.DislikesOf(s.Guests.Roster.Find(first.VisitId).GuestId)
+                .Intersect(TasteJudge.DishFlavors(Resources.Load<TasteRules>(TasteRules.ResourceName), "구운 빵", new[] { "마늘" })).Any();
+            Assert.That(moods.ReactionAt(0), Is.EqualTo(disliked ? TasteReaction.Dislike
+                : taste > 0 ? TasteReaction.Like : taste < 0 ? TasteReaction.Dislike : TasteReaction.Neutral));
 
             yield return LoadTitle();
             Assert.That(new object[] { UIManager.ServiceStatus, UIManager.KitchenBurners, UIManager.KitchenOrders, UIManager.GuestMoods, UIManager.InteractionPrompt },
