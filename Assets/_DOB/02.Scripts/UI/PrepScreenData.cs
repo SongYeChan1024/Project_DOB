@@ -35,6 +35,8 @@ namespace DOB.UI
         public int gold;
         /// <summary>오늘의 소식 한 줄 (이변). 없으면 비움.</summary>
         public string news;
+        /// <summary>오늘의 소식이 올리는 위험 이름 (예: 독). 문패 소식 띠의 색 · 아이콘. 없으면 비움.</summary>
+        public string newsRisk;
 
         public SpiceItemData[] spices = Array.Empty<SpiceItemData>();
 

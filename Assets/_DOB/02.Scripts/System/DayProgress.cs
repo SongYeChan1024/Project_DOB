@@ -9,6 +9,8 @@
 //   양념 id·개수가 칸 수 안인지는 기준을 아는 FirstServiceSaveData가 본다.
 // 스키마 13부터 누른 시점의 가진 좌석 수(seats)·소품(props)을 담는다 (김언호 2026-12-02, #95). 화구 수와 같은 방식이다.
 //   없으면 null로 읽고, 불러오는 쪽은 일차 시작 칸의 좌석·소품을 그대로 쓴다. 일차 시작 칸과의 관계·최대·소품 id는 FirstServiceSaveData가 본다.
+// 스키마 14부터 방문마다 서빙한 접시에 싫어하는 맛이 들었는지(disliked)를 담는다 (김언호 2026-12-02, disliked-taste). 퇴장 표정에 쓴다.
+//   스키마 13 이하 방문은 거짓으로 읽는다(그날 이미 서빙한 방문의 표정이 불러온 뒤 달라질 수 있다 — 감수).
 // 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 화덕 ≥ 0·칸 수 ≥ 1, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
 //           영업 단계면 명단이 있고, 방문 ID가 겹치지 않으며 대기·남은 시간이 0 이상, 주문·방명록·결과의 방문 ID가 모두 명단에 있어야 한다.
 using System;
@@ -36,7 +38,11 @@ namespace DOB.Systems
         [DataMember(Name = "tasteScore")] public int? TasteScore { get; private set; }
         /// <summary>앉은 좌석 번호. 앉지 않았으면 -1.</summary>
         [DataMember(Name = "seat")] public int Seat { get; private set; }
+        // 스키마 13 이하 저장에는 없어서 null로 읽힌다.
+        [DataMember(Name = "disliked")] private bool? disliked;
 
+        /// <summary>서빙한 접시에 손님이 싫어하는 맛이 들었는지. 스키마 13 이하면 거짓.</summary>
+        public bool AteDisliked => disliked ?? false;
         public ServiceVisitStage Stage => (ServiceVisitStage)stage;
         public ServiceVisitEnd End => (ServiceVisitEnd)end;
         // 이전 스키마는 「따라오세요」를 몰랐으므로 착석·서빙 단계였던 방문만 뒤 구간을 센 것으로 본다.
@@ -49,8 +55,9 @@ namespace DOB.Systems
         public float BackWaitSeconds => backWaitSeconds ?? (LegacyFollowed ? legacyWaitSeconds : 0f);
 
         public VisitProgress(string visitId, string guestId, ServiceVisitStage stage, ServiceVisitEnd end,
-            float frontWaitSeconds, float backWaitSeconds, bool followed, int? waitScore, int? tasteScore, int seat)
+            float frontWaitSeconds, float backWaitSeconds, bool followed, int? waitScore, int? tasteScore, int seat, bool ateDisliked = false)
         {
+            disliked = ateDisliked;
             VisitId = visitId;
             GuestId = guestId;
             this.stage = (int)stage;

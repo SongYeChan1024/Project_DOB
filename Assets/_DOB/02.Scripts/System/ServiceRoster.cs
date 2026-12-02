@@ -13,7 +13,7 @@
 //             주입받은 난수로 최소~최대 사이에서 뽑는다. 줄이 차 있으면 자리가 날 때까지 기다린다.
 //   단계 요청 — 방문 ID로 입구 대기 → 응대 → 안내 → 착석 → 서빙됨 순서만 허용한다. 응대를 닫으면 입구 대기로 돌아가고 앞 구간은 이어진다.
 //             안내(「따라오세요」)가 받아들여지면 앞 구간을 그 값으로 고정하고 뒤 구간을 0부터 센다.
-//             서빙할 때 대기 점수와 호출자가 정한 입맛 점수를 한 번 기록한다(WaitScoreNow와 같은 계산).
+//             서빙할 때 대기 점수와 호출자가 정한 입맛 점수·싫어하는 맛을 먹었는지를 한 번 기록한다(WaitScoreNow와 같은 계산).
 //   조회 — WaitScoreNow: 지금 서빙하면 받을 대기 점수 = 반올림((앞 구간 점수 + 뒤 구간 점수) ÷ 2), 구간 점수 = max(0, 시작 − floor(구간/간격)).
 //          앞 구간 중이면 뒤 구간은 0초로 본다. PatienceLeft: 대기 이탈까지 남은 시간 max(0, 한도 − 지금 구간). 상태를 바꾸지 않는다.
 //   TryEnd — 파견은 서빙된 방문, 돌려보냄은 응대 중인 방문, 대기 이탈은 서빙 전(입구 대기·맞이·안내·착석) 방문만 한 번 끝낸다.
@@ -54,6 +54,8 @@ namespace DOB.Systems
         public int? WaitScore { get; internal set; }
         /// <summary>서빙 시점에 확정한 입맛 점수(−2·0·+2). 서빙 전·서빙 없이 끝난 방문은 null.</summary>
         public int? TasteScore { get; internal set; }
+        /// <summary>서빙한 접시에 손님이 싫어하는 맛이 들었는지. 퇴장 표정에 쓴다. 서빙 전·서빙 없이 끝난 방문은 거짓.</summary>
+        public bool AteDisliked { get; internal set; }
     }
 
     /// <summary>하루 영업의 방문 명단. 일차마다 새로 만든다.</summary>
@@ -173,6 +175,7 @@ namespace DOB.Systems
                 visit.Followed = !interrupted && saved.Followed;
                 visit.WaitScore = saved.WaitScore;
                 visit.TasteScore = saved.TasteScore;
+                visit.AteDisliked = saved.AteDisliked;
                 if (saved.End == ServiceVisitEnd.Dispatched)
                     servedGuests.Add(visit.GuestId);
             }
@@ -203,13 +206,15 @@ namespace DOB.Systems
 
         /// <summary>착석한 방문에 서빙했다. 대기 시간을 멈추고 그 시점의 대기 점수와 입맛 점수를 기록한다.</summary>
         /// <param name="tasteScore">TasteJudge가 정한 입맛 점수. 모르면 null(정산에서 0).</param>
-        public bool TryServe(string visitId, int? tasteScore = null)
+        /// <param name="ateDisliked">접시에 손님이 싫어하는 맛이 들었는지.</param>
+        public bool TryServe(string visitId, int? tasteScore = null, bool ateDisliked = false)
         {
             if (!Move(visitId, ServiceVisitStage.Seated, ServiceVisitStage.Served))
                 return false;
             var visit = Find(visitId);
             visit.WaitScore = WaitScoreNow(visit);
             visit.TasteScore = tasteScore;
+            visit.AteDisliked = ateDisliked;
             return true;
         }
 

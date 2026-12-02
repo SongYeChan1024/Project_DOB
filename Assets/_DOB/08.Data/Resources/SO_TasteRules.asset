@@ -26,6 +26,7 @@ MonoBehaviour:
   - 바삭
   - 상큼
   - 알싸
+  dislikeCount: 1
   races:
   - race: 인간
     signature: 

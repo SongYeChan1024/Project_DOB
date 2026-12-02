@@ -14,27 +14,46 @@ MonoBehaviour:
   m_EditorClassIdentifier: DOB.Define::DOB.Define.SoundCatalog
   cues:
   - cue: 0
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: f79ecedd5b23a9942849e3f59f6397b4, type: 3}
     volume: 1
   - cue: 1
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 6636ff6e26059b3498a094c16207be91, type: 3}
     volume: 1
   - cue: 2
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b36870c1b63f902489097b9939bae36e, type: 3}
     volume: 1
   - cue: 3
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b1ae625e80c70f24da829804d93b92be, type: 3}
     volume: 1
   - cue: 4
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 96a2fa6a21d805341a6b4f1ff06660ae, type: 3}
+    volume: 1
+  - cue: 5
+    clip: {fileID: 8300000, guid: bbfaee6776e320247bf10ef3eb18cddc, type: 3}
     volume: 1
   tracks:
   - id: Title
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: debb25002c59429e9bc0244f3c555f3f, type: 3}
     scenes:
     - Title
+    phases:
+  - id: ReturnReport
+    clip: {fileID: 8300000, guid: a229e470950fa6b4db295e3e4870eaae, type: 3}
+    scenes: []
+    phases: 00000000
+  - id: Preparation
+    clip: {fileID: 8300000, guid: 508d451524d53e446a79ff98bf46d37f, type: 3}
+    scenes: []
+    phases: 01000000
   - id: Service
-    clip: {fileID: 0}
-    scenes:
-    - Basement
+    clip: {fileID: 8300000, guid: f92597d48f9f5434eac31e09f3d581c2, type: 3}
+    scenes: []
+    phases: 02000000
+  - id: Close
+    clip: {fileID: 8300000, guid: b00140150fed28f45960a144f430d3d9, type: 3}
+    scenes: []
+    phases: 03000000
   pauseBgmScale: 0.4
+  stampBgmScale: 0.56
+  stampHoldSeconds: 0.14
+  stampReleaseSeconds: 0.24

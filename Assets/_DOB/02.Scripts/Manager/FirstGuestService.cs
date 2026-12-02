@@ -60,7 +60,7 @@
 //   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
 //                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
 //                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음(방명록으로 가는·쓰는 중 포함). 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
-//                        떠날 때 표정은 그 방문의 입맛 점수(+ 좋음, 0·없음 보통, − 싫음), 돌려보냄·대기 이탈은 싫음(💡).
+//                        떠날 때 표정은 싫어하는 맛을 먹었으면 싫음, 아니면 그 방문의 입맛 점수(+ 좋음, 0·없음 보통, − 싫음), 돌려보냄·대기 이탈은 싫음(💡).
 //                        퇴장 사유는 명단이 확정한 그 방문의 종료 방식이고, 방문이 없거나 끝나지 않았으면 None.
 using System;
 using DOB.Define;
@@ -716,6 +716,9 @@ namespace DOB.Manager
             if (visit == null || visit.End == ServiceVisitEnd.None)
                 return TasteReaction.Neutral;
             if (visit.End != ServiceVisitEnd.Dispatched)
+                return TasteReaction.Dislike;
+            // 싫어하는 맛을 먹었으면 입맛 점수와 관계없이 싫음(disliked-taste).
+            if (visit.AteDisliked)
                 return TasteReaction.Dislike;
             int taste = visit.TasteScore ?? 0;
             return taste > 0 ? TasteReaction.Like : taste < 0 ? TasteReaction.Dislike : TasteReaction.Neutral;

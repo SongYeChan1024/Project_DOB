@@ -174,6 +174,40 @@ namespace DOB.Tests
         }
 
         [UnityTest]
+        public IEnumerator CancellingTheFinalSealBeforeItLandsKeepsItSilent()
+        {
+            // 의사코드: 실제 결재란을 누른 직후 보고를 다시 열어 날인 연출을 중단하고, 새 화면에 예약된 소리가 넘어오지 않는지 본다.
+            BeginDayWithTwoSuccesses();
+            var morning = new MorningReportData(2, 50, 0);
+            view.Show(morning);
+            var buttons = screen.GetComponentsInChildren<Button>(true);
+            buttons.Single(button => button.name == "OpenSettlement").onClick.Invoke();
+            var sign = buttons.Single(button => button.name == "ConfirmMorningReport");
+            var seal = sign.transform.Find("Seal");
+            int sounds = 0;
+            void CountStamp(SoundCue cue)
+            {
+                if (cue == SoundCue.ReportStamped) sounds++;
+            }
+            SoundManager.Played += CountStamp;
+            try
+            {
+                sign.onClick.Invoke();
+                Assert.That(seal.gameObject.activeInHierarchy, Is.True);
+                Assert.That(seal.localScale.x, Is.GreaterThan(1f), "도장이 보이지만 아직 착지 전이다");
+                view.Show(morning);
+                Assert.That(seal.gameObject.activeInHierarchy, Is.False);
+                for (float elapsed = 0f; elapsed < 0.8f; elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
+                    yield return null;
+                Assert.That(sounds, Is.Zero, "중단된 결재와 이미 확인한 첫 장을 다시 그리는 동안에는 무음");
+            }
+            finally
+            {
+                SoundManager.Played -= CountStamp;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator WithoutTheDayConnectionTheReportLeavesReportsUnconfirmed()
         {
             BeginDayWithTwoSuccesses();

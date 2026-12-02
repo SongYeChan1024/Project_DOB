@@ -47,6 +47,11 @@
 //                    진행 소품에 빈·겹치는·기준에 없는 id가 있거나 일차 시작 소품이 진행 소품에 빠져 있으면 유효하지 않다.
 //                    좌석 기준을 읽지 못하면 최대·소품 id는 보지 않는다. 일차 시작 칸의 검증·보정(SeatUpgrades)은 바꾸지 않는다.
 //   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 13 저장을 유효하지 않은 저장으로 본다.
+// 스키마 14에서 손님 명부 줄에 싫어하는 맛(dislikes)을, 수동 저장 진행의 방문에 싫어하는 맛을 먹었는지(disliked)를 더했다 (김언호 2026-12-02, disliked-taste).
+//   의사코드: 쓰기 — 칸을 받은 그대로 쓴다.
+//             읽기 — 스키마 13 이하 명부 손님은 싫어하는 맛 없음(null → GuestLedger가 TasteDraw로 같은 규칙에 따라 채운다), 방문은 먹지 않음(거짓).
+//                    옛 파일은 다시 쓰지 않는다. 검증에 더하는 것은 없다.
+//   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 14 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -88,7 +93,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 13;
+        public const int CurrentSchemaVersion = 14;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.

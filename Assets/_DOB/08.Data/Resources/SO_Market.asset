@@ -61,5 +61,6 @@ MonoBehaviour:
   - 심연 진주
   baseTasteScore: 2
   maxTasteBonus: 2
+  dislikePenalty: 2
   priceBaseRate: 0.6
   priceTasteRate: 0.2
