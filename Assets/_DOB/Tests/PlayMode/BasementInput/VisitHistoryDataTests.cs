@@ -128,6 +128,32 @@ namespace DOB.Tests
         }
 
         [Test]
+        public void NotesChangedDuringClosingRewriteTheSettledAutosaveWithTheSameDayData()
+        {
+            var host = new GameObject("SaveManagerTest");
+            try
+            {
+                var saves = host.AddComponent<SaveManager>();
+                saves.Begin(store);
+                var settled = saves.Settle(true, 1, 70, Garlic(2), null, null, null, 0, null, 1234, null,
+                    tasteNotes: new[] { new TasteNote("g1", new[] { "고소" }) });
+                string path = Path.Combine(directory, "autosave.json");
+                byte[] before = File.ReadAllBytes(path);
+
+                Assert.That(saves.UpdateTasteNotes(new[] { new TasteNote("g1", new[] { "고소" }) }), Is.SameAs(settled), "같은 메모면 다시 쓰지 않는다");
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(before));
+
+                var updated = saves.UpdateTasteNotes(new[] { new TasteNote("g1", new[] { "고소", "진한" }) });
+                Assert.That(saves.Settled, Is.SameAs(updated), "다음 일차로 넘길 결과도 바뀐다");
+                Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Auto, out var auto), Is.True);
+                Assert.That((auto.Day, auto.Gold, auto.DaySeed, auto.GarlicStock), Is.EqualTo((2, 70, (int?)1234, 2)), "정산 값은 그대로");
+                Assert.That(auto.TasteNotes.Single().Tastes, Is.EqualTo(new[] { "고소", "진한" }), "마감 중 바꾼 메모가 자동 저장에 실린다");
+                Assert.That(saves.UpdateTasteNotes(null).TasteNotes, Is.Empty, "모두 지우면 빈 메모로 다시 쓴다");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        [Test]
         public void BeginDayOpensSavedNotesAndANewGameOrPracticeStartsEmpty()
         {
             var host = new GameObject("RelationshipTest");

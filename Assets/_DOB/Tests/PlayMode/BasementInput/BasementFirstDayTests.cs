@@ -338,11 +338,11 @@ namespace DOB.Tests
             var markers = view.GetComponentsInChildren<ClueTooltip>();
             Assert.That(clues.Length, Is.EqualTo(4));
             Assert.That(markers.Length, Is.EqualTo(clues.Length));
-            // 성표부터 보면 독은 미확인에서 확인된 0으로 바뀐다.
+            // 성표만 발견하면 표시할 독 위험은 0이고, 수첩에는 확인된 보호 보정 -1을 적는다.
             int priest = Array.FindIndex(clues, c => c.Condition == DialogueCondition.Job);
             yield return ClickClue(markers[priest]);
             Assert.That(visit.NotebookRisk("독"), Is.EqualTo(0));
-            Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(t => t.text == "독 0"), Is.True);
+            Assert.That(view.GetComponentsInChildren<TMP_Text>().Select(t => t.text), Does.Contain("독 보정 -1"));
             foreach (int i in Enumerable.Range(0, clues.Length).Where(i => i != priest))
                 yield return ClickClue(markers[i]);
             Assert.That(clues.All(c => visit.IsDiscovered(c.Key)), Is.True);
