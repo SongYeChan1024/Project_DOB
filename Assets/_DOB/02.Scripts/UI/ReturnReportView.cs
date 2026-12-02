@@ -121,26 +121,15 @@ namespace DOB.UI
         [SerializeField] private RectTransform settlementPaper;
         [SerializeField] private TMP_Text settleTitle;
         [SerializeField] private TMP_Text settleSummary;
-        /// <summary>「어젯밤 손님들」 장부 줄을 쌓을 곳과 한 줄 견본. 탐험 등급(대성공 · 성공 …)은 아침 귀환 보고 도장에서만 보인다.
-        /// 견본 자식: FaceRing(Image) · FaceRing/Mask/Face(Image) · Name · Sub · Axes/AxisTemplate(Icon · Text) · Loot/LootTemplate(Icon · Count) · LootEmpty · Affection</summary>
+        /// <summary>「어젯밤 손님들」 장부 줄을 쌓을 곳과 한 줄 견본. 정산 창은 영업 중에 본 것만 (등급 · 위험 · 재료는 아침 귀환 보고에서만).
+        /// 견본 자식: FaceRing(Image) · FaceRing/Mask/Face(Image) · Name · Sub · Dish(Icon · Text) · Wait · Taste · Affection</summary>
         [SerializeField] private RectTransform ledgerRows;
         [SerializeField] private GameObject ledgerRowTemplate;
         /// <summary>장부 아래 「▼ N명 더 있어요」. 아래로 가려진 손님이 있을 때만 보인다.</summary>
         [SerializeField] private TMP_Text ledgerMore;
-        /// <summary>「새로 알게 된 것」 카드: 새로 열린 층 · 수첩에 적은 위험 · 단골까지 · 오늘 손님.</summary>
-        [SerializeField] private SettleCard cardFloor;
-        [SerializeField] private SettleCard cardNotes;
-        [SerializeField] private SettleCard cardRegular;
+        /// <summary>「어제 영업에서」 카드: 오늘 손님(입소문) · 방명록.</summary>
         [SerializeField] private SettleCard cardGuests;
-        /// <summary>수첩 카드의 위험 아이콘 줄과 견본 (Icon · Text).</summary>
-        [SerializeField] private RectTransform noteRiskRow;
-        [SerializeField] private GameObject noteRiskTemplate;
-        [SerializeField] private TMP_Text settleAffection;
-        [SerializeField] private TMP_Text settleAffectionMax;
-        /// <summary>호감 막대 바탕 · 채움 · 눈금 견본 (견본을 복사해 눈금마다 놓는다).</summary>
-        [SerializeField] private RectTransform settleBar;
-        [SerializeField] private RectTransform settleBarFill;
-        [SerializeField] private RectTransform settleTickTemplate;
+        [SerializeField] private SettleCard cardGuestbook;
         [SerializeField] private GameObject settleGoldBox;
         [SerializeField] private TMP_Text settleGoldEarned;
         [SerializeField] private TMP_Text settleGoldNow;
@@ -184,7 +173,6 @@ namespace DOB.UI
             nextButton.onClick.AddListener(() => Select(index + 1));
             confirmButton.onClick.AddListener(OpenSettlement);
             if (stampButton) stampButton.onClick.AddListener(OnStamp);
-            if (settleTickTemplate) settleTickTemplate.gameObject.SetActive(false);
             if (settlementPaper) settlementHome = settlementPaper.anchoredPosition;
             CloseSettlement();
         }
@@ -220,7 +208,6 @@ namespace DOB.UI
         private Vector2 settlementHome;
         private Coroutine stamping;
         private bool hidePending;
-        private readonly List<GameObject> ticks = new List<GameObject>();
 
         private void OpenSettlement()
         {
@@ -230,12 +217,8 @@ namespace DOB.UI
             if (s == null || !settlementRoot) { RaiseConfirmed(); return; }
             settleTitle.text = $"{s.day}일차 영업 정산";
             settleSummary.text = s.summary;
-            DrawLedger();
+            DrawLedger(s.guests);
             DrawCards(s);
-            settleAffection.text = (s.affectionSum > 0 ? "+" : "") + s.affectionSum;
-            settleAffectionMax.text = s.affectionMax > 0 ? $"/ {s.affectionMax}점" : "점";
-            settleBar.gameObject.SetActive(s.affectionMax > 0);
-            if (s.affectionMax > 0) DrawBar(Mathf.Clamp01((float)s.affectionSum / s.affectionMax), s.affectionSteps);
             settleGoldBox.SetActive(s.goldEarned != null || s.goldNow != null);
             settleGoldEarned.transform.parent.gameObject.SetActive(s.goldEarned != null);
             settleGoldEarned.text = s.goldEarned;
@@ -250,62 +233,40 @@ namespace DOB.UI
             if (isActiveAndEnabled) StartCoroutine(RiseIn());
         }
 
-        // 의사코드 (최종 정산 B수정 시안): 손님마다 장부 한 줄 — 등급 색 고리 안 초상 · 이름 · 종족·직업·층 ·
-        //   (등급 글자 도장은 아침 귀환 보고에서 이미 찍으므로 여기서는 고리 색으로만)
-        //   위험마다 아이콘 「막음 / N 모자람」(돌발 줄은 빼서 줄이 넘치지 않게) · 가져온 재료 그림 ×N(없으면 「없음」, 부상이면 「며칠 쉬어요」) · 호감 +N
-        private void DrawLedger()
+        // 의사코드 (정산 · 영업만 시안): 손님마다 장부 한 줄 — 초상(고리는 등급과 무관한 한 색) · 이름 · 종족·직업·출발한 층 ·
+        //   대접한 요리 그림 + 이름(양념을 넣었으면 「+ 양념」, 서빙 안 했으면 「돌려보냈어요 / 기다리다 떠났어요」) ·
+        //   기다림 점수 · 입맛(좋아했어요 / 그저 그랬어요 / 싫어했어요 + 점수, 서빙 안 했으면 —) · 영업 호감(대기 + 입맛)
+        //   (탐험 등급 · 위험 · 재료 · 던전 호감은 아침 귀환 보고에서 알게 되는 것이라 여기 두지 않는다)
+        private void DrawLedger(SettleGuestData[] guests)
         {
             foreach (Transform row in ledgerRows)
                 if (row.gameObject != ledgerRowTemplate) Destroy(row.gameObject);
             ledgerRowTemplate.SetActive(false);
-            foreach (var g in report.guests)
+            var muted = new Color32(138, 112, 85, 255);
+            foreach (var g in guests)
             {
                 var row = Instantiate(ledgerRowTemplate, ledgerRows).transform;
                 row.gameObject.SetActive(true);
-                var color = ResultColor(g.result);
-                row.Find("FaceRing").GetComponent<Image>().color = color;
                 var face = row.Find("FaceRing/Mask/Face").GetComponent<Image>();
                 face.sprite = g.face;
                 face.enabled = g.face;
                 row.Find("Name").GetComponent<TMP_Text>().text = g.name;
-                // 「1층 슬라임 숲에 다녀왔어요」의 앞 「1층」만 붙인다
-                string floor = string.IsNullOrEmpty(g.trip) ? null : g.trip.Split(' ')[0];
-                row.Find("Sub").GetComponent<TMP_Text>().text = string.IsNullOrEmpty(floor) ? g.raceJob : $"{g.raceJob} · {floor}";
+                row.Find("Sub").GetComponent<TMP_Text>().text = g.sub;
 
-                var axisTemplate = row.Find("Axes/AxisTemplate").gameObject;
-                axisTemplate.SetActive(false);
-                foreach (var axis in g.axes.Where(a => string.IsNullOrEmpty(a.surprise)))
-                {
-                    var item = Instantiate(axisTemplate, axisTemplate.transform.parent).transform;
-                    item.gameObject.SetActive(true);
-                    var icon = item.Find("Icon").GetComponent<Image>();
-                    icon.sprite = RiskIcon(axis.risk);
-                    icon.enabled = icon.sprite;
-                    var text = item.Find("Text").GetComponent<TMP_Text>();
-                    text.text = axis.shortfall > 0 ? $"{axis.shortfall} 모자람" : "막음";
-                    text.color = axis.shortfall > 0 ? shortColor : heldColor;
-                }
+                var dishIcon = row.Find("Dish/Icon").GetComponent<Image>();
+                dishIcon.sprite = g.dishIcon;
+                dishIcon.gameObject.SetActive(g.dishIcon);
+                var dish = row.Find("Dish/Text").GetComponent<TMP_Text>();
+                dish.text = g.dish != null ? (g.seasoned ? $"{g.dish} + 양념" : g.dish) : g.notServed;
+                dish.color = g.dish != null ? new Color32(58, 38, 24, 255) : muted;
 
-                var lootTemplate = row.Find("Loot/LootTemplate").gameObject;
-                lootTemplate.SetActive(false);
-                foreach (var loot in g.loot)
-                {
-                    var item = Instantiate(lootTemplate, lootTemplate.transform.parent).transform;
-                    item.gameObject.SetActive(true);
-                    var icon = item.Find("Icon").GetComponent<Image>();
-                    icon.sprite = loot.icon;
-                    icon.enabled = loot.icon;
-                    var count = item.Find("Count").GetComponent<TMP_Text>();
-                    count.gameObject.SetActive(loot.count > 1);
-                    count.text = "×" + loot.count;
-                }
-                var empty = row.Find("LootEmpty").GetComponent<TMP_Text>();
-                empty.gameObject.SetActive(g.loot.Length == 0);
-                empty.text = g.result == ReturnResult.GreatFailure ? "없음 · 며칠 쉬어요" : "없음";
-
-                var affection = row.Find("Affection").GetComponent<TMP_Text>();
-                affection.text = (g.affectionDelta > 0 ? "+" : "") + g.affectionDelta;
-                affection.color = g.affectionDelta < 0 ? shortColor : g.affectionDelta > 0 ? heldColor : new Color32(138, 112, 85, 255);
+                SetScore(row.Find("Wait").GetComponent<TMP_Text>(), g.dish != null || g.wait != 0 ? Signed(g.wait) : "—", g.wait, muted);
+                var taste = row.Find("Taste").GetComponent<TMP_Text>();
+                if (g.taste is int t)
+                    SetScore(taste, $"{(t > 0 ? "좋아했어요" : t < 0 ? "싫어했어요" : "그저 그랬어요")} {Signed(t)}", t, muted);
+                else
+                    SetScore(taste, "—", 0, muted);
+                SetScore(row.Find("Affection").GetComponent<TMP_Text>(), Signed(g.service), g.service, muted);
             }
 
             // 맨 위부터 보이고, 스크롤할 때마다 아래에 남은 손님 수를 다시 센다
@@ -332,33 +293,28 @@ namespace DOB.UI
             float rowHeight = rowLayout && rowLayout.preferredHeight > 0 ? rowLayout.preferredHeight : ((RectTransform)ledgerRowTemplate.transform).rect.height;
             int visible = Mathf.Max(1, Mathf.FloorToInt(viewport.rect.height / rowHeight + 0.01f));
             int passed = Mathf.Max(0, Mathf.RoundToInt(ledgerRows.anchoredPosition.y / rowHeight));
-            int below = report.guests.Length - visible - passed;
+            int below = (report.settlement?.guests.Length ?? 0) - visible - passed;
             ledgerMore.gameObject.SetActive(below > 0);
             ledgerMore.text = $"▼ {below}명 더 있어요";
         }
 
-        // 카드 네 칸: 값이 없으면 「없어요」를 흐리게
+        private static string Signed(int value) => value > 0 ? "+" + value : value.ToString();
+
+        // 점수 글자: 오르면 초록, 내리면 빨강, 0 · 없음은 흐린 갈색
+        private void SetScore(TMP_Text text, string value, int score, Color muted)
+        {
+            text.text = value;
+            text.color = score > 0 ? heldColor : score < 0 ? shortColor : muted;
+        }
+
+        // 카드 두 칸: 값이 없으면 흐리게
         private void DrawCards(DaySettlementData s)
         {
             const string Muted = "<color=#9A8468>";
-            cardFloor.Set(s.openedFloor != null ? $"<color=#2F7A3A>{s.openedFloor}</color>" : Muted + "새로 열린 층이 없어요</color>",
-                s.openedFloor != null ? "에 갈 수 있게 됐어요!" : null);
-            cardNotes.Set(s.notedFloor ?? Muted + "새로 적은 위험이 없어요</color>", null);
-            foreach (Transform item in noteRiskRow)
-                if (item.gameObject != noteRiskTemplate) Destroy(item.gameObject);
-            noteRiskTemplate.SetActive(false);
-            foreach (var risk in s.notedRisks)
-            {
-                var item = Instantiate(noteRiskTemplate, noteRiskRow).transform;
-                item.gameObject.SetActive(true);
-                var icon = item.Find("Icon").GetComponent<Image>();
-                icon.sprite = RiskIcon(risk);
-                icon.enabled = icon.sprite;
-                item.Find("Text").GetComponent<TMP_Text>().text = risk;
-            }
-            cardRegular.Set(s.regulars ?? Muted + "아직 없어요</color>", s.resting);
             cardGuests.Set(s.newGuests > 0 ? $"새 손님 <color=#2F7A3A>{s.newGuests}명</color>이 와요" : Muted + "입소문 손님은 아직 없어요</color>",
                 s.newGuests > 0 ? "입소문 덕분이에요" : null);
+            cardGuestbook.Set(s.guestbookNew > 0 ? $"새 글 <color=#2F7A3A>{s.guestbookNew}개</color>" : Muted + "새 글이 없어요</color>",
+                s.guestbookNew > 0 ? "방명록에서 볼 수 있어요" : null);
         }
 
         /// <summary>정산 창 카드 한 칸의 큰 글자 · 작은 글자.</summary>
@@ -374,23 +330,6 @@ namespace DOB.UI
                 if (!sub) return;
                 sub.gameObject.SetActive(!string.IsNullOrEmpty(subText));
                 sub.text = subText;
-            }
-        }
-
-        // 막대: 채움 비율 + 눈금마다 견본 복사 (눈금을 넘었으면 빨갛게)
-        private void DrawBar(float ratio, float[] steps)
-        {
-            settleBarFill.anchorMax = new Vector2(ratio, 1f);
-            foreach (var t in ticks) Destroy(t);
-            ticks.Clear();
-            foreach (float step in steps)
-            {
-                var tick = Instantiate(settleTickTemplate, settleBar);
-                tick.gameObject.SetActive(true);
-                tick.anchorMin = tick.anchorMax = new Vector2(Mathf.Clamp01(step), 0.5f);
-                var label = tick.GetComponentInChildren<TMP_Text>(true);
-                if (label) label.text = Mathf.RoundToInt(step * 100) + "%";
-                ticks.Add(tick.gameObject);
             }
         }
 
