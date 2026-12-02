@@ -638,7 +638,7 @@ namespace DOB.Tests
         public void DeeperFloorRecipesRoundTripAndAnOlderSaveOpensThemFromItsMaterials()
         {
             var saved = store.SavePreparation(FirstServiceSaveSlot.Auto, 3, 40, Garlic(1), unlockedRecipes: new[] { "Bread", "MossColdSoup" });
-            Assert.That(saved.SchemaVersion, Is.EqualTo(13), "레시피 추가는 스키마를 올리지 않는다(12는 화덕·양념 선반, 13은 진행 좌석)");
+            Assert.That(saved.SchemaVersion, Is.EqualTo(14), "레시피 추가는 스키마를 올리지 않는다(12는 화덕·양념 선반, 13은 진행 좌석, 14는 싫어하는 맛)");
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Auto, out var loaded), Is.True);
             Assert.That(loaded.UnlockedRecipes, Is.EqualTo(new[] { "Bread", "MossColdSoup" }));
 

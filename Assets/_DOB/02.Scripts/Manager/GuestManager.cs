@@ -131,12 +131,24 @@ namespace DOB.Manager
             return rules ? GuestbookLineJudge.Line(GuestbookLines.Load(), TastesOf(guestId), TasteJudge.DishFlavors(rules, dish, seasonings)) : null;
         }
 
-        /// <summary>금화에 쓰는 접시 맛 점수(기본 + 입맛 일치 수). 입맛 기준이 없거나 손님 입맛이 없으면 기본 점수.</summary>
+        /// <summary>오늘 손님의 싫어하는 맛. 오늘 손님이 아니거나 입맛 기준이 없어 정하지 못했으면 빈 목록.</summary>
+        public IReadOnlyList<string> DislikesOf(string guestId) =>
+            todaysGuests.Find(g => g.GuestId == guestId)?.Dislikes ?? (IReadOnlyList<string>)Array.Empty<string>();
+
+        /// <summary>금화에 쓰는 접시 맛 점수(기본 + 입맛 일치 수 − 싫어하는 맛이 들면 감점, 0 이상). 입맛 기준이 없거나 손님 입맛이 없으면 기본 점수.
+        /// 요리 화면의 예상 대금과 서빙 대금이 함께 쓴다.</summary>
         public int FlavorScoreFor(MarketRules market, string guestId, string dish, IEnumerable<string> seasonings)
         {
             var rules = Resources.Load<TasteRules>(TasteRules.ResourceName);
-            var tastes = TastesOf(guestId);
-            return PriceJudge.FlavorScore(market, tastes, rules ? TasteJudge.DishFlavors(rules, dish, seasonings) : new HashSet<string>());
+            return PriceJudge.FlavorScore(market, TastesOf(guestId), rules ? TasteJudge.DishFlavors(rules, dish, seasonings) : new HashSet<string>(),
+                DislikesOf(guestId));
+        }
+
+        /// <summary>서빙한 접시에 그 손님이 싫어하는 맛이 들었는지. 입맛 기준이 없으면 거짓.</summary>
+        public bool AteDislikedFor(string guestId, string dish, IEnumerable<string> seasonings)
+        {
+            var rules = Resources.Load<TasteRules>(TasteRules.ResourceName);
+            return rules && PriceJudge.HasDisliked(DislikesOf(guestId), TasteJudge.DishFlavors(rules, dish, seasonings));
         }
 
         /// <summary>그 방문의 손님 오브젝트. 없으면 null.</summary>

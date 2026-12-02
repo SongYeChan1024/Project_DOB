@@ -39,7 +39,7 @@
 //              보고 확정 뒤에는 KitchenManager가 새로 들어온 재료로 레시피를 연다.
 //   서빙 알림 — 그 방문의 손님으로 방명록 글을 등록하고, 주방이 계산한 축별 부족으로 탐험 결과를 확정한다.
 //              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
-//              손님 입맛과 접시(요리·양념)로 입맛 점수를 정해 명단에 서빙(대기·입맛 점수 기록)과 파견 종료를 요청한다.
+//              손님 입맛과 접시(요리·양념)로 입맛 점수와 싫어하는 맛을 먹었는지를 정해 명단에 서빙(대기·입맛 점수·싫어하는 맛 기록)과 파견 종료를 요청한다.
 //              손님은 명단의 종료 알림으로 계단을 향한다.
 //              (김언호 2026-12-01, 이슈 #82 PR 5) 글 등록 → 방문 종료 순서를 지켜 파견 알림 때 글이 이미 있게 한다. 손님은 방명록 차례를 거쳐 계단으로 간다.
 //   방명록 작성 연결 — 하루를 열 때 응대의 작성 시작 요청을 그날 방명록의 StartWriting에, 방명록의 완성 알림을 응대의 FinishWriting에 잇는다.
@@ -398,7 +398,7 @@ namespace DOB.Manager
             if (roster == null)
                 return null;
             var visits = roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore,
-                v.TasteScore, guests.Find(v.VisitId) is GuestAgent agent ? agent.SeatIndex : -1));
+                v.TasteScore, guests.Find(v.VisitId) is GuestAgent agent ? agent.SeatIndex : -1, v.AteDisliked));
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex, o.Spices));
             return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),
                 new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue, visits), orders, relationship.Guestbook.Snapshot(),
@@ -597,9 +597,11 @@ namespace DOB.Manager
                 settlement.RecordVisit(visit.GuestId, meal.VisitId, meal.GuestName, visit.Floor, meal.Dish, meal.UsedSeasoning,
                     meal.Shortfalls, meal.Risks, meal.Protections,
                     new VisitReportDetails { Race = visit.Race, Job = visit.Job, PortraitId = visit.PortraitId, AffinityBefore = visit.AffinityBefore });
-            // 서빙한 순간의 대기·입맛 점수를 남기고 파견으로 끝낸다. 손님 이동은 명단의 종료 알림을 받은 FirstGuestService가 한다.
+            // 서빙한 순간의 대기·입맛 점수와 싫어하는 맛을 먹었는지를 남기고 파견으로 끝낸다. 손님 이동은 명단의 종료 알림을 받은 FirstGuestService가 한다.
+            // 싫어하는 맛은 퇴장 표정에만 쓰고 입맛 점수(방문 호감)는 바꾸지 않는다(disliked-taste).
             int? taste = visit != null ? guests.TasteScoreFor(visit.GuestId, meal.Dish, meal.Seasonings) : null;
-            guests.Roster?.TryServe(meal.VisitId, taste);
+            bool disliked = visit != null && guests.AteDislikedFor(visit.GuestId, meal.Dish, meal.Seasonings);
+            guests.Roster?.TryServe(meal.VisitId, taste, disliked);
             guests.Roster?.TryEnd(meal.VisitId, ServiceVisitEnd.Dispatched);
         }
 

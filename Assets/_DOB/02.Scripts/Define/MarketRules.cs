@@ -47,6 +47,8 @@ namespace DOB.Define
         [Header("맛 점수와 판매가"), SerializeField, Min(0)] private int baseTasteScore = 2;
         /// <summary>입맛 일치로 더할 수 있는 최대 점수.</summary>
         [SerializeField, Min(0)] private int maxTasteBonus = 2;
+        /// <summary>접시에 손님이 싫어하는 맛이 하나라도 들면 맛 점수에서 한 번 빼는 점수. 💡 2는 송예찬 확인 전.</summary>
+        [SerializeField, Min(0)] private int dislikePenalty = 2;
         /// <summary>판매가 배율 = priceBaseRate + priceTasteRate × 맛 점수.</summary>
         [SerializeField, Min(0f)] private float priceBaseRate = 0.6f;
         /// <summary>맛 점수 1당 더하는 판매가 배율.</summary>
@@ -56,6 +58,7 @@ namespace DOB.Define
         public IReadOnlyList<SpiceEntry> Spices => spices;
         public int BaseTasteScore => baseTasteScore;
         public int MaxTasteBonus => maxTasteBonus;
+        public int DislikePenalty => dislikePenalty;
         public float PriceBaseRate => priceBaseRate;
         public float PriceTasteRate => priceTasteRate;
 

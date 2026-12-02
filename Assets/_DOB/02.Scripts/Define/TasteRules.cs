@@ -2,8 +2,9 @@
 // 의사코드: 값은 인스펙터에서만 정한다.
 //   Signature(종족) — 그 종족의 대표 맛. 등록되지 않았거나 비었으면 null(무작위 두 칸).
 //   FlavorsOf(이름) — 레시피·양념 이름의 맛 목록. 등록되지 않았으면 빈 목록.
-//   Validate — 후보가 2개 이상이고 겹치지 않으며, 대표 맛·요리 맛이 모두 후보 안에 있는지 검사해 첫 오류를 돌려준다.
+//   Validate — 후보가 좋아하는 맛 2개 + 싫어하는 맛 개수 이상이고 겹치지 않으며, 대표 맛·요리 맛이 모두 후보 안에 있는지 검사해 첫 오류를 돌려준다.
 // 💡 값은 기획 4-6·5장 표(맛 표현 13종, 종족 대표 맛, 레시피·양념 맛)를 옮긴 것이며 송예찬 확인 전이다.
+// 💡 싫어하는 맛 개수 1은 김언호 가안(2026-12-02, disliked-taste), 송예찬 확인 전이다.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -37,11 +38,15 @@ namespace DOB.Define
 
         /// <summary>입맛 태그 후보(맛 표현). 무작위 칸은 여기서 뽑는다.</summary>
         [SerializeField] private string[] flavors = Array.Empty<string>();
+        /// <summary>손님마다 정하는 싫어하는 맛 개수(개). 좋아하는 맛과 겹치지 않게 후보에서 뽑는다.</summary>
+        [SerializeField, Min(0)] private int dislikeCount = 1;
         [SerializeField] private RaceTaste[] races = Array.Empty<RaceTaste>();
         [SerializeField] private DishTaste[] dishes = Array.Empty<DishTaste>();
 
         /// <summary>입맛 태그 후보.</summary>
         public IReadOnlyList<string> Flavors => flavors;
+        /// <summary>손님마다 정하는 싫어하는 맛 개수.</summary>
+        public int DislikeCount => dislikeCount;
 
         /// <summary>종족의 대표 맛. 없으면 null.</summary>
         public string Signature(string race)
@@ -64,7 +69,9 @@ namespace DOB.Define
         /// <summary>기준값 오류. 문제가 없으면 null.</summary>
         public string Validate()
         {
-            if (flavors == null || flavors.Length < 2) return "입맛 후보는 2개 이상이어야 합니다.";
+            if (dislikeCount < 0) return "싫어하는 맛 개수는 0 이상이어야 합니다.";
+            // 좋아하는 맛 두 칸을 뺀 나머지에서 싫어하는 맛을 뽑으므로 그만큼 후보가 있어야 한다.
+            if (flavors == null || flavors.Length < 2 + dislikeCount) return $"입맛 후보는 좋아하는 맛 2개 + 싫어하는 맛 {dislikeCount}개 이상이어야 합니다.";
             var known = new HashSet<string>();
             foreach (string flavor in flavors)
                 if (string.IsNullOrWhiteSpace(flavor) || !known.Add(flavor))
