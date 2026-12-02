@@ -52,6 +52,12 @@
 //             읽기 — 스키마 13 이하 명부 손님은 싫어하는 맛 없음(null → GuestLedger가 TasteDraw로 같은 규칙에 따라 채운다), 방문은 먹지 않음(거짓).
 //                    옛 파일은 다시 쓰지 않는다. 검증에 더하는 것은 없다.
 //   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 14 저장을 유효하지 않은 저장으로 본다.
+// 스키마 15에서 수동 저장 진행에 누른 시점까지 그날 구매로 쓴 금화(spent)를 더했다 (김언호 2026-12-02, daily-spending-total). 그날 수입(income)과 같은 방식이다.
+//   일차 시작 스냅샷·마감 정산에는 칸을 더하지 않는다(그날 지출은 다음 날로 넘기지 않는다).
+//   의사코드: 쓰기 — 칸을 받은 그대로 쓴다.
+//             읽기 — 스키마 14 이하 진행은 지출 0으로 읽는다. 옛 파일은 다시 쓰지 않는다.
+//             검증 — 진행의 지출이 음수면 유효하지 않다(DayProgress.Validate).
+//   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 15 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -93,7 +99,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 14;
+        public const int CurrentSchemaVersion = 15;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.

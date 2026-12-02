@@ -11,7 +11,9 @@
 //   없으면 null로 읽고, 불러오는 쪽은 일차 시작 칸의 좌석·소품을 그대로 쓴다. 일차 시작 칸과의 관계·최대·소품 id는 FirstServiceSaveData가 본다.
 // 스키마 14부터 방문마다 서빙한 접시에 싫어하는 맛이 들었는지(disliked)를 담는다 (김언호 2026-12-02, disliked-taste). 퇴장 표정에 쓴다.
 //   스키마 13 이하 방문은 거짓으로 읽는다(그날 이미 서빙한 방문의 표정이 불러온 뒤 달라질 수 있다 — 감수).
-// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입 ≥ 0, 화덕 ≥ 0·칸 수 ≥ 1, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
+// 스키마 15부터 누른 시점까지 그날 구매로 쓴 금화(spent)를 담는다 (김언호 2026-12-02, daily-spending-total). 그날 수입(income)과 같은 방식이다.
+//   스키마 14 이하 진행은 0으로 읽는다(그날 이미 쓴 금화는 되살리지 못한다 — 감수, 금화 자체는 맞게 복원된다).
+// 의사코드: Validate — 단계가 아침 보고·준비·영업 중 하나, 금화·마늘·수입·지출 ≥ 0, 화덕 ≥ 0·칸 수 ≥ 1, 확정 보고 ID 중복 없음, 단서마다 손님 ID·단서 구분 이름이 있음.
 //           영업 단계면 명단이 있고, 방문 ID가 겹치지 않으며 대기·남은 시간이 0 이상, 주문·방명록·결과의 방문 ID가 모두 명단에 있어야 한다.
 using System;
 using System.Collections.Generic;
@@ -183,6 +185,9 @@ namespace DOB.Systems
         // 스키마 13. 이전 진행에는 없어서 null로 읽힌다.
         [DataMember(Name = "seats")] private int? seats;
         [DataMember(Name = "props")] private string[] props;
+        // 스키마 15. 이전 진행에는 없어서 0으로 읽힌다.
+        /// <summary>누른 시점까지 그날 구매로 쓴 금화(금). 이전 스키마 진행이면 0.</summary>
+        [DataMember(Name = "spent")] public int Spent { get; private set; }
 
         public DayPhase Phase => (DayPhase)phase;
         /// <summary>저장을 누른 시점의 가진 좌석 수(준비 단계 구매 포함). 이전 스키마면 null.</summary>
@@ -209,8 +214,9 @@ namespace DOB.Systems
         public DayProgress(DayPhase phase, IEnumerable<string> confirmedReports, int gold, IEnumerable<MaterialCount> spices, RosterProgress roster = null,
             IEnumerable<OrderProgress> orders = null, IEnumerable<GuestbookProgress> guestbook = null, IEnumerable<VisitResult> results = null,
             int? burners = null, int income = 0, IEnumerable<ClueRecord> clues = null, int? hearth = null, int? spiceSlots = null,
-            int? seats = null, IEnumerable<string> props = null)
+            int? seats = null, IEnumerable<string> props = null, int spent = 0)
         {
+            Spent = spent;
             this.seats = seats;
             this.props = props == null ? null : new List<string>(props).ToArray();
             this.burners = burners;
@@ -233,7 +239,7 @@ namespace DOB.Systems
         {
             if (Phase != DayPhase.MorningReport && Phase != DayPhase.Preparation && Phase != DayPhase.Service)
                 return false;
-            if (Gold < 0 || garlic < 0 || burners < 1 || hearth < 0 || spiceSlots < 1 || Income < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
+            if (Gold < 0 || garlic < 0 || burners < 1 || hearth < 0 || spiceSlots < 1 || Income < 0 || Spent < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
                 return false;
             var confirmed = new HashSet<string>();
             foreach (string id in ConfirmedReports)

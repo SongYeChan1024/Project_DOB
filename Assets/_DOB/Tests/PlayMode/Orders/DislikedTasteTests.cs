@@ -128,7 +128,7 @@ namespace DOB.Tests
                     new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore, v.TasteScore, -1, v.AteDisliked)));
                 store.SavePreparation(FirstServiceSaveSlot.Manual, 2, 50, Garlic(), guests: Ledger(), progress: new DayProgress(DayPhase.Service, null, 60, Garlic(), roster));
                 Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Manual, out var loaded), Is.True);
-                Assert.That(loaded.SchemaVersion, Is.EqualTo(14));
+                Assert.That(loaded.SchemaVersion, Is.EqualTo(FirstServiceSaveData.CurrentSchemaVersion));
                 Assert.That(loaded.Progress.Roster.Visits.Select(v => v.AteDisliked), Is.EqualTo(new[] { true, false }));
                 Assert.That(loaded.Guests.Single().Dislikes, Is.EqualTo(new[] { "고소" }));
 
@@ -167,7 +167,7 @@ namespace DOB.Tests
             // 새 스키마로 다시 저장하고 불러와도 첫 불러오기 때와 같다.
             store.SavePreparation(FirstServiceSaveSlot.Manual, 2, 50, Garlic(), guests: new GuestLedger(old.Guests, Tastes).Records);
             Assert.That(store.TryLoad(FirstServiceSaveSlot.Manual, out var again), Is.True);
-            Assert.That((again.SchemaVersion, again.Guests.Single().HasDislikes), Is.EqualTo((14, true)));
+            Assert.That((again.SchemaVersion, again.Guests.Single().HasDislikes), Is.EqualTo((FirstServiceSaveData.CurrentSchemaVersion, true)));
             Assert.That(again.Guests.Single().Dislikes, Is.EqualTo(filled.Dislikes));
         }
     }
