@@ -10,7 +10,6 @@
 //   아침에 층이 열림 — PrepareDay 뒤 열린 층 수가 늘어도 그날 이변은 그대로.
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using DOB.Define;
 using DOB.Manager;
 using DOB.Systems;
@@ -65,14 +64,13 @@ namespace DOB.Tests
             return guests;
         }
 
-        // 2일차를 준비하고 손님 셋을 모두 들인다. 외형 표 없이 여는 테스트라 그 오류 한 줄은 기대한다.
+        // 2일차를 준비하고 손님 셋을 모두 들인다.
         private GuestManager OpenDay(int seed, int open, bool events, int day = 2)
         {
             GuestManager.NoFloorEventOverride = !events;
             var guests = NewGuests(out var entrance);
             // 2일차부터 신규 인원은 입소문 인원이다.
             guests.PrepareDay(day, 3, null, null, seed, () => open);
-            LogAssert.Expect(LogType.Error, new Regex("손님 외형 표가 연결되지 않아"));
             Assert.That(guests.BeginService(day, entrance), Is.True);
             for (int i = 0; i < 10 && guests.Agents.Count < 3; i++)
                 guests.Tick(1f);
@@ -139,7 +137,6 @@ namespace DOB.Tests
             Assert.That(OpenDay(seed, 1, events: true, day: 1).TodaysEvent, Is.Null, "1일차");
 
             var guests = NewGuests(out var entrance);
-            LogAssert.Expect(LogType.Error, new Regex("손님 외형 표가 연결되지 않아"));
             Assert.That(guests.BeginService(2, entrance), Is.True);
             Assert.That(guests.TodaysEvent, Is.Null, "준비된 입력이 없으면(씬만 따로 실행) 이변 없음");
         }
@@ -154,7 +151,6 @@ namespace DOB.Tests
             var before = guests.TodaysEvent;
             Assert.That(before.Floor, Is.EqualTo(1));
             open = 3; // 아침 보고 확정으로 층이 열림
-            LogAssert.Expect(LogType.Error, new Regex("손님 외형 표가 연결되지 않아"));
             Assert.That(guests.BeginService(2, entrance), Is.True);
             Assert.That(guests.TodaysEvent, Is.SameAs(before), "그날 이변은 아침 시작 때 정한 그대로");
         }

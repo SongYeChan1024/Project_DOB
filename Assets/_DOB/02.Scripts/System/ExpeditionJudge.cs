@@ -5,7 +5,8 @@
 //   Shortfalls(위험, 효과) — 여섯 축마다 위험 − 효과를 구하고 0 아래는 0으로 둔다. 남는 효과는 다른 축으로 옮기지 않는다.
 //   Total(축별 부족)       — 여섯 축의 부족을 더한다.
 //   Grade(부족 합)         — 0 대성공 · 1 성공 · 2 실패 · 3 이상 대실패.
-// 자리 효과와 돌발·활력 보험은 아직 넣지 않는다 (FeatureManagerMap F5·F7 후속).
+// 자리 효과는 호출자가 넘기는 보호 칸에 들어 있다(FirstGuestKitchen.Protection — 앉은 자리 소품의 축에 +1).
+// 돌발·활력 보험은 아직 넣지 않는다 (FeatureManagerMap F5·F7 후속).
 // =====================================================================
 using System;
 using System.Collections.Generic;

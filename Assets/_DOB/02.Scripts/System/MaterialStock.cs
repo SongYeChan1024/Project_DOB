@@ -1,14 +1,14 @@
 // =====================================================================
 // MaterialStock — 이름·id별 재고 (순수 C#). 던전 재료와 양념이 서로 다른 인스턴스를 쓴다
 // 호출자 : EconomyManager (일차 시작 때 던전 재료·양념 재고를 각각 생성), ReturnReportLog (보고 확정 때 재료 TryAdd),
-//          Market (구매한 양념 TryAdd), OrderBook (조리 시작 때 양념 TryConsume), GameManager (저장 때 All)
+//          Market (구매한 양념 TryAdd), OrderBook (조리 시작 때 던전 재료·양념 TryConsume), GameManager (저장 때 All)
 // 상태   : 재료 이름별 보유 수 (0 이상)
 // 의사코드:
 //   생성   — 저장된 시작 재고를 받아 채운다. 이름이 비었거나 수량이 음수인 항목은 예외.
 //   Count  — 가진 적 없는 재료는 0.
 //   TryAdd — 이름이 비었거나 수량이 1보다 작으면 아무것도 바꾸지 않고 false. 더했으면 Added로 알린다(얻은 적 있는 재료 기록용, 스키마 11).
 //   TryConsume — 음수이거나 보유 수보다 많으면 아무것도 바꾸지 않고 false. 0개는 바꾸지 않고 true.
-// 던전 재료를 쓰는 경로(던전 재료 요리)는 후속이다. 양념은 조리 시작 때 쓴다.
+// 던전 재료와 양념은 모두 조리 시작 때 OrderBook이 쓴다. 기본 재료는 재고를 쓰지 않는다.
 // =====================================================================
 using System;
 using System.Collections.Generic;

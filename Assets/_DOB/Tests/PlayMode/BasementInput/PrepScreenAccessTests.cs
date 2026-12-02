@@ -30,11 +30,9 @@ namespace DOB.Tests
             var game = BasementComposition.Current.Game;
             var s = FindScene();
 
-            // BasementUI에 화면 프리팹 다섯 개가 있고, 하루 진행 칸은 실제 화면을 쓴다. 옛 임시 화면은 없다.
+            // BasementUI에 화면 프리팹 다섯 개가 있고, 하루 진행 칸은 실제 화면을 쓴다.
             Assert.That(s.Hud.Preparation, Is.InstanceOf<PrepGuideView>());
             Assert.That(s.Hud.Guestbook, Is.InstanceOf<GuestbookBookView>());
-            Assert.That(Object.FindObjectsByType<TempPreparationView>(FindObjectsInactive.Include), Is.Empty);
-            Assert.That(Object.FindObjectsByType<TempGuestbookView>(FindObjectsInactive.Include), Is.Empty);
             foreach (var screen in new[] { PrepScreen.Market, PrepScreen.Upgrade, PrepScreen.Notebook, PrepScreen.DoorSign })
             {
                 Assert.That(UIManager.OpenPrepScreen(screen), Is.True, screen + " 화면이 UIManager에 등록됨");

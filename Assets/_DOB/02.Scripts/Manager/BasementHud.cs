@@ -12,7 +12,7 @@ namespace DOB.Manager
         [SerializeField] private Text guidance;
         [SerializeField] private FirstGuestDialogue dialogue;
         [SerializeField] private Text receipt;
-        /// <summary>하루 진행 화면. 지금은 임시 화면(Temp*View)이며, 실제 화면은 같은 추상 View를 상속해 이 자리에 연결한다.</summary>
+        /// <summary>하루 진행 화면(아침 보고·준비·방명록). 같은 추상 View를 상속한 실제 화면 프리팹을 BasementUI에서 이 자리에 연결한다.</summary>
         [Header("하루 진행 화면"), SerializeField] private MorningReportView morningReport;
         [SerializeField] private PreparationView preparation;
         [SerializeField] private GuestbookView guestbook;

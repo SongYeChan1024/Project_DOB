@@ -2,8 +2,8 @@
 // 호출자: GameManager(PrepareDay로 그날 입력 전달, 입장·대기 Δ로 Tick, 마감 판정, 정산 때 TodaysGuests),
 //         FirstGuestService(식당이 준비되면 BeginService, 끝나면 EndService), FirstGuestKitchen(VisitEnded로 주문 취소).
 // 호출  : DailyRoster(그날 명단 구성), ServiceRoster, GuestArrivalPool·GuestDialogueGenerator(Resources의 손님 후보·대사 규칙),
-//         FloorDraw(목적지 층), FloorEventDraw(오늘의 이변), GuestBodyCatalog(종족·직업별 외형 프리팹 표, 인스펙터 연결), GuestAgent.
-// 상태  : 기준값·외형 표·기본 외형 템플릿(직렬화), 외형이 없다고 알린 종족·직업 조합,
+//         FloorDraw(목적지 층), FloorEventDraw(오늘의 이변), GuestPortraitCatalog(Resources의 외형 목록 — 손님 초상 id·3D 모델의 유일한 출처), GuestAgent.
+// 상태  : 기준값·기본 외형 템플릿(직렬화), 외형이 없다고 알린 종족·직업 조합,
 //         그날 입력(일차·입소문 신규 인원·올 수 있는 손님·쓰는 이름·시드·열린 층 수를 읽는 함수), 그날의 이변(없으면 null),
 //         그날 난수, 그날 열린 층 수 읽기(준비된 입력이 없으면 없음),
 //         입장 순서대로의 그날 손님 신원, 입구 위치, 명단, 입장한 손님 에이전트 목록.
@@ -15,15 +15,15 @@
 //   BeginService — 이미 열렸거나 기준값·후보가 없으면 거절. 준비된 입력이 그 일차 것이 아니면 재방문 없음·새 시드·모두 1층·이변 없음으로 연다.
 //                  그날 시드로 난수를 만들고 DailyRoster로 재방문 + 신규 손님의 신원과 입장 순서를 한 번에 정한다.
 //                  예정 수(= 그날 손님 수)로 새 명단을 열고 Tick(0)을 한 번 돌린다. 첫 손님은 첫 입장 대기 뒤 들어온다.
-//                  외형 표가 연결되지 않았으면 여기서 오류를 한 번 남기고 모든 손님을 기본 외형으로 연다(거절하지 않는다).
+//                  외형 목록을 찾을 수 없으면 여기서 오류를 한 번 남기고 모든 손님을 기본 외형으로 연다(거절하지 않는다).
 //   Tick(Δ)     — 명단에 입장·대기 Δ를 넘긴다(대기 이탈은 명단이 확정하고 VisitEnded로 알린다).
 //                  명단이 입장을 허락하는 동안 그날 손님 목록의 다음 신원으로 방문 원고를 만들어 등록하고 에이전트를 입구에 세운다.
 //                  재방문 손님은 명부의 신원과 누적 호감을, 처음 온 손님은 호감 0을 대사 생성기에 넘긴다. 피로는 방문마다 뽑는다.
 //                  목적지 층은 방문을 만드는 순간의 열린 층 수(1 ~ 층 기준의 층 수로 맞춤)로 FloorDraw가 정한다(이슈 #82 PR 4).
 //                  준비된 입력이 없거나 층 기준이 없으면 1층. 💡 재방문 손님도 올 때마다 새로 뽑는다(김언호 가안).
 //                  그날의 이변이 있으면 이변 층·축을 방문 입력에 넣는다. 대사 생성기가 목적지가 이변 층인 방문만 그 축 위험을 +1 한다.
-//   Spawn       — 초상 목록이 방문의 이름·종족·직업으로 고른 모델을 쓴다. 없으면 종족·직업 외형 표에서 찾는다.
-//                  첫 손님도 프리팹을 복제한다. 대응하는 모델이 없으면 기본 템플릿을 복제하고 누락 조합을 한 번 알린다.
+//   Spawn       — 외형 목록이 방문의 이름·종족·직업으로 고른 모델을 쓴다(종족·직업별 외형 표는 두지 않는다 — 김언호 2026-12-02).
+//                  첫 손님도 프리팹을 복제한다. 찾지 못했거나 모델이 비어 있으면 기본 템플릿을 복제하고 그 종족·직업 조합마다 한 번 알린다.
 //   EndService  — 구독을 풀고 생성한 손님을 모두 파괴하고 템플릿은 꺼 둔 채 남긴다. 명단을 비운다. 그날 손님 목록은 정산이 읽도록 남긴다.
 // 손님·방문 ID, 입장 간격, 대사 추첨이 모두 그날 난수를 쓰므로 같은 일차 시작 스냅샷으로 열면 같은 손님이 같은 순서로 온다.
 // 목적지 층은 그날 난수를 쓰지 않고 (그날 시드, 손님 ID)로 따로 뽑는다. 그날 난수의 소비 순서가 바뀌면 방문 ID가 밀려 영업 중 저장 복원이 깨진다.
@@ -43,17 +43,15 @@ namespace DOB.Manager
     {
         /// <summary>손님 수·입장 간격·대기 기준값(08.Data/SO_ServiceRoster).</summary>
         [SerializeField] private ServiceRosterSettings settings;
-        /// <summary>종족·직업 → 외형 프리팹 표(08.Data/SO_GuestBodyCatalog). 비어 있으면 모든 손님이 기본 외형이다.</summary>
-        [SerializeField] private GuestBodyCatalog bodies;
         /// <summary>대응 외형이 없을 때 복제할 기본 외형이자 손님을 생성할 부모의 기준(Basement의 꺼 둔 PF_Guest). 손님으로 직접 쓰지 않는다.</summary>
         [SerializeField] private Transform template;
 
         // 통합 테스트가 손님 수·간격을 줄이려고 씬 기준값 대신 넣는다. 게임 코드는 쓰지 않는다.
         internal static ServiceRosterSettings SettingsOverride;
-        // 통합 테스트에서 초상 목록의 모델 선택을 건너뛰고 씬의 외형 표·기본 템플릿 경로를 쓴다.
+        // 통합 테스트가 외형 목록을 이름 없이 종족·직업으로만 찾게 한다(옛 종족·직업 외형 표와 같은 결과). 게임 코드는 쓰지 않는다.
         internal static bool TemplateOnlyOverride;
-        // 통합 테스트가 외형이 없는 경우를 보려고 씬의 외형 표 대신 넣는다. 게임 코드는 쓰지 않는다.
-        internal static GuestBodyCatalog BodiesOverride;
+        // 통합 테스트가 외형이 없는 경우를 보려고 Resources의 외형 목록 대신 넣는다. 3D 모델 고르기에만 쓴다(초상 id는 실제 목록). 게임 코드는 쓰지 않는다.
+        internal static GuestPortraitCatalog PortraitsOverride;
         // 2일차 이후를 다루는 기존 통합 테스트가 기대값을 이변 없이 유지하려고 켠다(TestGuestRoster). 게임 코드는 쓰지 않는다.
         internal static bool NoFloorEventOverride;
         // 같은 손님이 매일 와도 로그가 쌓이지 않게, 외형이 없다고 알린 「종족/직업」을 기억한다.
@@ -74,7 +72,7 @@ namespace DOB.Manager
         private Func<int> openFloorsToday;
 
         private ServiceRosterSettings Settings => SettingsOverride ? SettingsOverride : settings;
-        private GuestBodyCatalog Bodies => BodiesOverride ? BodiesOverride : bodies;
+        private GuestPortraitCatalog Portraits => PortraitsOverride ? PortraitsOverride : Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
         /// <summary>오늘 명단. 영업 전·후에는 null.</summary>
         public ServiceRoster Roster { get; private set; }
         /// <summary>입장한 순서의 손님 오브젝트.</summary>
@@ -198,9 +196,9 @@ namespace DOB.Manager
             Roster = new ServiceRoster(Settings, random, todaysGuests.Count);
             Roster.VisitEnded += OnVisitEnded;
             template.gameObject.SetActive(false);
-            // 표가 없는 테스트 씬·옛 씬에서도 영업이 열리도록 SetupError에 넣지 않고 알리기만 한다.
-            if (!Bodies)
-                Debug.LogError("[DOB] 손님 외형 표가 연결되지 않아 모든 손님이 기본 외형으로 입장합니다.", this);
+            // 외형 목록이 없어도 영업이 열리도록 SetupError에 넣지 않고 알리기만 한다.
+            if (!Portraits)
+                Debug.LogError("[DOB] 손님 외형 목록을 찾을 수 없어 모든 손님이 기본 외형으로 입장합니다.", this);
             Tick(0f);
             return true;
         }
@@ -263,22 +261,18 @@ namespace DOB.Manager
             agents.Add(agent);
         }
 
-        // 초상에 연결된 모델이 없으면 씬의 외형 표를 쓴다. 테스트가 지정한 표는 빈 표도 그대로 검증한다.
+        // 외형 목록에서 모델을 고른다. 테스트가 바꿔 끼운 목록은 빈 목록도 그대로 검증한다.
         private GameObject BodyOf(GuestDialogueVisit visit)
         {
-            if (!TemplateOnlyOverride && !BodiesOverride)
-            {
-                var portraits = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
-                if (portraits && portraits.Find(visit.GuestName, visit.Race, visit.Job, out var entry) && entry.model)
-                    return entry.model;
-            }
-            var catalog = Bodies;
-            if (!catalog)
-                return null; // 표가 없다는 오류는 BeginService에서 한 번 남겼다.
-            var prefab = catalog.Find(visit.Race, visit.Job);
-            if (!prefab && reportedMissingBodies.Add(visit.Race + "/" + visit.Job))
-                Debug.LogError($"[DOB] 손님 외형 표에 「{visit.Race} {visit.Job}」 외형이 없어 기본 외형으로 입장합니다.", this);
-            return prefab;
+            var portraits = Portraits;
+            if (!portraits)
+                return null; // 목록이 없다는 오류는 BeginService에서 한 번 남겼다.
+            string name = TemplateOnlyOverride ? null : visit.GuestName;
+            if (portraits.Find(name, visit.Race, visit.Job, out var entry) && entry.model)
+                return entry.model;
+            if (reportedMissingBodies.Add(visit.Race + "/" + visit.Job))
+                Debug.LogError($"[DOB] 손님 외형 목록에 「{visit.Race} {visit.Job}」 외형이 없어 기본 외형으로 입장합니다.", this);
+            return null;
         }
 
         /// <summary>영업이 끝나거나 식당이 내려가면 손님 오브젝트를 정리한다.</summary>
