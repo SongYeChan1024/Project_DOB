@@ -6,6 +6,7 @@
 // 상태   : 복사해 만든 칸 목록, 팻말을 뒤집는 중인지
 //
 // 의사코드
+// [소식]   종이 맨 위 띠: 오늘의 이변이 있으면 그 위험 색 테두리 · 아이콘 · 「오늘의 소식 + 문장」, 없으면 흐린 「오늘은 별다른 소식이 없어요」
 // [요약]   큰 칸 3개 (이름 위, 값 아래)
 // [양념]   그림 + ×개수 칸을 줄 바꿈 격자로. 없으면 "없음" 글
 // [재료]   같은 격자. 칸이 많아 영역을 넘치면 그 안에서 위아래로 넘겨 본다 (창 크기는 그대로)
@@ -35,6 +36,14 @@ namespace DOB.UI
         [SerializeField] private GameObject stockTemplate;
         /// <summary>재료 칸을 넘겨 보는 곳. 열 때마다 맨 위로 돌린다.</summary>
         [SerializeField] private ScrollRect ingredientScroll;
+
+        [Header("오늘의 소식 띠 (#114 이변)")]
+        /// <summary>종이 맨 위 띠의 테두리. 소식이 올리는 위험 색으로 칠한다.</summary>
+        [SerializeField] private Image newsOutline;
+        [SerializeField] private Image newsIcon;
+        [SerializeField] private TMP_Text newsText;
+        /// <summary>위험 아이콘 (독 · 열 · 냉기 · 어둠 · 체력 · 함정 순서).</summary>
+        [SerializeField] private Sprite[] riskIcons;
 
         [Header("버튼"), SerializeField] private Button openButton;
         [SerializeField] private Button cancelButton;
@@ -104,6 +113,8 @@ namespace DOB.UI
             foreach (var go in spawned) Destroy(go);
             spawned.Clear();
 
+            ShowNews(data.news, data.newsRisk);
+
             // 요약 큰 칸
             foreach (var stat in data.doorStats)
             {
@@ -116,6 +127,23 @@ namespace DOB.UI
             FillStock(spiceList, spiceEmpty, data.doorSpices);
             FillStock(ingredientList, ingredientEmpty, data.doorIngredients);
             if (ingredientScroll) ingredientScroll.verticalNormalizedPosition = 1f;
+        }
+
+        private static readonly string[] Risks = { "독", "열", "냉기", "어둠", "체력", "함정" };
+
+        // 이변이 있으면 위험 색 테두리 + 아이콘 + 「오늘의 소식」, 없으면 흐린 「오늘은 별다른 소식이 없어요」 (시장과 같은 문구)
+        private void ShowNews(string news, string risk)
+        {
+            if (!newsText) return;
+            bool has = !string.IsNullOrEmpty(news);
+            Color color = has ? PrepPalette.For(risk) : new Color32(160, 138, 110, 255);
+            if (newsOutline) newsOutline.color = color;
+            int i = Array.IndexOf(Risks, risk);
+            var sprite = has && riskIcons != null && i >= 0 && i < riskIcons.Length ? riskIcons[i] : null;
+            if (newsIcon) { newsIcon.sprite = sprite; newsIcon.enabled = sprite; }
+            newsText.text = has
+                ? $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>오늘의 소식</color>  {news}"
+                : "<color=#8A7055>오늘은 별다른 소식이 없어요</color>";
         }
 
         private void FillStock(RectTransform list, GameObject empty, StockItemData[] items)

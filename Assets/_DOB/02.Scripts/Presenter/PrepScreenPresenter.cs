@@ -205,6 +205,7 @@ namespace DOB.Manager
             {
                 gold = Gold,
                 news = UIManager.Guests ? (UIManager.Guests.TodaysEvent is DOB.Define.FloorEvent ev ? $"{ev.Floor}층 {DOB.Define.FloorProgressRules.Load()?.NameOf(ev.Floor)} — {ev.News}" : "") : "2층 곰팡이 동굴에 박쥐 떼가 늘었대요",
+                newsRisk = UIManager.Guests ? UIManager.Guests.TodaysEvent?.Axis : "어둠",
                 spices = spices,
                 recipes = book,
                 recipeTotal = book.Length,
