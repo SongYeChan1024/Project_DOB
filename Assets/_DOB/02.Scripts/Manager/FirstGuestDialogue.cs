@@ -36,6 +36,8 @@ namespace DOB.Manager
         private Image fadeOverlay;
         private GuestDialogueProfile legacyGuest;
         private GuestDialogueData display;
+        private GuestDialogueVisit pendingConditionLayout;
+        private GuestPortraitCatalog.Entry currentPortrait;
         private Func<string, string> requestFollow;
         private Func<string, string> requestSendHome;
         private GuestPortraitCatalog portraitCatalog;
@@ -44,6 +46,14 @@ namespace DOB.Manager
         public string FirstGuestId => guests.Length > 0 && guests[0] ? guests[0].GuestId : null;
         public bool FirstGuestCanSendHome => guests.Length > 0 && guests[0] && guests[0].CanSendHome;
         public bool BlocksWorldInput => activeView != null;
+        /// <summary>방문 응대 화면이 열려 조작을 받을 수 있다(열고 닫는 전환 중 제외).</summary>
+        public bool IsVisitOpen => activeView && activeView.IsOpen && fadeOverlay && !fadeOverlay.raycastTarget;
+        /// <summary>0일차 안내 강조용 화면 영역. 응대 화면이 없으면 null.</summary>
+        public RectTransform DialogueArea => IsVisitOpen ? activeView.DialogueArea : null;
+        public RectTransform PortraitArea => IsVisitOpen ? activeView.PortraitArea : null;
+        public RectTransform FollowArea => IsVisitOpen ? activeView.FollowArea : null;
+        /// <summary>응대 화면이 열린 뒤 마우스·키 입력 없이 지난 시간(초). 일시 정지(timeScale 0) 동안은 늘지 않는다.</summary>
+        public float IdleSeconds { get; private set; }
 
         /// <summary>요청이 수락되면 빈 문자열 또는 null, 거절되면 표시할 이유를 반환하는 함수를 연결한다.</summary>
         public void BindActions(Func<string, string> follow, Func<string, string> sendHome)
@@ -89,17 +99,22 @@ namespace DOB.Manager
             var data = BuildDisplayData(visit);
             data.canSendHome = canSendHome;
             SetPortrait(data, visit.GuestName, visit.Race, visit.Job, visit.PersonalWeakness, visit.IsTired);
-            return Open(data);
+            if (!Open(data)) return false;
+            if (visit.IsTired || !string.IsNullOrEmpty(visit.PersonalWeakness))
+                pendingConditionLayout = visit;
+            return true;
         }
 
         /// <summary>손님 이름, 없으면 종족·직업에 맞는 기본 초상과 겹칠 컨디션 레이어를 채운다. 목록에 없는 손님이면 그림 없이 둔다.</summary>
         private void SetPortrait(GuestDialogueData data, string guestName, string race, string job, string weakness, bool isTired)
         {
+            currentPortrait = default;
             if (!portraitCatalog)
                 portraitCatalog = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName);
             // 레이어는 기본 초상 위에서만 의미가 있으므로 기본 초상이 없으면 그림 없이 연다.
             if (!portraitCatalog || !portraitCatalog.Find(guestName, race, job, out var entry) || !entry.basePortrait)
                 return;
+            currentPortrait = entry;
             data.portrait = entry.basePortrait;
             var layers = new List<Sprite>();
             // 💡 지침을 아래, 개인 취약점을 위에 겹친다 (기획 확인 전).
@@ -110,23 +125,26 @@ namespace DOB.Manager
 
         private static void AddLayer(List<Sprite> layers, GuestPortraitCatalog.Entry entry, string condition)
         {
-            var sprite = ConditionLayer(entry, condition);
-            if (sprite) layers.Add(sprite);
+            if (TryCondition(entry, condition, out var layer)) layers.Add(layer.sprite);
         }
 
-        private static Sprite ConditionLayer(GuestPortraitCatalog.Entry entry, string condition)
+        private static bool TryCondition(GuestPortraitCatalog.Entry entry, string condition, out GuestPortraitCatalog.ConditionLayer layer)
         {
-            if (string.IsNullOrEmpty(condition) || entry.conditions == null)
-                return null;
-            foreach (var item in entry.conditions)
-                if (item.condition == condition && item.sprite)
-                    return item.sprite;
-            return null;
+            if (!string.IsNullOrEmpty(condition) && entry.conditions != null)
+                foreach (var item in entry.conditions)
+                    if (item.condition == condition && item.sprite)
+                    {
+                        layer = item;
+                        return true;
+                    }
+            layer = default;
+            return false;
         }
 
         private bool Open(GuestDialogueData data)
         {
             display = data;
+            IdleSeconds = 0f;
             activeView = Instantiate(viewPrefab);
             SceneManager.MoveGameObjectToScene(activeView.gameObject, gameObject.scene);
             // PF_GuestDialogue가 직접 소유하는 페이드 이미지의 입력 차단 상태로 전환 종료를 확인한다.
@@ -157,14 +175,29 @@ namespace DOB.Manager
 
         private void LateUpdate()
         {
+            // Bind는 페이드 중에 표식을 복제한다. 만들어진 프레임에 한 번 맞춰 입력을 풀기 전에 끝낸다.
+            if (pendingConditionLayout != null && activeView && activeView.IsOpen)
+            {
+                PlaceConditionTargets(pendingConditionLayout);
+                pendingConditionLayout = null;
+            }
             if (activeView && !activeView.IsOpen && !fadeOverlay.raycastTarget)
                 CancelDialogue();
+            else if (IsVisitOpen && !UIManager.NotebookBlocksUnderlyingInput)
+            {
+                var mouse = UnityEngine.InputSystem.Mouse.current;
+                var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                bool acted = (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame))
+                    || (keyboard != null && keyboard.anyKey.wasPressedThisFrame);
+                IdleSeconds = acted ? 0f : IdleSeconds + Time.deltaTime;
+            }
         }
 
         private void OnDisable() => CancelDialogue();
 
         public void CancelDialogue()
         {
+            pendingConditionLayout = null;
             if (activeView)
             {
                 activeView.FollowClicked -= OnFollow;
@@ -237,7 +270,7 @@ namespace DOB.Manager
                 guestId = visit.GuestId, guestName = visit.GuestName, race = visit.Race, job = visit.Job,
                 destinationLabel = DestinationLabel(visit.Floor),
                 line = visit.Line, keywords = keywords.ToArray(), clues = markers.ToArray(),
-                discover = visit.Discover, notebookRisk = visit.NotebookRisk, foundThisVisit = visit.IsDiscovered
+                discover = visit.Discover, rememberTrait = visit.RememberTrait, notebookRisk = visit.NotebookRisk, foundThisVisit = visit.IsDiscovered
             };
         }
 
@@ -268,8 +301,49 @@ namespace DOB.Manager
             {
                 case DialogueCondition.Race: return new Vector2(-85, 105);
                 case DialogueCondition.Job: return new Vector2(120, -45);
+                // 좌표가 없는 사용자 정의 외형도 기존 단서를 찾을 수 있다.
                 case DialogueCondition.Fatigue: return new Vector2(-120, -110);
                 default: return new Vector2(60, 105);
+            }
+        }
+
+        // 같은 원화에 그려진 눈·뺨·목도리·목발의 클릭 영역을 실제 표시된 레이어에 맞춘다.
+        private void PlaceConditionTargets(GuestDialogueVisit visit)
+        {
+            var portrait = activeView.PortraitArea;
+            if (!portrait) return;
+            var markers = portrait.GetComponentsInChildren<ClueTooltip>(true);
+            int index = 0;
+            foreach (var clue in visit.Clues)
+            {
+                if (clue.Channel != DialogueClueChannel.Observation) continue;
+                var marker = (RectTransform)markers[index++].transform;
+                bool tired = clue.Condition == DialogueCondition.Fatigue;
+                if (!tired && clue.Condition != DialogueCondition.PersonalWeakness) continue;
+                string condition = tired ? GuestPortraitCatalog.TiredCondition : clue.Axis;
+                if (!TryCondition(currentPortrait, condition, out var layer) || layer.hitSize.x <= 0 || layer.hitSize.y <= 0)
+                    continue;
+
+                var center = layer.hitCenter;
+                var size = layer.hitSize;
+                // 지침과 어둠은 모두 눈에 그려진다. 함께 있으면 한쪽씩, 하나만 있으면 양쪽 눈을 누를 수 있다.
+                if ((tired || condition == "어둠") && !(visit.IsTired && visit.PersonalWeakness == "어둠"))
+                {
+                    string otherEye = tired ? "어둠" : GuestPortraitCatalog.TiredCondition;
+                    if (TryCondition(currentPortrait, otherEye, out var other) && other.hitSize.x > 0)
+                    {
+                        float left = Mathf.Min(center.x - size.x / 2, other.hitCenter.x - other.hitSize.x / 2);
+                        float right = Mathf.Max(center.x + size.x / 2, other.hitCenter.x + other.hitSize.x / 2);
+                        center.x = (left + right) / 2;
+                        size.x = right - left;
+                    }
+                }
+                var art = layer.sprite.rect.size;
+                var drawn = art * Mathf.Min(portrait.rect.width / art.x, portrait.rect.height / art.y);
+                // preserveAspect의 가로·세로 여백은 클릭 영역에서 제외한다.
+                var relative = new Vector2(center.x, 1f - center.y) - portrait.pivot;
+                marker.position = portrait.TransformPoint(Vector2.Scale(relative, drawn));
+                marker.sizeDelta = Vector2.Scale(size, drawn);
             }
         }
 

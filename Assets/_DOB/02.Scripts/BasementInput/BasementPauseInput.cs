@@ -18,7 +18,7 @@ namespace DOB.Input
         {
             if (Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame)
                 return;
-            if (!BasementPauseMenu.IsPaused && UIManager.IsScreenOpen)
+            if (!BasementPauseMenu.IsPaused && (UIManager.CloseNotebook() || UIManager.NotebookBlocksUnderlyingInput || UIManager.IsScreenOpen))
                 return;
             menu.HandleEscape();
         }

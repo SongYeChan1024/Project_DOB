@@ -28,7 +28,7 @@ namespace DOB.Tests
 
             Assert.That(sceneNames.FirstOrDefault(), Is.EqualTo("Title"), "빌드는 타이틀에서 시작해야 합니다.");
             CollectionAssert.AreEquivalent(
-                new[] { "Title", "Loading", "Restaurant", "Basement", "BasementUI" },
+                new[] { "Title", "Loading", "Restaurant", "Basement", "BasementUI", "DayZeroTutorial" },
                 sceneNames);
             Assert.That(sceneNames, Does.Not.Contain("CharacterTest"), "개발용 캐릭터 씬은 플레이어 빌드에서 제외합니다.");
         }

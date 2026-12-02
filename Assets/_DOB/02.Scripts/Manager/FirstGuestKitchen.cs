@@ -41,7 +41,7 @@ using UnityEngine.UI;
 namespace DOB.Manager
 {
     /// <summary>그날 손님들의 주문을 주방 버튼, 식당 상호작용 및 영업 중 지갑에 연결한다.</summary>
-    public sealed class FirstGuestKitchen : MonoBehaviour, IServiceStatus, IKitchenBurners, IKitchenOrders
+    public sealed partial class FirstGuestKitchen : MonoBehaviour, IServiceStatus, IKitchenBurners, IKitchenOrders
     {
         [SerializeField] private FirstGuestService service;
         private Text receipt;
@@ -253,6 +253,9 @@ namespace DOB.Manager
             // 칸 초과는 재고 부족보다 먼저다(계약의 검사 순서, OrderBook.TryStart와 같다).
             if (spiceIds.Count > book.SpiceSlots)
                 return CookStartResult.TooManySpices;
+            // 0일차 튜토리얼 첫 방문만: 찾아낸 위험 칸을 모두 채워야 한다(FirstGuestKitchen.Tutorial). 꺼져 있으면 본영업과 같다.
+            if (TutorialLocks(orderId, recipe, spiceIds))
+                return CookStartResult.RisksNotCovered;
             foreach (var item in recipe.ingredients)
                 if (!Rules.IsBasic(item.id) && economy.Materials.Count(item.id) < item.count)
                     return CookStartResult.NotEnoughStock;

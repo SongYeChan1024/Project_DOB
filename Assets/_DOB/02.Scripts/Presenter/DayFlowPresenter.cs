@@ -31,19 +31,21 @@ namespace DOB.Manager
         private readonly PreparationView preparation;
         private readonly GuestbookView guestbookView;
         private readonly Func<(int Gold, int GarlicStock)> stock;
+        private readonly Action finishTutorialReport;
         private readonly List<GuestbookLineData> lines = new List<GuestbookLineData>();
         // 방명록을 이미 쓴 손님 (오래된 글부터 훑어 처음 나온 글은 첫 방문, 그 뒤는 재방문). 단골은 🔴 기준값이 정해지면 나눈다
         private readonly HashSet<string> writers = new HashSet<string>();
 
         /// <param name="stock">화면에 보일 현재 금화·재고. 값의 소유자(주방)에게서 읽는다.</param>
         public DayFlowPresenter(DayCycle cycle, GuestbookLog guestbook, MorningReportView report, PreparationView preparation,
-            GuestbookView guestbookView, Func<(int Gold, int GarlicStock)> stock)
+            GuestbookView guestbookView, Func<(int Gold, int GarlicStock)> stock, Action finishTutorialReport = null)
         {
             this.cycle = cycle ?? throw new ArgumentNullException(nameof(cycle));
             this.guestbook = guestbook ?? throw new ArgumentNullException(nameof(guestbook));
             this.report = report;
             this.preparation = preparation;
             this.guestbookView = guestbookView;
+            this.finishTutorialReport = finishTutorialReport;
             this.stock = stock ?? throw new ArgumentNullException(nameof(stock));
 
             cycle.PhaseChanged += OnPhaseChanged;
@@ -70,7 +72,16 @@ namespace DOB.Manager
         }
 
         // 중복 클릭·다른 단계의 요청은 DayCycle이 거절하므로 결과를 따로 처리하지 않는다.
-        private void OnReportConfirmed() => cycle.TryComplete(DayPhase.MorningReport, out _);
+        private void OnReportConfirmed()
+        {
+            if (finishTutorialReport != null && cycle.Phase == DayPhase.MorningReport)
+            {
+                report.Hide(); // 실제 결재 도장은 연출이 끝나면 닫힌다.
+                finishTutorialReport();
+                return;
+            }
+            cycle.TryComplete(DayPhase.MorningReport, out _);
+        }
         private void OnStartRequested() => cycle.TryComplete(DayPhase.Preparation, out _);
 
         /// <summary>방명록 물건 상호작용. 지난 날의 글과 오늘 완성된 글을 방명록 화면에 보인다.</summary>

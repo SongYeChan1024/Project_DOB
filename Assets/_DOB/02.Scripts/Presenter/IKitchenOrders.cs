@@ -18,8 +18,9 @@ using DOB.Systems;
 namespace DOB.Manager
 {
     /// <summary>조리 시작 요청의 결과. 💡 초안 — 백엔드 구현 때 확정 (2026-11-25 김언호).
-    /// TooManySpices는 양념 개수가 SpiceSlots를 넘었을 때다(2026-12-02, 기존 값의 번호를 바꾸지 않게 맨 끝에 둔다).</summary>
-    public enum CookStartResult { Started, NoOrder, NotSeated, NotNearKitchen, Paused, BurnerBusy, WrongIngredients, RecipeLocked, WrongTool, NotEnoughStock, TooManySpices }
+    /// TooManySpices는 양념 개수가 SpiceSlots를 넘었을 때다(2026-12-02, 기존 값의 번호를 바꾸지 않게 맨 끝에 둔다).
+    /// RisksNotCovered는 0일차 튜토리얼 첫 방문에서 찾아낸 위험 칸을 다 채우지 못했을 때만 나온다(2026-12-02, 맨 끝).</summary>
+    public enum CookStartResult { Started, NoOrder, NotSeated, NotNearKitchen, Paused, BurnerBusy, WrongIngredients, RecipeLocked, WrongTool, NotEnoughStock, TooManySpices, RisksNotCovered }
 
     /// <summary>재료·양념·도구 조합의 미리보기. 실제 조리 시작·서빙과 같은 계산이다.</summary>
     public readonly struct DishPreview

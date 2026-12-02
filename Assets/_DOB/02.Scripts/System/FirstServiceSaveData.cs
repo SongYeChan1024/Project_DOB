@@ -58,6 +58,12 @@
 //             읽기 — 스키마 14 이하 진행은 지출 0으로 읽는다. 옛 파일은 다시 쓰지 않는다.
 //             검증 — 진행의 지출이 음수면 유효하지 않다(DayProgress.Validate).
 //   💡 데이터 계약은 백엔드가 먼저 정했고 홍준우 확인 뒤 고칠 점을 반영한다. 이전 빌드는 스키마 15 저장을 유효하지 않은 저장으로 본다.
+// 스키마 16에서 플레이어가 수첩 「방문」에 적은 손님별 입맛 짐작(tasteNotes)을 선택 항목으로 더했다 (2026-12-02, visit-history).
+//   다른 칸과 달리 일차 시작 값이 아니라 저장한 순간의 메모를 쓴다. 판정·금화에 쓰지 않는 플레이어 메모라 진행과 나눌 까닭이 없다.
+//   의사코드: 쓰기 — 받은 그대로 쓴다. 슬롯마다 따로 담기므로 슬롯끼리 섞이지 않는다. 새 게임·연습은 빈 메모로 시작한다.
+//             읽기 — 스키마 15 이하는 빈 메모로 읽는다. 옛 파일은 다시 쓰지 않는다.
+//             검증 — 손님 ID가 비었거나 겹치는 줄, 맛 이름이 비었거나 한 줄 안에서 겹치면 유효하지 않다.
+//   💡 데이터 계약은 홍준우·김언호 확인 전이다. 이전 빌드는 스키마 16 저장을 유효하지 않은 저장으로 본다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -99,7 +105,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 15;
+        public const int CurrentSchemaVersion = 16;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.
@@ -143,6 +149,8 @@ namespace DOB.Systems
         // 스키마 12: 화덕 단계·양념 칸 수. 이전 스키마에는 없다.
         [DataMember(Name = "hearth")] private int? hearth;
         [DataMember(Name = "spiceSlots")] private int? spiceSlots;
+        // 스키마 16: 손님별 입맛 짐작(플레이어 메모). 이전 스키마에는 없다.
+        [DataMember(Name = "tasteNotes")] private TasteNote[] tasteNotes;
 
         /// <summary>일차 시작 때의 던전 재료 재고.</summary>
         public IReadOnlyList<MaterialCount> Materials => materials ?? Array.Empty<MaterialCount>();
@@ -192,6 +200,8 @@ namespace DOB.Systems
         public int? Hearth => hearth;
         /// <summary>요리 하나의 양념 칸 수. 스키마 11 이하면 null(기본 칸 수로 연다).</summary>
         public int? SpiceSlots => spiceSlots;
+        /// <summary>저장한 순간의 손님별 입맛 짐작. 스키마 15 이하면 빈 목록.</summary>
+        public IReadOnlyList<TasteNote> TasteNotes => tasteNotes ?? Array.Empty<TasteNote>();
 
         public DateTime SavedAtUtc => DateTime.ParseExact(savedAtUtc, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
@@ -209,7 +219,8 @@ namespace DOB.Systems
             IEnumerable<string> unlockedRecipes = null, int? ownedBurners = null, ICollection<string> knownSpices = null, ICollection<string> knownRecipes = null,
             int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null, int? yesterdayIncome = null, IEnumerable<ClueRecord> clues = null,
             IEnumerable<string> seenMaterials = null, int? seats = null, IEnumerable<string> props = null,
-            int? hearth = null, int? spiceSlots = null, UpgradeLimits? upgradeLimits = null, SeatLimits? seatLimits = null)
+            int? hearth = null, int? spiceSlots = null, UpgradeLimits? upgradeLimits = null, SeatLimits? seatLimits = null,
+            IEnumerable<TasteNote> tasteNotes = null)
         {
             if (day < 1) throw new ArgumentOutOfRangeException(nameof(day));
             if (gold < 0) throw new ArgumentOutOfRangeException(nameof(gold));
@@ -238,8 +249,9 @@ namespace DOB.Systems
             this.props = props == null ? null : new List<string>(props).ToArray();
             this.hearth = hearth;
             this.spiceSlots = spiceSlots;
+            this.tasteNotes = tasteNotes == null ? null : new List<TasteNote>(tasteNotes).ToArray();
             if (!ContentIsValid(knownSpices, knownRecipes, upgradeLimits, seatLimits))
-                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피, 방명록, 수입, 단서, 얻은 재료, 좌석, 소품, 화덕 단계 또는 양념 칸이 올바르지 않습니다.");
+                throw new ArgumentException("양념·재료 수량, 귀환 보고, 방문 호감, 입소문 인원, 손님 명부, 층 진행, 레시피, 방명록, 수입, 단서, 얻은 재료, 좌석, 소품, 화덕 단계, 양념 칸 또는 입맛 짐작이 올바르지 않습니다.");
         }
 
         /// <param name="knownSpices">시장 기준의 양념 id. null이면 id 검사를 건너뛴다.</param>
@@ -269,6 +281,10 @@ namespace DOB.Systems
                     return false;
             if (yesterdayIncome < 0 || seats < 0 || !CluesAreValid(Clues) || !NamesAreValid(seenMaterials) || !NamesAreValid(props))
                 return false;
+            var notedGuests = new HashSet<string>();
+            foreach (var note in TasteNotes)
+                if (note == null || string.IsNullOrEmpty(note.GuestId) || !notedGuests.Add(note.GuestId) || !NamesAreValid(note.Tastes))
+                    return false;
             var guestIds = new HashSet<string>();
             foreach (var guest in Guests)
                 if (guest == null || string.IsNullOrEmpty(guest.GuestId) || !guestIds.Add(guest.GuestId) ||

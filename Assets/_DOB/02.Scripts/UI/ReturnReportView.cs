@@ -22,6 +22,7 @@
 //             안 본 보고가 남아도 확인할 수 있다 (보상은 백엔드가 이미 한 번씩 반영). 아래 「전날 정산 창」 의사코드 참고
 //             정산 창은 위 「어젯밤 손님들」 장부(손님마다 한 줄) + 아래 「새로 알게 된 것」 카드 네 칸 · 호감 · 금화 칸 (최종 정산 B수정 시안)
 // [닫기]      DayFlowPresenter가 Hide를 부른다. 도장 연출 중이면 연출이 끝난 뒤 닫는다
+// [0일차 안내] 손님 보고마다 위험 → 재료 → 호감 안내 쪽을 TutorialFocusGuide에 알려 준다. 아래 「0일차 안내」 의사코드 참고
 // 비고   : [최종 정산] 단추 이름은 OpenSettlement, 결재란 단추 이름은 ConfirmMorningReport (팀 테스트가 이 순서로 누른다).
 // =====================================================================
 using System;
@@ -207,6 +208,148 @@ namespace DOB.UI
 
         private Vector2 settlementHome;
         private Coroutine stamping;
+        public bool IsStamping => stamping != null;
+
+        private bool SettlementShown => settlementRoot && settlementRoot.activeInHierarchy;
+
+        // =================================================================
+        // 0일차 안내 (TutorialFocusGuide가 매 프레임 읽는다. 상태는 안내 쪽 번호만 가진다)
+        // 의사코드
+        //   손님 보고마다 안내 쪽: 위험 → 재료 → 호감. 손님을 바꾸거나 새 보고가 오면 위험 쪽으로 돌아간다.
+        //   위험 쪽: 위험 막기 목록 + 실제 모자란 칸. 재료 쪽: 재료가 있으면 재료 칸, 없으면 빈 칸 문구 + 실제 재료 이름·개수와 쓰임.
+        //   호감 쪽: 호감 숫자·내역·단골까지·막대 묶음 + 실제 내역(없으면 중립 문구). 마지막 쪽에만 다음 행동(최종 정산)을 적는다.
+        //   위험·재료 쪽에서만 겹쳐 그린 「다음」으로 넘길 수 있다. 정산 창·도장·종이 넘김 중·빈 보고는 넘기지 않는다.
+        //   도장·종이 넘김 중에는 강조하지 않는다. 보고 단추는 강조하지 않는다. 안 본 보고가 남아도 최종 정산은 언제든 누를 수 있다.
+        //   문구는 (보고·손님·쪽·모두 봄·정산 창)이 바뀔 때만 다시 만든다.
+        // =================================================================
+
+        private enum TutorialPage { Risk, Loot, Affinity }
+        private TutorialPage tutorialPage;
+        private readonly Vector3[] encloseCorners = new Vector3[4];
+        // 흩어진 형제 칸들을 한 사각형으로 감싸는 빈 칸 (그래픽 없음). 쪽마다 따로 둔다.
+        private RectTransform lootArea, affinityArea;
+        private Transform lootHeader;  // 「가져온 재료」 제목. 테두리가 제목을 가로지르지 않도록 함께 감싼다
+        private string hintCache;
+        private (ReturnReportViewData, int, TutorialPage, bool, bool) hintKey;
+
+        /// <summary>
+        /// 0일차 안내 대상. 보고를 읽는 동안은 지금 안내 쪽의 칸(위험 막기 목록 · 가져온 재료 · 호감 묶음), 정산 창이 열리면 결재란.
+        /// 보고 단추는 강조하지 않고 설명 끝에 다음 행동으로만 적는다(읽기 전에 넘기도록 재촉하지 않는다).
+        /// </summary>
+        public RectTransform TutorialActionTarget
+        {
+            get
+            {
+                // 도장 연출·종이 넘김 중에는 칸이 움직이므로 강조하지 않는다.
+                if (IsStamping || pageTurn != null) return null;
+                if (SettlementShown)
+                    return stampButton && stampButton.isActiveAndEnabled && stampButton.interactable ? (RectTransform)stampButton.transform : null;
+                if (report.guests.Length > 0 && paperContent.activeInHierarchy)
+                {
+                    switch (tutorialPage)
+                    {
+                        case TutorialPage.Risk:
+                            if (axisList && axisList.gameObject.activeInHierarchy) return axisList;
+                            break;
+                        case TutorialPage.Loot:
+                            // 제목 + (재료가 없으면 빈 칸 문구, 있으면 재료 칸 보기 영역 LootScroll)
+                            var lootBody = report.guests[index].loot.Length == 0
+                                ? (lootEmpty ? lootEmpty.transform as RectTransform : null)
+                                : (lootList ? lootList.parent as RectTransform : null);
+                            if (!lootBody || !lootBody.gameObject.activeInHierarchy) return null;
+                            if (!lootHeader && lootBody.parent) lootHeader = lootBody.parent.Find("LootHeader");
+                            return Enclose(ref lootArea, "TutorialLootArea", lootHeader as RectTransform, lootBody);
+                        case TutorialPage.Affinity:
+                            return Enclose(ref affinityArea, "TutorialAffinityArea", affectionDelta ? affectionDelta.rectTransform : null, affectionWhy ? affectionWhy.rectTransform : null,
+                                affectionNext ? affectionNext.rectTransform : null, affectionFill ? affectionFill.parent as RectTransform : null);
+                    }
+                }
+                return confirmButton && confirmButton.isActiveAndEnabled && confirmButton.interactable ? (RectTransform)confirmButton.transform : null;
+            }
+        }
+
+        /// <summary>겹쳐 그린 「다음」을 보일지. 위험·재료 쪽이면 true, 호감 쪽·빈 보고·정산 창·도장·종이 넘김 중이면 false.</summary>
+        public bool CanAdvanceTutorialHint => !IsStamping && !SettlementShown && pageTurn == null
+            && report.guests.Length > 0 && tutorialPage < TutorialPage.Affinity;
+
+        /// <summary>겹쳐 그린 「다음」을 눌렀다. 같은 손님 보고의 다음 안내 쪽으로 간다.</summary>
+        public void AdvanceTutorialHint()
+        {
+            if (CanAdvanceTutorialHint) tutorialPage++;
+        }
+
+        /// <summary>0일차 안내 문구. 지금 펼친 손님의 실제 위험 막기 · 재료 · 호감 값으로 그 칸의 뜻을 설명한다.</summary>
+        public string TutorialActionHint
+        {
+            get
+            {
+                bool settlement = SettlementShown;
+                bool allSeen = Array.TrueForAll(seen, s => s);
+                var key = (report, index, tutorialPage, allSeen, settlement);
+                if (hintCache != null && hintKey.Equals(key)) return hintCache;
+                hintKey = key;
+                return hintCache = BuildHint(settlement, allSeen);
+            }
+        }
+
+        private string BuildHint(bool settlement, bool allSeen)
+        {
+            if (settlement)
+                return "연습 영업 정산을 확인했나요? 결재란에 도장을 찍으면 1일차 본영업이 시작돼요.";
+            if (report.guests.Length == 0)
+                return "돌아온 손님이 없어요. ‘최종 정산’을 눌러 주세요.";
+            var g = report.guests[Mathf.Clamp(index, 0, report.guests.Length - 1)];
+            switch (tutorialPage)
+            {
+                case TutorialPage.Risk:
+                    var gap = g.axes.FirstOrDefault(a => string.IsNullOrEmpty(a.surprise) && a.shortfall > 0);
+                    return gap != null
+                        ? gap.need >= 0 && gap.have >= 0
+                            ? $"{gap.risk} 위험 {gap.need}칸 중 요리로 {gap.have}칸을 막아 {gap.shortfall}칸이 모자랐어요. 모자란 위험을 다음 요리에서 더 챙기세요."
+                            : $"이번 요리는 {gap.risk} 보호가 {gap.shortfall}칸 부족했어요. 다음에는 이 효과를 더해 보세요."
+                        : "위험과 요리의 보호 효과를 나란히 보세요. 이 줄에서 이번 식사가 탐험에 얼마나 도움이 됐는지 알 수 있어요.";
+                case TutorialPage.Loot:
+                    if (g.loot.Length == 0)
+                        return "이번에는 가져온 재료가 없어요. 손님이 재료를 가져오면 여기에 종류와 수량이 적혀요.";
+                    var names = g.loot.Select(l => $"{l.name} {l.count}개");
+                    return $"가져온 재료는 {string.Join(", ", names)}예요. 주방에서 레시피에 맞춰 쓰세요. 연습이 끝나면 기본 재고로 시작해요.";
+                default:
+                    string why = string.IsNullOrEmpty(g.affectionWhy)
+                        ? "이번 보고에는 호감 기록이 없어요."
+                        : $"이번 방문 호감 {Signed(g.affectionDelta)} ({g.affectionWhy}).";
+                    string next = allSeen ? " 다 읽었으면 ‘최종 정산’을 누르세요." : " 위쪽 꼬리표에 빨간 점이 남은 손님 보고도 눌러 읽어 보세요.";
+                    return why + " 기다린 시간, 음식이 입에 맞았는지, 탐험 결과가 호감에 반영돼요. 호감이 쌓이면 단골이 돼요." + next;
+            }
+        }
+
+        // 형제로 흩어진 칸들(켜진 것만)을 감싸는 빈 사각형. 그래픽이 없어 화면에는 보이지 않고 클릭도 받지 않는다.
+        private RectTransform Enclose(ref RectTransform area, string name, params RectTransform[] parts)
+        {
+            RectTransform parent = null;
+            Vector2 min = Vector2.positiveInfinity, max = Vector2.negativeInfinity;
+            foreach (var part in parts)
+            {
+                if (!part || !part.gameObject.activeInHierarchy) continue;
+                if (!parent) parent = (RectTransform)part.parent;
+                part.GetWorldCorners(encloseCorners);
+                foreach (var c in encloseCorners)
+                {
+                    Vector2 p = parent.InverseTransformPoint(c);
+                    min = Vector2.Min(min, p);
+                    max = Vector2.Max(max, p);
+                }
+            }
+            if (!parent) return null;
+            if (!area)
+            {
+                area = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                area.anchorMin = area.anchorMax = area.pivot = new Vector2(0.5f, 0.5f);
+            }
+            if (area.parent != parent) area.SetParent(parent, false);
+            area.anchoredPosition = (min + max) / 2f - parent.rect.center;
+            area.sizeDelta = max - min;
+            return area;
+        }
         private bool hidePending;
 
         private void OpenSettlement()
@@ -451,6 +594,7 @@ namespace DOB.UI
             report = data ?? new ReturnReportViewData();
             seen = new bool[report.guests.Length];
             drawnIndex = -1; // 새 보고는 넘김 없이 바로 그린다
+            tutorialPage = TutorialPage.Risk;
             DrawIllustration();
             DrawChips();
             Select(0);
@@ -477,6 +621,7 @@ namespace DOB.UI
 
             // 다른 손님으로 넘길 때만 종이를 넘긴다 (처음 열 때 · 같은 손님은 바로 그림)
             bool turn = drawnIndex >= 0 && drawnIndex != index && isActiveAndEnabled;
+            if (drawnIndex != index) tutorialPage = TutorialPage.Risk; // 다른 손님이면 안내도 위험 쪽부터
             drawnIndex = index;
             if (pageTurn != null) { StopCoroutine(pageTurn); pageTurn = null; }
             if (turn) pageTurn = StartCoroutine(TurnPage(report.guests[index]));

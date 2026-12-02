@@ -27,6 +27,9 @@ using UnityEngine.UI;
 
 namespace DOB.UI
 {
+    /// <summary>튜토리얼이 강조할 요리 화면 부분.</summary>
+    public enum KitchenGuidePart { Pantry, PotSlot, Card, Cook, Timer }
+
     /// <summary>화구 하나의 요리 화면.</summary>
     public sealed class KitchenView : MonoBehaviour
     {
@@ -101,6 +104,21 @@ namespace DOB.UI
         private static readonly float[] InsideTilt = { -8f, 6f, -4f, 9f };
 
         public bool IsOpen { get; private set; }
+        /// <summary>튜토리얼 강조 영역: 재료 상자, 냄비 칸 slot(누르면 빠지는 단추), 결과 카드 비교 줄,
+        /// 조리 시작·접시 들기 단추, 조리 시계. 연결이 없거나 칸 번호가 범위 밖이면 null.</summary>
+        public RectTransform GuideArea(KitchenGuidePart part, int slot = -1)
+        {
+            Component c;
+            switch (part)
+            {
+                case KitchenGuidePart.Pantry: c = pantry; break;
+                case KitchenGuidePart.PotSlot: c = slot >= 0 && slot < potSlots.Length ? potSlots[slot] : null; break;
+                case KitchenGuidePart.Card: c = compareList; break;
+                case KitchenGuidePart.Timer: c = timerFill; break;
+                default: c = cookButton; break;
+            }
+            return c ? c.transform as RectTransform : null;
+        }
 
         [Header("재료 넣기 손맛 (시안 16 ①)")]
         /// <summary>냄비 위로 피어오르는 김 그림. 비워 두면 김 없이 출렁이기만.</summary>

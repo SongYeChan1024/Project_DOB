@@ -2,7 +2,7 @@
 // day-screen-input-block · prep-recipe-book 명세 (김언호 2026-12-02): 실제 Title → 새 게임/이어하기 경로와 PlayMode 키보드를 쓴다.
 // 의사코드:
 //   데모 엔딩 — 손님 1명 기준의 엔딩으로 하루를 마친다. 마감 단계에서는 이동 키로 움직이고 방명록 E가 책을 연다.
-//     엔딩 단계가 되면 식당 가운데에서 이동 키를 눌러도 위치가 그대로이고, 방명록 앞 E·Tab이 아무것도 열지 않으며 [E] 대상이 없다.
+//     엔딩 단계가 되면 식당 가운데에서 이동 키를 눌러도 위치가 그대로이고, 방명록 앞 E가 방명록을 열지 않고 [E] 대상이 없다. Tab 수첩은 엔딩 화면 위로 연다.
 //   아침 보고 — 2일차 자동 저장을 이어 보고 화면이 떠 있는 동안 이동 키로 위치가 그대로다. 보고를 확정한 준비 단계에서는 움직인다.
 //   레시피북 — 타이틀(주방 총괄·요리 화면 계약 없음)에서는 시작 레시피만. 물이끼를 가진 저장의 준비 단계에는 물이끼 냉국·무침이 열리고
 //     열린 줄 수가 주방 총괄의 열린 레시피 수와 같다. 같은 하루의 영업 단계와 열린 줄·「신규」가 같다. 새 게임 1일차는 시작 레시피만.
@@ -40,7 +40,7 @@ namespace DOB.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheDemoEndingTakesNoRestaurantInputButClosingStillWalksAndOpensTheGuestbook()
+        public IEnumerator NotebookOverlayCoversDemoEndingAndRestoresItsTitleButton()
         {
             TestGuestRoster.UseDemoEnding(1);
             yield return StartFromTitle();
@@ -66,9 +66,18 @@ namespace DOB.Tests
             Assert.That(UIManager.InteractionPrompt?.Target, Is.Null, "데모 엔딩 중 [E] 대상 없음");
             yield return Press(Key.E);
             Assert.That(book.IsOpen, Is.False, "데모 엔딩 중 방명록 E");
+            var ending = Object.FindAnyObjectByType<DemoEndingView>();
+            var title = ending.GetComponentsInChildren<UnityEngine.UI.Button>().Single(b => b.IsInteractable());
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(title.gameObject);
             yield return Press(Key.Tab);
-            Assert.That(PrepScreens(PrepScreen.Notebook).Current, Is.EqualTo(PrepScreen.None), "데모 엔딩 중 Tab");
-            Assert.That(UIManager.IsScreenOpen, Is.False);
+            Assert.That(PrepScreens(PrepScreen.Notebook).Current, Is.EqualTo(PrepScreen.Notebook), "엔딩 화면 위 수첩");
+            Assert.That(title.IsInteractable() || PointerHits(title, out _), Is.False);
+            yield return Click("Bookmark_1");
+            yield return Press(Key.Escape);
+            Assert.That(UIManager.IsScreenOpen || BasementPauseMenu.IsPaused, Is.False);
+            Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.DemoEnding));
+            Assert.That(title.IsInteractable(), Is.True);
+            Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject, Is.EqualTo(title.gameObject));
         }
 
         [UnityTest]

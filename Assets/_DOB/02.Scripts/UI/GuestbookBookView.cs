@@ -84,7 +84,71 @@ namespace DOB.UI
         // 마지막으로 연 방명록 (Esc 순서용). 화면은 하나뿐이라 정적 하나로 충분하다
         private static GuestbookBookView current;
 
-        /// <summary>방명록 창이 열려 있는지.</summary>
+        // 0일차 안내 해설 캐시. 쪽이 바뀔 때(Show가 쪽을 새로 만들 때 포함)만 대사표와 다시 대조한다.
+        private PageData explainedPage;
+        private string explained;
+        private static DOB.Define.GuestbookLines tasteTable;
+
+        // 글을 대사표(GuestbookLineJudge가 고른 문장)와 대조해 그 글에 실제로 드러난 맛만 해설한다. 표 밖 글은 일반 안내.
+        //   「모두 안 맞았을 때」 문장 → 맞은 맛 없음, 그 맛이 가장 먹고 싶은 맛.
+        //   「맞았을 때」만 → 원하는 맛을 다 맞춤. 「맞았을 때」+「더 원할 때」 → 둘을 함께 담으라고.
+        private static string ExplainTaste(GuestbookLineData entry)
+        {
+            string line = entry.Line ?? "";
+            if (!tasteTable) tasteTable = DOB.Define.GuestbookLines.Load();
+            var liked = new List<string>();
+            var wanted = new List<string>();
+            if (tasteTable)
+                foreach (var e in tasteTable.Entries)
+                {
+                    if (e == null || string.IsNullOrEmpty(e.taste)) continue;
+                    if (!string.IsNullOrEmpty(e.missed) && line.Contains(e.missed))
+                        return $"이번 접시는 {entry.GuestName}의 입맛에 맞지 않았어요. 다음 주문에는 글에서 부탁한 ‘{e.taste}’ 키워드를 챙겨 보세요.";
+                    if (!string.IsNullOrEmpty(e.liked) && line.Contains(e.liked)) liked.Add(e.taste);
+                    else if (!string.IsNullOrEmpty(e.wantMore) && line.Contains(e.wantMore)) wanted.Add(e.taste);
+                }
+            if (liked.Count == 0)
+                return $"{entry.GuestName}의 맛 소감이에요. 다시 오면 소감에 나온 맛을 떠올려 주세요.";
+            string likedText = string.Join(" · ", liked);
+            if (wanted.Count == 0)
+                return $"‘{likedText}’ 모두 {entry.GuestName}의 입맛에 맞았어요. 다음에도 이 조합을 써 보세요.";
+            return $"‘{likedText}’ 맛을 좋아했고 ‘{string.Join(" · ", wanted)}’ 맛도 원했어요. {entry.GuestName}의 다음 주문에는 함께 담아 보세요.";
+        }
+
+        /// <summary>0일차 안내: 가장 최근 쪽(펼치면 보이는 오늘 쪽)의 본문. 닫혀 있으면 null.</summary>
+        public RectTransform TutorialReadTarget
+        {
+            get
+            {
+                if (!IsOpen) return null;
+                var body = rightShown != null ? rightLine : leftLine;
+                return body ? body.rectTransform : null;
+            }
+        }
+
+        /// <summary>
+        /// 0일차 안내: 소감이 써지는 중에는 읽는 법 한 줄, 다 써진 뒤에는 그 글에 드러난 입맛과 다음 주문에 활용하는 방법을 알려 준다.
+        /// 빈 쪽이면 글이 없는 이유를 알린다.
+        /// </summary>
+        public string TutorialReadHint
+        {
+            get
+            {
+                var page = rightShown ?? leftShown;
+                if (page == null || page.entries.Count == 0)
+                    return "오늘은 남긴 글이 없어요. 식사를 마친 손님만 소감을 남겨요. ‘닫기’를 눌러 아침으로 넘어가세요.";
+                // 쓰는 중에는 읽는 법 한 가지만. 다 써진 뒤에야 그 글에 드러난 맛의 뜻과 다음 행동을 붙인다(안내가 글보다 커지지 않게).
+                if (typing.Count > 0)
+                    return "이름 옆에 손님의 소감이 적혀요. 맛을 나타내는 표현을 찾아보세요.";
+                if (explainedPage != page)
+                {
+                    explainedPage = page;
+                    explained = ExplainTaste(page.entries[0]) + " 다 읽으면 Esc로 닫으세요.";
+                }
+                return explained;
+            }
+        }
+
         public bool IsOpen => panel && panel.activeInHierarchy;
 
         /// <summary>열려 있는 방명록이 있는지. 있으면 Esc는 방명록을 닫고 ESC 메뉴를 열지 않는다.</summary>
@@ -145,7 +209,7 @@ namespace DOB.UI
         private void Update()
         {
             // ESC 메뉴가 먼저 받는다 (BasementPauseInput은 실행 순서 -150, 메뉴가 열리면 timeScale 0)
-            if (IsOpen && Time.timeScale > 0f && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (IsOpen && !NotebookOverlay.BlocksUnderlyingInput && Time.timeScale > 0f && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 Close();
             if (IsOpen) Type();
             if (IsOpen) HoverName();

@@ -23,6 +23,10 @@
 //             (금화 부족 · 시장 닫힘 · 팔지 않는 물건 · 없는 양념 · 빈 장바구니). 연결이 없으면 더미로 계산
 // [개량]      개량 id로 요청 → 다시 그림. 화구는 KitchenManager, 좌석 · 자리 소품은 GameManager.TryBuySeat · TryBuyProp(사면 식당에 바로 보임)
 // [문 열기]   화면을 닫고 UIManager에 영업 시작을 알린다
+// [방문 기록] 지난 날 글 + 오늘 완성된 글(GuestbookLog.Archive)을 손님 ID로 묶어, 최근에 다녀간 손님부터 · 글은 최신부터 「N일차 · 글」로 넘긴다.
+//             작성 중인 글 · 아직 오지 않은 손님은 넣지 않는다. 이름은 명부 이름 → 없으면(오늘 처음 온 손님) 그 손님의 가장 최근 글 이름.
+//             고를 입맛은 입맛 태그 후보 전체(SO_TasteRules)라 손님의 실제 입맛이 드러나지 않는다. 짐작 토글은 RelationshipManager.TasteNotes에
+//             적고, 보이는 손님 · 후보 입맛이 아니면 받지 않고 다시 그린다. 저장은 GameManager가 저장할 때 함께 쓴다(스키마 16).
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -96,7 +100,8 @@ namespace DOB.Manager
         private void Update()
         {
             var keyboard = Keyboard.current;
-            if (IsOpen && !BasementPauseMenu.IsPaused && keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            if (IsOpen && !BasementPauseMenu.IsPaused && keyboard != null && keyboard.escapeKey.wasPressedThisFrame
+                && (Current is PrepScreen.Notebook or PrepScreen.RecipeBook || !UIManager.NotebookBlocksUnderlyingInput))
                 Close();
         }
 
@@ -240,7 +245,65 @@ namespace DOB.Manager
                         id = kv.Key, name = IngredientName(kv.Key), count = kv.Value, icon = Icon("Ing" + kv.Key),
                         description = IngredientInfo(kv.Key),
                     }).ToArray(),
+                visitHistory = VisitHistory(),
+                tasteChoices = TasteChoices(),
+                toggleTasteNote = OnToggleTasteNote,
             };
+        }
+
+        // 하루가 이어져 있지 않으면(테스트 씬) 빈 기록
+        private static VisitHistoryGuestData[] VisitHistory()
+        {
+            var relationship = UIManager.Relationship;
+            return relationship && relationship.Guestbook != null
+                ? BuildVisitHistory(relationship.Guestbook.Archive(), id => relationship.FindGuest(id)?.Name, relationship.TasteNotes.Of)
+                : Array.Empty<VisitHistoryGuestData>();
+        }
+
+        // 입맛 태그 후보 전체. 기준이 없으면 빈 목록(태그를 그리지 않는다)
+        private static string[] TasteChoices()
+        {
+            var rules = Resources.Load<Define.TasteRules>(Define.TasteRules.ResourceName);
+            return rules && rules.Flavors != null ? rules.Flavors.Where(f => !string.IsNullOrEmpty(f)).Distinct().ToArray() : Array.Empty<string>();
+        }
+
+        // 수첩에 보이는 손님 · 후보 입맛만 적는다. 받지 않았으면 화면의 바뀐 모양을 받은 값으로 되돌린다
+        private void OnToggleTasteNote(string guestId, string taste)
+        {
+            var relationship = UIManager.Relationship;
+            bool visible = relationship && relationship.Guestbook != null && relationship.Guestbook.Archive().Any(e => e.GuestId == guestId);
+            if (!(visible && TasteChoices().Contains(taste) && relationship.TasteNotes.Toggle(guestId, taste)) && view)
+                view.Refresh(BuildData());
+        }
+
+        /// <summary>방명록 글(오래된 방문부터)을 손님 ID별 방문 기록으로 묶는다. 최근에 다녀간 손님부터, 글은 최신부터. 빈 글 · 빈 ID는 뺀다.</summary>
+        /// <param name="knownName">명부 이름. 명부에 없으면(오늘 처음 온 손님) null을 돌려준다.</param>
+        /// <param name="noted">그 손님의 입맛 짐작.</param>
+        internal static VisitHistoryGuestData[] BuildVisitHistory(IReadOnlyList<GuestbookProgress> archive, Func<string, string> knownName,
+            Func<string, IReadOnlyList<string>> noted)
+        {
+            var guests = new List<VisitHistoryGuestData>();
+            var lines = new Dictionary<string, List<string>>();
+            for (int i = archive.Count - 1; i >= 0; i--)
+            {
+                var entry = archive[i];
+                if (entry == null || string.IsNullOrEmpty(entry.GuestId) || string.IsNullOrEmpty(entry.Line))
+                    continue;
+                if (!lines.TryGetValue(entry.GuestId, out var list))
+                {
+                    lines[entry.GuestId] = list = new List<string>();
+                    guests.Add(new VisitHistoryGuestData
+                    {
+                        guestId = entry.GuestId,
+                        name = knownName?.Invoke(entry.GuestId) ?? entry.GuestName,
+                        notedTastes = noted?.Invoke(entry.GuestId)?.ToArray() ?? Array.Empty<string>(),
+                    });
+                }
+                list.Add($"{(entry.Day is int day ? day + "일차" : "날짜 모름")} · {entry.Line}");
+            }
+            foreach (var guest in guests)
+                guest.lines = lines[guest.guestId].ToArray();
+            return guests.ToArray();
         }
 
         // 가진 던전 재료 (그림 이름 → 개수). 실제 게임: EconomyManager.Materials의 한글 이름을 아래 재료 표로 그림 이름에 맞춘다

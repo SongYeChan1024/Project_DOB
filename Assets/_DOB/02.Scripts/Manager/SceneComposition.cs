@@ -16,7 +16,7 @@ namespace DOB.Manager
         {
             Title, Loading, Restaurant,
             // 영업은 BasementComposition이 Basement + Restaurant + BasementUI를 직접 조합해 연다.
-            BasementComposition.BaseScene, BasementComposition.UiScene
+            BasementComposition.BaseScene, BasementComposition.UiScene, BasementComposition.TutorialScene
         });
 
         /// <summary>지원하는 진입 경로의 씬 조합을 반환한다. 호출자는 반환 배열을 독립적으로 사용한다.</summary>

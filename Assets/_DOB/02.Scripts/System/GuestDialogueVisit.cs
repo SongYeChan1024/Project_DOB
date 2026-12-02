@@ -107,12 +107,29 @@ namespace DOB.Systems
         {
             if (key == null || !cluesByKey.TryGetValue(key, out var clue) || !foundKeys.Add(key))
                 return false;
+            ApplyCause(clue);
+            return true;
+        }
+
+        // 이미 배운 종족·직업 보정만 적용한다. 오늘의 표현을 관찰한 것으로 처리하지 않는다.
+        public bool RememberTrait(string cause)
+        {
+            foreach (var clue in Clues)
+                if (clue.CauseId == cause && (clue.Condition == DialogueCondition.Race || clue.Condition == DialogueCondition.Job))
+                {
+                    ApplyCause(clue);
+                    return true;
+                }
+            return false;
+        }
+
+        private void ApplyCause(GuestVisitClue clue)
+        {
             if (foundCauses.Add(clue.CauseId))
             {
                 knownRisk.TryGetValue(clue.Axis, out int n);
                 knownRisk[clue.Axis] = n + clue.Delta;
             }
-            return true;
         }
     }
 }

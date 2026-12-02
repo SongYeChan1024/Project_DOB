@@ -25,6 +25,7 @@ namespace DOB.Manager
         // 아트가 배치한 식당 씬을 레벨로 쓴다. 배치 계약(RestaurantLayout)은 그 씬의 LayoutAnchors에 붙어 있다.
         public const string RestaurantScene = SceneComposition.Restaurant;
         public const string UiScene = "BasementUI";
+        public const string TutorialScene = "DayZeroTutorial";
         private const string SceneFolder = "Assets/_DOB/01.Scenes/";
 
         /// <summary>씬 조립이 끝난 뒤 하루를 진행할 같은 베이스의 GameManager.</summary>
@@ -34,6 +35,7 @@ namespace DOB.Manager
         private static bool entering;
         private static FirstServiceSaveData pendingStart;
         private static bool pendingNewTimeline;
+        private static bool pendingTutorial;
         // 게임 베이스 진입 때 보일 로딩 내용. LoadingScreenContent의 "층계참 식당" 항목을 쓴다.
         private const string LoadingDestination = SceneComposition.Restaurant;
 
@@ -58,6 +60,7 @@ namespace DOB.Manager
             entering = false;
             pendingStart = null;
             pendingNewTimeline = false;
+            pendingTutorial = false;
         }
 
         private IEnumerator Start()
@@ -74,7 +77,10 @@ namespace DOB.Manager
             var start = pendingStart;
             pendingStart = null;
             bool newTimeline = pendingNewTimeline;
+            bool tutorial = pendingTutorial;
+            int levelSceneCount = tutorial ? 3 : 2;
             pendingNewTimeline = false;
+            pendingTutorial = false;
             if (!game)
             {
                 Fail("게임 베이스에 GameManager가 연결되지 않았습니다.");
@@ -108,7 +114,7 @@ namespace DOB.Manager
             // 에디터에서 베이스 씬을 직접 실행하면 타이틀의 진입 요청을 거치지 않으므로 여기서 화면을 연다.
             if (!UIManager.IsLoadingOpen)
                 UIManager.OpenLoading(LoadingDestination);
-            yield return LoadIfNeeded(RestaurantScene, 0);
+            yield return LoadIfNeeded(RestaurantScene, 0, levelSceneCount);
             var level = GetScene(RestaurantScene);
             var layout = FindInScene<RestaurantLayout>(level);
             if (!layout || !layout.IsReady)
@@ -116,7 +122,7 @@ namespace DOB.Manager
                 Fail("식당 레벨의 입구·좌석·주방 배치를 확인하세요.");
                 yield break;
             }
-            yield return LoadIfNeeded(UiScene, 1);
+            yield return LoadIfNeeded(UiScene, 1, levelSceneCount);
             var hud = FindInScene<BasementHud>(GetScene(UiScene));
             if (!hud || !hud.IsReady || !SceneManager.SetActiveScene(level))
             {
@@ -124,7 +130,18 @@ namespace DOB.Manager
                 yield break;
             }
 
-            if (!game.Prepare(OpenSaves(), start, newTimeline, hud))
+            TutorialManager tutorialManager = null;
+            if (tutorial)
+            {
+                yield return LoadIfNeeded(TutorialScene, 2, levelSceneCount);
+                tutorialManager = FindInScene<TutorialManager>(GetScene(TutorialScene));
+                if (!tutorialManager)
+                {
+                    Fail("연습 씬의 TutorialManager 연결을 확인하세요.");
+                    yield break;
+                }
+            }
+            if (!game.Prepare(OpenSaves(), start, newTimeline, hud, tutorialManager))
             {
                 Fail("GameManager의 응대·주방·관계·정산·경제·하루 진행 설정(정산의 귀환 보상 기준 포함) 또는 영업 UI의 일시 정지 메뉴·하루 진행 화면 연결을 확인하세요.");
                 yield break;
@@ -146,12 +163,19 @@ namespace DOB.Manager
             // 스냅샷을 그대로 넘겨 던전 재료와 미처리 귀환 보고까지 GameManager가 받게 한다.
             BeginEntry(start, start == null || start.Slot == FirstServiceSaveSlot.Manual);
 
-        private static bool BeginEntry(FirstServiceSaveData start, bool newTimeline)
+        /// <summary>타이틀 새 게임. 이 프로필이 연습 식당을 이미 열었다면 정상 첫날부터 시작한다.</summary>
+        public static bool EnterNewGame() => OpenSaves().TutorialSeen ? EnterDay(null) : EnterTutorial();
+
+        /// <summary>같은 식당과 영업 UI로 저장 슬롯을 쓰지 않는 0일차를 연다.</summary>
+        public static bool EnterTutorial() => BeginEntry(null, false, true);
+
+        private static bool BeginEntry(FirstServiceSaveData start, bool newTimeline, bool tutorial = false)
         {
-            if (entering || !CanLoad(RestaurantScene) || !CanLoad(UiScene))
+            if (entering || !CanLoad(RestaurantScene) || !CanLoad(UiScene) || (tutorial && !CanLoad(TutorialScene)))
                 return false;
             pendingStart = start;
             pendingNewTimeline = newTimeline;
+            pendingTutorial = tutorial;
             return ThroughLoading(BaseScene, LoadSceneMode.Additive);
         }
 
@@ -164,6 +188,7 @@ namespace DOB.Manager
             {
                 pendingStart = null;
                 pendingNewTimeline = false;
+                pendingTutorial = false;
                 return false;
             }
             entering = true;
@@ -173,6 +198,7 @@ namespace DOB.Manager
                 entering = false;
                 pendingStart = null;
                 pendingNewTimeline = false;
+                pendingTutorial = false;
                 return false;
             }
             loading.completed += _ =>
@@ -184,6 +210,7 @@ namespace DOB.Manager
                 entering = false;
                 pendingStart = null;
                 pendingNewTimeline = false;
+                pendingTutorial = false;
                 Debug.LogError("[DOB] 게임 베이스 씬 로드를 시작하지 못했습니다: " + destination);
                 // 안내를 띄울 수 없으면 이전처럼 타이틀을 바로 연다.
                 if (!UIManager.ShowLoadingFailure(true))
@@ -204,7 +231,7 @@ namespace DOB.Manager
 #endif
         }
 
-        private IEnumerator LoadIfNeeded(string name, int finished)
+        private IEnumerator LoadIfNeeded(string name, int finished, int sceneCount = 2)
         {
             if (GetScene(name).isLoaded)
                 yield break;
@@ -228,7 +255,7 @@ namespace DOB.Manager
             };
             while (!operation.isDone)
             {
-                ShowProgress((finished + operation.progress) / 2f);
+                ShowProgress((finished + operation.progress) / sceneCount);
                 yield return null;
             }
         }

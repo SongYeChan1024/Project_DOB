@@ -135,6 +135,11 @@ namespace DOB.Manager
         private void ConfirmSave()
         {
             // 데모 다시 하기는 GameManager.SaveManual이 거절하므로 칸을 고르기 전에 이유를 알린다.
+            if (day == 0)
+            {
+                Main("연습 영업은 저장할 수 없어요. 본영업이 시작되면 저장할 수 있어요.");
+                return;
+            }
             if (replayingDemo)
             {
                 Main("데모 다시 하기에서는 저장할 수 없어요. 이 하루를 마치면 데모가 끝나고, 기존 저장은 그대로 남아요.");

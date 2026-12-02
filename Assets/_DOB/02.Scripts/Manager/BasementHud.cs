@@ -31,5 +31,26 @@ namespace DOB.Manager
         public Text Receipt => receipt;
 
         public bool IsReady => guidance && dialogue && receipt;
+
+        private TutorialFocusGuide tutorialGuide;
+
+        /// <summary>0일차 연습에서만 부른다. 응대 연습 모드를 켜고 강조 테두리를 만든다(연습 날이 끝나면 테두리가 스스로 사라진다).</summary>
+        public void BeginTutorialGuide(GameManager game, FirstGuestService service, FirstGuestKitchen kitchen)
+        {
+            if (!game || !service)
+                return;
+            service.SetTutorialMode(true);
+            // 연습 중에는 강조 설명이 같은 안내를 하므로 왼쪽 「지금 할 일」 메모만 숨긴다(0일차 표시는 유지).
+            if (guidance && guidance.transform.parent)
+                guidance.transform.parent.gameObject.SetActive(false);
+            if (!tutorialGuide)
+            {
+                // 화면 픽셀 좌표를 쓰는 독립 오버레이라 HUD 캔버스 밑에 넣지 않고 같은 씬의 루트에 둔다.
+                var go = new GameObject("TutorialFocusGuide", typeof(RectTransform));
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, gameObject.scene);
+                tutorialGuide = go.AddComponent<TutorialFocusGuide>();
+            }
+            tutorialGuide.Begin(game, this, service, kitchen);
+        }
     }
 }

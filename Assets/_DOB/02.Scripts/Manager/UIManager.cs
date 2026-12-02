@@ -201,6 +201,29 @@ namespace DOB.Manager
 
         public static bool IsScreenOpen => IsPrepScreenOpen || IsKitchenOpen || GuestbookBookView.IsAnyOpen;
 
+        /// <summary>수첩을 덮거나 닫는 프레임에는 아래 화면이 Esc·상호작용 입력을 받지 않는다.</summary>
+        public static bool NotebookBlocksUnderlyingInput => PrepScreensView.NotebookBlocksUnderlyingInput;
+
+        private static PrepScreenPresenter OpenNotebook => instance
+            ? instance.prepScreens.Find(p => p && p.Current is PrepScreen.Notebook or PrepScreen.RecipeBook) : null;
+
+        /// <summary>식당의 공통 수첩 입력. 다른 화면을 닫거나 그 화면의 확인 이벤트를 실행하지 않는다.</summary>
+        public static void ToggleNotebook()
+        {
+            var game = BasementComposition.Current ? BasementComposition.Current.Game : null;
+            if (!game || !game.IsReady || BasementPauseMenu.IsPaused || IsLoadingOpen || SceneLoadService.IsLoading
+                || BasementComposition.IsEntering) return;
+            if (!CloseNotebook()) OpenPrepScreen(PrepScreen.Notebook);
+        }
+
+        public static bool CloseNotebook()
+        {
+            var notebook = OpenNotebook;
+            if (!notebook) return false;
+            notebook.Close();
+            return true;
+        }
+
         /// <summary>준비 화면(시장 · 레시피 책 · 수첩 · 가게 개량 · 입구 문패) 중 하나가 열려 있는지.</summary>
         public static bool IsPrepScreenOpen => instance && instance.prepScreens.Exists(p => p && p.IsOpen);
 
@@ -267,9 +290,10 @@ namespace DOB.Manager
                 Debug.LogWarning("[DOB] 준비 화면이 등록되지 않아 열 수 없습니다: " + screen);
                 return false;
             }
-            // 다른 프리팹의 준비 화면이 열려 있으면 닫고 바꿔 끼운다
-            foreach (var other in instance.prepScreens)
-                if (other && other != owner) other.Close();
+            // 수첩은 원래 열려 있던 화면 위에 얹는다. 다른 준비 화면끼리는 기존처럼 교체한다.
+            if (screen != PrepScreen.Notebook && screen != PrepScreen.RecipeBook)
+                foreach (var other in instance.prepScreens)
+                    if (other && other != owner) other.Close();
             bool opened = owner.Open(screen);
             if (opened) PrepScreenOpened?.Invoke(screen);
             return opened;
@@ -278,7 +302,7 @@ namespace DOB.Manager
         /// <summary>열린 준비 화면을 닫는다. 없으면 무시한다.</summary>
         public static void ClosePrepScreen()
         {
-            if (!instance) return;
+            if (!instance || CloseNotebook()) return;
             foreach (var screen in instance.prepScreens)
                 if (screen) screen.Close();
         }

@@ -63,6 +63,7 @@ namespace DOB.Manager
         private Transform entrance;
         // PrepareDay가 넘긴 그날 입력. 그 일차의 것이 아니면 쓰지 않는다.
         private int preparedDay;
+        private List<(GuestRecord Guest, GuestDialogueVisit Visit)> tutorialGuests;
         private int wordOfMouthBonus;
         private IReadOnlyList<GuestRecord> returning;
         private IEnumerable<string> takenNames;
@@ -87,6 +88,7 @@ namespace DOB.Manager
             get
             {
                 if (Roster != null) return todaysGuests.Count;
+                if (tutorialGuests != null) return tutorialGuests.Count;
                 if (preparedDay < 1 || !Settings) return 0;
                 var back = new HashSet<string>();
                 if (returning != null)
@@ -163,6 +165,7 @@ namespace DOB.Manager
         public void PrepareDay(int serviceDay, int wordOfMouthNewGuests, IReadOnlyList<GuestRecord> comingToday,
             IEnumerable<string> knownNames, int seed, Func<int> openFloorsSource)
         {
+            tutorialGuests = null;
             preparedDay = serviceDay;
             wordOfMouthBonus = Mathf.Max(0, wordOfMouthNewGuests);
             returning = comingToday;
@@ -170,6 +173,30 @@ namespace DOB.Manager
             daySeed = seed;
             openFloors = openFloorsSource;
             TodaysEvent = DrawEvent(serviceDay, seed, openFloorsSource?.Invoke() ?? 1);
+        }
+
+        /// <summary>연습은 첫 접시를 만들 수 있는 세 방문을 미리 뽑고 입장까지 같은 대사와 위험을 보관한다.</summary>
+        public bool PrepareTutorial(int seed, KitchenRules kitchen, MarketRules market)
+        {
+            var pool = Resources.Load<GuestArrivalPool>(GuestArrivalPool.ResourceName);
+            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
+            if (!pool || !rules || !kitchen || !market) return false;
+            var catalog = Portraits;
+            try
+            {
+                tutorialGuests = TutorialGuestRoster.Draw(pool, rules, kitchen, market, new System.Random(seed),
+                    Resources.Load<TasteRules>(TasteRules.ResourceName), (name, race, job) => catalog ? catalog.PortraitIdOf(name, race, job) : null);
+            }
+            catch (InvalidOperationException e)
+            {
+                Debug.LogError("[DOB] 연습 손님 준비 실패. " + e.Message, this);
+                return false;
+            }
+            preparedDay = 0;
+            daySeed = seed;
+            openFloors = null;
+            TodaysEvent = null;
+            return true;
         }
 
         // 층 기준·대사 규칙이 없거나 층 기준이 잘못됐으면 이변 없음(잘못된 층 기준은 정산 총괄이 하루를 열 때 거절한다).
@@ -203,9 +230,11 @@ namespace DOB.Manager
             openFloorsToday = prepared ? openFloors : null;
             if (!prepared)
                 TodaysEvent = null;
-            todaysGuests = DailyRoster.Compose(Settings, pool, day, prepared ? returning : null, prepared ? takenNames : null,
-                prepared ? wordOfMouthBonus : 0, random, Resources.Load<TasteRules>(TasteRules.ResourceName));
-            Roster = new ServiceRoster(Settings, random, todaysGuests.Count);
+            bool tutorial = prepared && tutorialGuests != null;
+            todaysGuests = tutorial ? tutorialGuests.ConvertAll(entry => entry.Guest)
+                : DailyRoster.Compose(Settings, pool, day, prepared ? returning : null, prepared ? takenNames : null,
+                    prepared ? wordOfMouthBonus : 0, random, Resources.Load<TasteRules>(TasteRules.ResourceName));
+            Roster = new ServiceRoster(Settings, random, todaysGuests.Count, tutorial);
             Roster.VisitEnded += OnVisitEnded;
             template.gameObject.SetActive(false);
             // 외형 목록이 없어도 영업이 열리도록 SetupError에 넣지 않고 알리기만 한다.
@@ -224,7 +253,7 @@ namespace DOB.Manager
             while (Roster.CanAdmit)
             {
                 var guest = todaysGuests[Roster.Entered];
-                var visit = CreateVisit(guest);
+                var visit = day == 0 && tutorialGuests != null ? tutorialGuests[Roster.Entered].Visit : CreateVisit(guest);
                 if (visit == null || !Roster.Admit(visit.VisitId, visit.GuestId))
                     return;
                 Spawn(visit);

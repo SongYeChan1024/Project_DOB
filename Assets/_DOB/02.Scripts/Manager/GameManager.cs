@@ -132,6 +132,8 @@ namespace DOB.Manager
         // 수동 저장이 일차 시작 상태를 그대로 다시 쓰도록 보관한다. 새 게임이면 null.
         private FirstServiceSaveData dayStart;
         private DayCycle cycle;
+        private TutorialManager tutorial;
+        public bool IsTutorialDay => tutorial;
         private DayFlowPresenter dayFlow;
         // 완성 알림을 구독한 그날 방명록. 하루를 내릴 때 같은 객체에서 푼다.
         private GuestbookLog writingLog;
@@ -151,7 +153,7 @@ namespace DOB.Manager
         private DayProgress pendingProgress;
         private readonly ServicePauseReasons pauses = new ServicePauseReasons();
 
-        /// <summary>현재 일차. 1부터 시작한다.</summary>
+        /// <summary>현재 일차. 새 게임의 첫 연습은 0, 본영업은 1부터 시작한다.</summary>
         public int Day => cycle?.Day ?? startDay;
         /// <summary>현재 하루 단계. StartService 전에는 의미가 없다.</summary>
         public DayPhase Phase => cycle?.Phase ?? DayPhase.MorningReport;
@@ -172,7 +174,7 @@ namespace DOB.Manager
         }
 
         /// <summary>로딩 화면이 떠 있는 동안 하루를 준비한다. 연결이 빠졌으면 아무것도 바꾸지 않고 false.</summary>
-        public bool Prepare(FirstServiceSaveStore store, FirstServiceSaveData start, bool startsNewTimeline, BasementHud hud)
+        public bool Prepare(FirstServiceSaveStore store, FirstServiceSaveData start, bool startsNewTimeline, BasementHud hud, TutorialManager tutorialDay = null)
         {
             // 일시 정지 메뉴는 BasementUI 씬에서 BasementHud와 같은 Canvas에 붙어 있다.
             var menu = hud ? hud.GetComponent<BasementPauseMenu>() : null;
@@ -206,6 +208,10 @@ namespace DOB.Manager
                 Debug.LogError("[DOB] 주방 기준을 확인하세요. " + kitchenError, kitchenManager);
                 return false;
             }
+            tutorial = tutorialDay;
+            daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
+            if (IsTutorialDay && !guests.PrepareTutorial(daySeed, kitchenManager.Rules, economy.Rules))
+                return false;
             // 식당 외형을 가진 화구 수·가진 좌석·소품에 맞춘다(이슈 #64 3번, 이슈 #82 PR 3b).
             restaurant = RestaurantLayoutInScene();
             ShowSeats();
@@ -226,7 +232,7 @@ namespace DOB.Manager
             dayStart = start;
             pendingProgress = start?.Progress;
             replayingDemo = start?.Slot == FirstServiceSaveSlot.DemoComplete;
-            startDay = start?.Day ?? 1;
+            startDay = IsTutorialDay ? 0 : start?.Day ?? 1;
 
             service.ConnectHud(hud.Guidance, hud.Dialogue, startDay);
             // 왼쪽 「지금 할 일」 안내 메모는 0일차 튜토리얼에서만 보인다. 1일차부터는 숨기고 글자만 계속 채운다 (홍준우 2026-11-30)
@@ -238,14 +244,15 @@ namespace DOB.Manager
             kitchen.Served += RecordMeal;
             ConnectSignals(true);
 
-            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, startDay, start?.Guestbook,
-                start?.Clues, start?.Progress?.Clues);
+            // 영구 명부의 일차 규칙은 1부터다. 연습의 임시 명부만 첫날 규칙으로 마감하고 실제 1일차에 비운다.
+            relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, IsTutorialDay ? 1 : startDay, start?.Guestbook,
+                start?.Clues, start?.Progress?.Clues, start?.TasteNotes);
             // 수첩은 화면 쪽 기록이라 비우고 보관소의 단서로 다시 채운다. 응대 화면이 열리기 전인 지금만 한다.
             hud.Dialogue.BeginDay(relationship.Clues, clue => relationship.RecordClue(clue));
-            daySeed = start?.DaySeed ?? Guid.NewGuid().GetHashCode();
             // 열린 층 수는 아침 보고를 확정한 뒤의 값을 손님이 입장할 때 읽도록 함수로 넘긴다.
-            guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed,
-                () => settlement.OpenFloors);
+            if (!IsTutorialDay)
+                guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed,
+                    () => settlement.OpenFloors);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
             returnReport = hud.MorningReport.transform.root.GetComponentInChildren<ReturnReportPresenter>(true);
             if (returnReport)
@@ -258,13 +265,13 @@ namespace DOB.Manager
             // 시장은 준비 단계에서만 연다.
             economy.MarketOpen = () => cycle != null && cycle.Phase == DayPhase.Preparation;
             dayFlow = new DayFlowPresenter(cycle, relationship.Guestbook, hud.MorningReport, hud.Preparation, hud.Guestbook,
-                () => (kitchen.Gold, kitchen.GarlicStock));
+                () => (kitchen.Gold, kitchen.GarlicStock), IsTutorialDay ? tutorial.FinishReport : (Action)null);
             service.CurrentPhase = () => Phase;
             service.OpenGuestbook = dayFlow.ShowGuestbook;
             ConnectGuestbookWriting(relationship.Guestbook);
             try
             {
-                if (!replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
+                if (!IsTutorialDay && !replayingDemo && !saves.TryLoad(FirstServiceSaveSlot.Auto, out _))
                     SaveDayStart(FirstServiceSaveSlot.Auto);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -274,6 +281,7 @@ namespace DOB.Manager
             // 모든 Manager의 BeginDay·PrepareDay가 끝난 상태를 화면이 읽도록 마지막에 잇는다.
             UIManager.ConnectEconomy(economy, kitchenManager);
             UIManager.ConnectDay(settlement, relationship, guests);
+            if (IsTutorialDay) tutorial.Connect(this, hud, service, kitchen);
             return true;
         }
 
@@ -293,7 +301,8 @@ namespace DOB.Manager
         public void StartService()
         {
             // Begin 전에는 DayCycle.Day가 0이므로 일차를 정한 뒤 메뉴에 넘긴다.
-            cycle.Begin(startDay);
+            if (IsTutorialDay) cycle.BeginTutorial();
+            else cycle.Begin(startDay);
             if (pendingProgress != null)
             {
                 ResumePhase(pendingProgress);
@@ -302,6 +311,7 @@ namespace DOB.Manager
             pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo);
             pauseMenu.SaveRequested += SaveManual;
             IsReady = true;
+            if (IsTutorialDay) tutorial.MarkStarted(saves);
         }
 
         /// <summary>가진 화구 수. 하루를 열기 전이면 0.</summary>
@@ -365,6 +375,7 @@ namespace DOB.Manager
         /// <summary>현재 영업을 계속하면서 누른 시점의 진행을 manualIndex번 수동 슬롯(1부터)에 기록한다. 파일 오류는 호출자에게 전달한다.</summary>
         public void SaveManual(int manualIndex = 1)
         {
+            if (IsTutorialDay) throw new IOException("연습 중에는 수동 저장을 할 수 없습니다.");
             if (replayingDemo)
                 throw new IOException("데모 완료 슬롯으로 다시 플레이하는 하루는 저장하지 않습니다.");
             if (cycle != null && (cycle.Phase == DayPhase.Closing || cycle.Phase == DayPhase.DemoEnding))
@@ -374,7 +385,7 @@ namespace DOB.Manager
                 var next = saveManager.Settled;
                 saves.SavePreparation(FirstServiceSaveSlot.Manual, next.Day, next.Gold, next.Spices, next.Materials, next.PendingReports,
                     next.VisitAffinities, next.WordOfMouthBonus, next.Guests, next.DaySeed, null, next.Floors, next.UnlockedRecipes, next.Burners, manualIndex, next.Guestbook,
-                    next.YesterdayIncome, next.Clues, next.SeenMaterials, next.Seats, next.Props, next.Hearth, next.SpiceSlots);
+                    next.YesterdayIncome, next.Clues, next.SeenMaterials, next.Seats, next.Props, next.Hearth, next.SpiceSlots, relationship.TasteNotes.Snapshot());
                 return;
             }
             SaveDayStart(FirstServiceSaveSlot.Manual, CaptureProgress(), manualIndex);
@@ -384,11 +395,12 @@ namespace DOB.Manager
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
         // 어제 번 금화·찾은 단서·얻은 적 있는 재료도 일차 시작 값이다. 그날 수입·그날 쓴 금화·그날 찾은 단서는 진행에 따로 담는다.
         // 화구·화덕·양념 칸·좌석·소품도 일차 시작 값이다. 준비 단계에서 산 것은 진행에 누른 시점 값으로 따로 담긴다.
+        // 입맛 짐작(스키마 16)만은 플레이어 메모라 저장한 순간의 값을 쓴다.
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
             dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook,
             dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials, dayStartSeats, dayStartProps,
-            dayStartHearth, dayStartSpiceSlots);
+            dayStartHearth, dayStartSpiceSlots, relationship.TasteNotes.Snapshot());
 
         private DayProgress CaptureProgress()
         {
@@ -451,6 +463,11 @@ namespace DOB.Manager
         {
             if (!IsReady || BasementComposition.IsEntering || cycle.Phase != DayPhase.Closing)
                 return;
+            if (IsTutorialDay)
+            {
+                tutorial.OpenReports(cycle, guests, relationship, settlement, economy, daySeed, Settings.GuestbookWriteSeconds);
+                return;
+            }
             if (replayingDemo)
             {
                 // 다시 플레이한 하루는 인원과 관계없이 끝낸다. 기준 1명으로 엔딩 단계에 넣는다.
@@ -516,7 +533,7 @@ namespace DOB.Manager
                 saveManager.Settle(newTimeline, Day, economy.Gold, economy.Spices.All(), materials, reports, affinities, bonus, ledger,
                     nextDaySeed, settlement.FloorSnapshot, kitchenManager.Unlocked, kitchenManager.OwnedBurners, relationship.Guestbook.Archive(),
                     economy.TodayIncome, relationship.Clues, economy.SeenMaterials, economy.OwnedSeats, economy.OwnedProps.ToArray(),
-                    kitchenManager.HearthLevel, kitchenManager.SpiceSlots);
+                    kitchenManager.HearthLevel, kitchenManager.SpiceSlots, relationship.TasteNotes.Snapshot());
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -634,10 +651,10 @@ namespace DOB.Manager
             }
             pauses.Set(ServicePauseReason.PauseMenu, BasementPauseMenu.IsPaused);
             pauses.Set(ServicePauseReason.Transition, BasementComposition.IsEntering || SceneLoadService.IsLoading);
-            pauses.Set(ServicePauseReason.Greeting, service.IsCloseUp);
+            pauses.Set(ServicePauseReason.Greeting, !IsTutorialDay && service.IsCloseUp);
             pauses.Set(ServicePauseReason.Kitchen, UIManager.IsKitchenOpen);
             bool paused = pauses.IsStopped;
-            // 수첩·준비 화면 중에는 입장·대기·조리·방명록 작성이 흐른다. 일시 정지·전환·응대·요리 화면에는 모두 멈춘다 (F2).
+            // 본영업은 응대 중 시계도 멈춘다. 연습에서는 후속 손님과 대화하는 동안 먼저 올린 요리가 익는다.
             float clock = paused ? 0f : Time.deltaTime;
             relationship.Tick(clock);
             if (cycle.Phase == DayPhase.Service)
@@ -651,7 +668,7 @@ namespace DOB.Manager
             if (cycle.Phase == DayPhase.Service && cycle.TrySettle(AllVisitsEnded, out _))
             {
                 servedToday = guests.Roster.ServedGuestCount;
-                if (!replayingDemo)
+                if (!IsTutorialDay && !replayingDemo)
                     SaveSettlement();
             }
 
