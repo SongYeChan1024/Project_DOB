@@ -117,6 +117,44 @@ namespace DOB.Tests
             var (a, b) = (eventDay.Agents[0].Visit, calmDay.Agents[0].Visit);
             Assert.That((a.VisitId, a.Line), Is.EqualTo((b.VisitId, b.Line)));
             Assert.That(Risks(a), Is.EqualTo(Risks(b)), "다른 층 손님의 위험은 그대로");
+            eventDay.ReadDungeonNews(eventDay.TodaysEvent);
+            Assert.That(a.NotebookRisk(eventDay.TodaysEvent.Axis), Is.Null, "다른 층에는 열람한 이변도 표시하지 않는다");
+        }
+
+        [Test]
+        public void ReadNewsAndOnlyKnownBaseCausesReachExistingAndLaterVisits()
+        {
+            var guests = NewGuests(out var entrance);
+            int seed = SeedWhere(1, e => e?.Axis == "독");
+            var learned = new HashSet<string> { "event.poison", "floor.3.stamina" };
+            guests.PrepareDay(2, 3, null, null, seed, () => 1,
+                (floor, axis) => floor == 1 && axis == "독", learned.Contains);
+            Assert.That(guests.BeginService(2, entrance), Is.True);
+            var visit = guests.Agents.Single().Visit;
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "귀환 보고로 안 층 기본값만 표시한다");
+            Assert.That(visit.NotebookRisk("체력"), Is.Null, "다른 층에서 안 정보가 섞이지 않는다");
+            Assert.That(guests.IsFloorRiskKnown(1, "체력"), Is.False);
+            var shown = guests.TodaysEvent;
+            guests.ReadDungeonNews(shown);
+            guests.ReadDungeonNews(shown);
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(2), "같은 축의 기본 위험과 읽은 이변을 각각 한 번 반영");
+            Assert.That(visit.Clues.Any(c => visit.IsDiscovered(c.Key)), Is.False);
+
+            learned.Add("floor.1.stamina");
+            guests.RefreshFloorKnowledge();
+            guests.Tick(1f);
+            Assert.That(guests.Agents.Count, Is.GreaterThan(1));
+            foreach (var agent in guests.Agents)
+            {
+                Assert.That(agent.Visit.NotebookRisk("체력"), Is.EqualTo(1));
+                Assert.That(agent.Visit.NotebookRisk("독"), Is.EqualTo(2));
+                Assert.That(agent.Visit.NotebookRisk("열"), Is.Null);
+            }
+            guests.EndService();
+            guests.PrepareDay(3, 3, null, null, seed, () => 1, isCauseLearned: learned.Contains);
+            guests.ReadDungeonNews(shown);
+            Assert.That(guests.HasReadDungeonNews, Is.False, "어제 화면의 열람 알림은 새날에 쓸 수 없다");
+            Assert.That(guests.IsFloorRiskKnown(1, "체력"), Is.True, "배운 층 기본 위험은 새날에도 안다");
         }
 
         [Test]

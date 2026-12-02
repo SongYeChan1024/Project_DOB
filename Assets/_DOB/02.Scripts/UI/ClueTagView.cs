@@ -36,7 +36,7 @@ namespace DOB.UI
         //           맨 앞에는 위험 아이콘, 모르면 (?) 동그라미를 둔다.
         /// <summary>태그 글자 · 색 · 아이콘을 정한다. 위험을 모르면 (?)로 보인다. 긴 단서 이름은 줄여 보인다.</summary>
         /// <param name="tintName">단서 이름까지 color로 칠한다 (위험을 낮추는 단서, 시안 낮춤단서 A안).</param>
-        public void Set(string tag, string risk, Color color, Sprite riskIcon = null, bool tintName = false)
+        public void Set(string tag, string risk, Color color, Sprite riskIcon = null, bool tintName = false, string origin = null)
         {
             string riskText = string.IsNullOrEmpty(risk) ? "?" : risk;
             string hex = ColorUtility.ToHtmlStringRGB(color);
@@ -44,7 +44,7 @@ namespace DOB.UI
             string name = tintName ? $"<color=#{hex}>[{shown}]</color>" : $"[{shown}]";
             label.text = $"{name}<color=#{hex}>({riskText})</color>";
             outline.color = color;
-            if (hover) hover.Set(shown != tag ? tag : null, shown != tag ? $"({riskText})" : null);
+            if (hover) hover.Set(shown != tag || origin != null ? tag : null, origin != null ? $"{origin} · {riskText}" : riskText);
             if (icon)
             {
                 icon.sprite = riskIcon;
@@ -59,7 +59,7 @@ namespace DOB.UI
         //   「[표현] 같은 원인 · [첫 단서]」로 어느 단서와 같은지 적는다.
         /// <summary>같은 원인을 가리키는 다른 표현으로 그린다 (위험 수치 없음). color는 표현 글자색.
         /// anchor는 다른 줄에 있는 같은 원인의 첫 단서 이름. 비우면 바로 위 첫 단서에 매단다.</summary>
-        public void SetSameCause(string tag, Color color, string anchor = null)
+        public void SetSameCause(string tag, Color color, string anchor = null, string origin = null)
         {
             string shown = Shorten(tag, maxTagChars);
             string hex = ColorUtility.ToHtmlStringRGB(color);
@@ -72,7 +72,8 @@ namespace DOB.UI
             if (icon) icon.gameObject.SetActive(false);
             if (unknownIcon) unknownIcon.SetActive(false);
             bool cut = shown != tag || (elsewhere && anchorShown != anchor);
-            if (hover) hover.Set(cut ? tag : null, cut ? (elsewhere ? $"같은 원인 · {anchor}" : "같은 원인") : null);
+            string relation = elsewhere ? $"같은 원인 · {anchor}" : "같은 원인";
+            if (hover) hover.Set(cut || origin != null ? tag : null, origin != null ? $"{origin} · {relation}" : relation);
         }
 
         // 글자를 너무 줄이면 수첩에서 안 읽혀서, 크기 대신 길이를 줄인다

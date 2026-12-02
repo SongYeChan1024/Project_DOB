@@ -10,6 +10,7 @@
 // [열기]    화면을 켜고 서서히 나타남 → Show로 전체 그림
 // [Show]    주문서 · 재료 상자 · 양념 상자 · 냄비 접시 · 결과 카드 · 단추를 새 데이터로 다시 그림
 //           결과 카드 비교 줄: 손님이 앉은 자리의 소품 효과가 든 축은 마지막 채운 칸을 금색 + 「자리 +1」 (seatEffect)
+//           확인한 위험 줄을 누르면 바로 아래에 원인별 출처·항목·증감을 펼친다. 다시 누르거나 주문을 바꾸면 접는다.
 //           조리 중 · 완성이면 재료 상자를 흐리게 하고 못 누르게 한다
 // [넣기]    (시안 16 ①) 누른 재료가 실제로 냄비에 들어가면(다음 Show에서 냄비 칸 수가 늘면) 그 그림이 곡선으로 냄비에 톡 떨어지고
 //           냄비가 출렁 + 김 한 번 + 그 냄비 칸이 톡. 거절돼 칸 수가 그대로면 아무 연출도 없다
@@ -428,10 +429,10 @@ namespace DOB.UI
             foreach (var e in preview.effects) AddAxis(rows, Array.IndexOf(Effects, e.name));
             foreach (int axis in rows)
             {
-                int need = 0, have = 0;
-                foreach (var r in risks) if (r.risk == Risks[axis]) need += r.amount;
+                var risk = Array.Find(risks, r => r.risk == Risks[axis]);
+                int have = 0;
                 foreach (var e in preview.effects) if (e.name == Effects[axis]) have += e.value;
-                DrawCompareRow(axis, need, have, have > 0 && preview.seatEffect == Effects[axis]);
+                DrawCompareRow(axis, risk, have, have > 0 && preview.seatEffect == Effects[axis]);
             }
 
             for (int i = 0; i < stars.Length; i++)
@@ -446,26 +447,50 @@ namespace DOB.UI
         }
 
         // fromSeat: 채운 칸 중 마지막 하나가 손님이 앉은 자리의 소품 효과 (금색 칸 + 「자리 +1」, 시안 자리효과 a)
-        private void DrawCompareRow(int axis, int need, int have, bool fromSeat = false)
+        private void DrawCompareRow(int axis, GuestRiskData risk, int have, bool fromSeat)
         {
             var row = Spawn(compareRowTemplate, compareList);
             var color = PrepPalette.For(Risks[axis]);
-            row.GetComponent<Image>().color = color; // 테두리만 있는 줄이라 위험 색 그대로
+            var border = row.GetComponent<Image>();
+            border.color = color;
             var icon = row.transform.Find("Icon").GetComponent<Image>();
             icon.sprite = riskIcons != null && axis < riskIcons.Length ? riskIcons[axis] : null;
-            icon.enabled = icon.sprite;
+            icon.enabled = risk != null && icon.sprite;
             var name = row.transform.Find("Name").GetComponent<TMP_Text>();
-            name.text = Risks[axis];
+            name.text = risk != null ? risk.risk : Effects[axis];
             name.color = color;
-            // 이 축의 손님 위험을 아직 모르면 칸 대신 - 표시
-            row.transform.Find("Risk").GetComponent<TMP_Text>().text = need == 0 ? "-" : Pips(need);
+            // 요리 효과만 아는 축에는 손님 위험의 수치·판정을 표시하지 않는다.
+            row.transform.Find("Risk").GetComponent<TMP_Text>().text =
+                risk == null ? "-" : risk.amount == 0 ? "0칸" : Pips(risk.amount);
             var effect = row.transform.Find("Effect").GetComponent<TMP_Text>();
             effect.text = fromSeat ? SeatPips(have) : Pips(have);
             effect.color = color;
             var verdict = row.transform.Find("Verdict").GetComponent<TMP_Text>();
-            // 손님 위험을 모르면(0) 판정 글자를 비워 둔다
-            verdict.text = need == 0 ? string.Empty : have >= need ? "충분" : $"{need - have}칸 부족";
-            verdict.color = have >= need ? okColor : shortColor;
+            verdict.text = risk == null ? string.Empty : have >= risk.amount ? "충분" : $"{risk.amount - have}칸 부족";
+            verdict.color = risk == null || have >= risk.amount ? okColor : shortColor;
+            if (risk?.evidence != null && risk.evidence.Length > 0)
+                AddRiskDetails(border, name, risk.evidence);
+        }
+
+        // 같은 스크롤 목록에 설명을 두면 원인이 여럿이어도 다음 위험이나 조리 단추를 덮지 않는다.
+        private void AddRiskDetails(Image border, TMP_Text name, string[] evidence)
+        {
+            var detail = Instantiate(name, compareList);
+            spawned.Add(detail.gameObject);
+            detail.name = "RiskEvidence";
+            detail.text = string.Join("\n", evidence);
+            detail.color = needText.color;
+            detail.alignment = TextAlignmentOptions.MidlineLeft;
+            detail.raycastTarget = false;
+            float width = border.rectTransform.rect.width;
+            detail.rectTransform.sizeDelta = new Vector2(width, detail.GetPreferredValues(detail.text, width, Mathf.Infinity).y);
+            detail.gameObject.SetActive(false);
+
+            name.fontStyle |= FontStyles.Underline;
+            border.raycastTarget = true;
+            var button = border.gameObject.AddComponent<Button>();
+            button.targetGraphic = border;
+            button.onClick.AddListener(() => detail.gameObject.SetActive(!detail.gameObject.activeSelf));
         }
 
         // 칸 그림: 채운 칸 ■ + 빈 칸 □ (최소 3칸)

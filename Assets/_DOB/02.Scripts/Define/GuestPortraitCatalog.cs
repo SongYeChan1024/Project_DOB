@@ -57,6 +57,12 @@ namespace DOB.Define
             public string portraitId;
             /// <summary>항상 맨 아래에 보이는 기본 초상.</summary>
             public Sprite basePortrait;
+            [Tooltip("기본 초상 좌상단 기준 0~1 좌표. 종족 특징을 누르는 영역")]
+            public Rect raceTarget;
+            [Tooltip("반대쪽 귀 등 같은 단서의 두 번째 영역. 없으면 비운다.")]
+            public Rect secondRaceTarget;
+            [Tooltip("기본 초상 좌상단 기준 0~1 좌표. 직업 장비를 누르는 영역")]
+            public Rect jobTarget;
             public ConditionLayer[] conditions;
             /// <summary>식당에 세울 손님 프리팹 (PF_Guest 배리언트). 비어 있으면 씬의 기본 손님 템플릿을 쓴다.</summary>
             public GameObject model;

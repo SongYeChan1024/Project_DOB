@@ -20,6 +20,7 @@ namespace DOB.Systems
         private readonly List<ClueRecord> dayStart = new List<ClueRecord>();
         private readonly List<ClueRecord> today = new List<ClueRecord>();
         private readonly HashSet<(string GuestId, string Key)> kept = new HashSet<(string, string)>();
+        private readonly HashSet<string> learnedCauses = new HashSet<string>();
 
         /// <summary>일차 시작까지 찾은 단서로 연다.</summary>
         public ClueLog(IEnumerable<ClueRecord> saved = null)
@@ -55,7 +56,16 @@ namespace DOB.Systems
             return true;
         }
 
-        private bool Keep(ClueRecord clue) =>
-            clue != null && !string.IsNullOrEmpty(clue.GuestId) && !string.IsNullOrEmpty(clue.Key) && kept.Add((clue.GuestId, clue.Key));
+        /// <summary>어느 손님에게서든 그 원인의 단서를 찾았는지. 표현이나 표시 이름이 달라도 같은 원인이다.</summary>
+        public bool HasLearnedCause(string causeId) => learnedCauses.Contains(causeId);
+
+        private bool Keep(ClueRecord clue)
+        {
+            if (clue == null || string.IsNullOrEmpty(clue.GuestId) || string.IsNullOrEmpty(clue.Key) || !kept.Add((clue.GuestId, clue.Key)))
+                return false;
+            if (!string.IsNullOrEmpty(clue.Cause))
+                learnedCauses.Add(clue.Cause);
+            return true;
+        }
     }
 }

@@ -485,12 +485,14 @@ namespace DOB.UI
         // 새 단서를 수첩에 적고, 화면을 다시 그리고, 수첩을 펼쳐 보여 준다.
         private void Discover(FoundClue clue)
         {
+            clue.condition = current.conditionOf?.Invoke(clue.cause);
             string race = FirstNonEmpty(current.race, SplitRaceJob(current.raceJob, 0));
             string job = FirstNonEmpty(current.job, SplitRaceJob(current.raceJob, 1));
 
             // 이번 방문에서 같은 원인을 이미 찾았으면 위험 칸은 그대로다 → 날아간 뒤 위험 줄을 톡 키우지 않는다
             bool sameCause = !string.IsNullOrEmpty(clue.cause)
-                && record.CluesOf(current.guestId).Any(c => c.cause == clue.cause && c.key != clue.key && FoundThisVisit(c));
+                && (current.knownCauses != null ? current.knownCauses().Any(c => c.cause == clue.cause)
+                    : record.CluesOf(current.guestId).Any(c => c.cause == clue.cause && c.key != clue.key && FoundThisVisit(c)));
             bool newThisVisit = current.discover?.Invoke(clue.key) ?? false;
             // 지난 방문에 찾은 표현을 다시 찾으면 수첩 줄은 그대로지만 이번 방문 위험 칸은 오르므로 다시 그린다
             if (!record.Add(current.guestId, clue, race, job, current.destinationLabel) && !newThisVisit)
@@ -618,8 +620,7 @@ namespace DOB.UI
             DrawCodex(floorList, floorUnknown, record.Floors);
         }
 
-        // 위험 쪽: 찾은 위험을 위 줄부터 적는다.
-        //          같은 위험의 단서를 또 찾으면 새 줄 대신 그 줄의 작은 칸이 하나 더 찬다.
+        // 확인한 위험을 발견 순서로 묶는다. 한 축의 칸 수에는 서로 다른 원인의 보정만 반영된다.
         private void DrawRiskSlots(IReadOnlyList<FoundClue> clues)
         {
             // 숫자가 이번 방문 값이므로 줄도 이번 방문에 찾은 위험만 적는다 (지난 방문만 찾은 위험이 「0」으로 남지 않게)
@@ -638,7 +639,7 @@ namespace DOB.UI
                             visible.Add(trait);
                 }
             }
-            var risks = visible
+            var risks = (current.knownCauses?.Invoke() ?? visible)
                 .Where(c => !string.IsNullOrEmpty(c.risk))
                 .GroupBy(c => c.risk)          // 찾은 순서를 지키며 위험별로 묶는다
                 .ToList();
@@ -716,9 +717,8 @@ namespace DOB.UI
             tagView.gameObject.SetActive(true);
             var kind = FindRiskKind(clue.risk);
             Color color = kind.HasValue ? Color.Lerp(kind.Value.color, Color.black, 0.3f) : new Color(0.45f, 0.35f, 0.25f);
-            if (sameCause) tagView.SetSameCause(clue.tag, color, elsewhere?.tag);
-            else if (clue.Lowers) tagView.Set(clue.tag, clue.RiskLabel, LowerColor, kind?.icon, tintName: true);
-            else tagView.Set(clue.tag, clue.RiskLabel, color, kind?.icon);
+            if (sameCause) tagView.SetSameCause(clue.tag, color, elsewhere?.tag, clue.OriginLabel);
+            else tagView.Set(clue.tag, clue.RiskLabel, clue.Lowers ? LowerColor : color, kind?.icon, clue.Lowers, clue.OriginLabel);
             spawned.Add(tagView.gameObject);
             return tagView;
         }

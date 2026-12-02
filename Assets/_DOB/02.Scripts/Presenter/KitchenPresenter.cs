@@ -32,6 +32,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DOB.Define;
 using DOB.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -471,8 +472,6 @@ namespace DOB.Manager
         // 화면 안에서는 그림 이름(Flour · ForestMushroom …)을 쓰고, 요청할 때만 한글 이름으로 바꾼다.
         // =================================================================
 
-        private static readonly string[] Axes = { "독", "열", "냉기", "어둠", "체력", "함정" };
-
         // 냄비 재료를 한글 이름별 개수로 (요청 · 미리보기에 그대로 쓴다)
         private static Dictionary<string, int> PotByName(Burner b) => Count(b.pot.Where(id => id != null).Select(Name));
 
@@ -538,9 +537,27 @@ namespace DOB.Manager
                 potIngredients = b.pot.Select(id => id == null ? null : Item(id, 0, BasicIngredients.ContainsKey(id))).ToArray(),
                 potSpice = b.spice == null || slotSpice.id == null ? null : SpiceItem(slotSpice),
                 preview = PreviewReal(real, b),
-                risks = Axes.Where(axis => (real.KnownRisk(axis) ?? 0) > 0)
-                    .Select(axis => new GuestRiskData { risk = axis, amount = real.KnownRisk(axis).Value }).ToArray(),
+                risks = KnownRisks(real),
             };
+        }
+
+        // 합계는 방문 수첩에서 읽는다. 미발견(null)은 생략하고 보정으로 0이 된 축에도 근거를 붙인다.
+        internal static GuestRiskData[] KnownRisks(IKitchenOrders real)
+        {
+            var risks = new List<GuestRiskData>();
+            var causes = real.KnownCauses;
+            foreach (var axis in RiskAxes.All)
+            {
+                int? amount = real.KnownRisk(axis);
+                if (!amount.HasValue) continue;
+                risks.Add(new GuestRiskData
+                {
+                    risk = axis, amount = amount.Value,
+                    evidence = causes.Where(c => c.Axis == axis)
+                        .Select(c => $"{c.Condition.SourceLabel()} · {c.ItemName}  {c.Delta:+0;-0;0}").ToArray()
+                });
+            }
+            return risks.ToArray();
         }
 
         // 결과 카드: 주방 쪽 미리보기(실제 조리 시작과 같은 계산)를 그대로 보여 준다. 화면은 다시 판정하지 않는다

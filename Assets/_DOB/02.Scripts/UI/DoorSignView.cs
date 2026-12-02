@@ -114,6 +114,7 @@ namespace DOB.UI
             spawned.Clear();
 
             ShowNews(data.news, data.newsRisk);
+            if (!string.IsNullOrEmpty(data.news) && newsText && newsText.isActiveAndEnabled) data.newsShown?.Invoke();
 
             // 요약 큰 칸
             foreach (var stat in data.doorStats)

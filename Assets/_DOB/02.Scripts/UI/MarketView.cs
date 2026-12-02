@@ -74,6 +74,7 @@ namespace DOB.UI
             ShowNotice(null);
             // 이변이 없는 날(#114)도 소식 자리가 비지 않게 흐린 한 줄을 둔다 (💡 문구. 「오늘의 소식」 머리말은 이변 날에만)
             newsText.text = string.IsNullOrEmpty(data.news) ? "<color=#8A7055>오늘은 별다른 소식이 없어요</color>" : "오늘의 소식: " + data.news;
+            if (!string.IsNullOrEmpty(data.news) && newsText.isActiveAndEnabled) data.newsShown?.Invoke();
             goldText.text = data.gold.ToString();
 
             foreach (var row in rows)

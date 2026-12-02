@@ -64,6 +64,8 @@
 //             읽기 — 스키마 15 이하는 빈 메모로 읽는다. 옛 파일은 다시 쓰지 않는다.
 //             검증 — 손님 ID가 비었거나 겹치는 줄, 맛 이름이 비었거나 한 줄 안에서 겹치면 유효하지 않다.
 //   💡 데이터 계약은 홍준우·김언호 확인 전이다. 이전 빌드는 스키마 16 저장을 유효하지 않은 저장으로 본다.
+// 스키마 17은 수동 저장의 DayProgress에 그날 읽은 던전 소식을 기록한다. 일차 시작·다음 아침에는 넘기지 않는다.
+// 영업으로 넘어간 직후 명단이 아직 없으면 같은 영업 시작 시점으로 복원한다. 스키마 16 이하에는 두 항목이 없다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -105,7 +107,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 16;
+        public const int CurrentSchemaVersion = 17;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.

@@ -11,6 +11,7 @@
 // =====================================================================
 using System;
 using System.Collections.Generic;
+using DOB.Define;
 using UnityEngine;
 
 namespace DOB.UI
@@ -50,6 +51,8 @@ namespace DOB.UI
         public int delta;
         /// <summary>원인ID. 앞서 찾은 단서와 같으면 위험 칸이 다시 오르지 않으므로 수첩에서 그 아래에 묶는다.</summary>
         public string cause;
+        [NonSerialized] public DialogueCondition? condition;
+        public string OriginLabel => condition == DialogueCondition.Event ? "던전 이변" : condition?.SourceLabel();
         /// <summary>위험 표시 (시안 낮춤단서 A안): 올리면 「독 ▲1」(▲ 빨강), 낮추면 「독 ▼1」(▼ 초록). TMP 서식 태그가 들어 있다.</summary>
         public string RiskLabel => delta == 0 ? risk
             : delta > 0 ? $"{risk} <color=#B0402C>▲</color>{delta}" : $"{risk} <color=#4F8A3A>▼</color>{-delta}";

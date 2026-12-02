@@ -6,6 +6,8 @@
 // 비고   : 김언호와 표시 데이터 계약(GuestView DTO)을 정하면 DOB.Define의 계약 타입으로 옮긴다.
 // =====================================================================
 using System;
+using System.Collections.Generic;
+using DOB.Define;
 using UnityEngine;
 
 namespace DOB.UI
@@ -59,6 +61,9 @@ namespace DOB.UI
         [NonSerialized] public Func<string, bool> discover;
         [NonSerialized] public Func<string, bool> rememberTrait;
         [NonSerialized] public Func<string, int?> notebookRisk;
+        /// <summary>이번 방문의 확인된 원인. 읽은 층 소식·도감에서 이어받은 기본 위험도 포함한다.</summary>
+        [NonSerialized] public Func<IEnumerable<FoundClue>> knownCauses;
+        [NonSerialized] public Func<string, DialogueCondition?> conditionOf;
         /// <summary>이 단서를 이번 방문에서 찾았는지. 수첩에는 지난 방문 단서도 남아 있어 「같은 원인」·위험 칸은 이번 방문 것만 센다. 비면 수첩 전체를 이번 방문으로 본다.</summary>
         [NonSerialized] public Func<string, bool> foundThisVisit;
 

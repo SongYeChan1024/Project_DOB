@@ -94,7 +94,7 @@ namespace DOB.Tests
             store.SavePreparation(FirstServiceSaveSlot.Manual, 3, 50, Garlic(1), manualIndex: 2);
             var reopened = new FirstServiceSaveStore(directory);
             Assert.That(reopened.TryLoad(FirstServiceSaveSlot.Manual, out var first), Is.True);
-            Assert.That(first.SchemaVersion, Is.EqualTo(16));
+            Assert.That(first.SchemaVersion, Is.EqualTo(FirstServiceSaveData.CurrentSchemaVersion));
             Assert.That(first.TasteNotes.Select(n => (n.GuestId, string.Join(",", n.Tastes))), Is.EqualTo(new[] { ("g1", "고소,진한") }));
             Assert.That(reopened.TryLoad(FirstServiceSaveSlot.Manual, out var second, 2) && second.TasteNotes.Count == 0, Is.True, "다른 슬롯의 메모는 섞이지 않는다");
 
