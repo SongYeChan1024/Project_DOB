@@ -121,10 +121,8 @@ namespace DOB.UI
         [SerializeField] private RectTransform settlementPaper;
         [SerializeField] private TMP_Text settleTitle;
         [SerializeField] private TMP_Text settleSummary;
-        /// <summary>장부 오른쪽 위 등급 합계 한 줄 (예: 대성공 1 · 성공 1 · 간신히 0 · 부상 1).</summary>
-        [SerializeField] private TMP_Text settleGradeLine;
-        /// <summary>「어젯밤 손님들」 장부 줄을 쌓을 곳과 한 줄 견본.
-        /// 견본 자식: FaceRing(Image) · FaceRing/Mask/Face(Image) · Name · Sub · Grade(Image)/Text · Axes/AxisTemplate(Icon · Text) · Loot/LootTemplate(Icon · Count) · LootEmpty · Affection</summary>
+        /// <summary>「어젯밤 손님들」 장부 줄을 쌓을 곳과 한 줄 견본. 탐험 등급(대성공 · 성공 …)은 아침 귀환 보고 도장에서만 보인다.
+        /// 견본 자식: FaceRing(Image) · FaceRing/Mask/Face(Image) · Name · Sub · Axes/AxisTemplate(Icon · Text) · Loot/LootTemplate(Icon · Count) · LootEmpty · Affection</summary>
         [SerializeField] private RectTransform ledgerRows;
         [SerializeField] private GameObject ledgerRowTemplate;
         /// <summary>장부 아래 「▼ N명 더 있어요」. 아래로 가려진 손님이 있을 때만 보인다.</summary>
@@ -232,7 +230,6 @@ namespace DOB.UI
             if (s == null || !settlementRoot) { RaiseConfirmed(); return; }
             settleTitle.text = $"{s.day}일차 영업 정산";
             settleSummary.text = s.summary;
-            settleGradeLine.text = string.Join(" · ", Enumerable.Range(0, Mathf.Min(4, s.grades.Length)).Select(i => $"{ResultWord((ReturnResult)i)} {s.grades[i]}"));
             DrawLedger();
             DrawCards(s);
             settleAffection.text = (s.affectionSum > 0 ? "+" : "") + s.affectionSum;
@@ -253,7 +250,8 @@ namespace DOB.UI
             if (isActiveAndEnabled) StartCoroutine(RiseIn());
         }
 
-        // 의사코드 (최종 정산 B수정 시안): 손님마다 장부 한 줄 — 등급 색 고리 안 초상 · 이름 · 종족·직업·층 · 등급 도장 ·
+        // 의사코드 (최종 정산 B수정 시안): 손님마다 장부 한 줄 — 등급 색 고리 안 초상 · 이름 · 종족·직업·층 ·
+        //   (등급 글자 도장은 아침 귀환 보고에서 이미 찍으므로 여기서는 고리 색으로만)
         //   위험마다 아이콘 「막음 / N 모자람」(돌발 줄은 빼서 줄이 넘치지 않게) · 가져온 재료 그림 ×N(없으면 「없음」, 부상이면 「며칠 쉬어요」) · 호감 +N
         private void DrawLedger()
         {
@@ -273,10 +271,6 @@ namespace DOB.UI
                 // 「1층 슬라임 숲에 다녀왔어요」의 앞 「1층」만 붙인다
                 string floor = string.IsNullOrEmpty(g.trip) ? null : g.trip.Split(' ')[0];
                 row.Find("Sub").GetComponent<TMP_Text>().text = string.IsNullOrEmpty(floor) ? g.raceJob : $"{g.raceJob} · {floor}";
-                row.Find("Grade").GetComponent<Image>().color = color;
-                var grade = row.Find("Grade/Text").GetComponent<TMP_Text>();
-                grade.text = ResultWord(g.result);
-                grade.color = color;
 
                 var axisTemplate = row.Find("Axes/AxisTemplate").gameObject;
                 axisTemplate.SetActive(false);
