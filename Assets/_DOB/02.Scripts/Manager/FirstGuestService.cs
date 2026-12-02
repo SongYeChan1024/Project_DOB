@@ -21,6 +21,9 @@
 //   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다.
 //   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
 //   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
+//   (김언호 2026-12-02) 식당 입력을 받는 단계는 한 곳(PhaseTakesInput)에서 정한다: 하루 단계가 아침 보고·데모 엔딩이면 받지 않고,
+//   하루 단계 연결이 없으면(식당 씬만 실행) 받는다. 이동(CanMovePlayer)과 E·[E] 표시(CanInteract)가 이것을 읽는다.
+//   Tab은 위대로 준비·영업 단계에만 열어 이미 그 안이다. 화면 표시 값(UIManager.IsDayScreenShown)은 읽지 않는다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 문으로 보낸다. 파견은 아래 방명록 차례를 거친다.
 //   (이기혁 2026-11-30) 보낼 때 GuestAgent.Leave로 이동 단계를 바꾸고, 앉아 있던 손님은 IsStandingUp이 끝날 때까지
@@ -51,7 +54,7 @@
 // 단일 손님 조회(VisitId·CurrentVisit·IsSeated 등)는 아직 끝나지 않은 가장 먼저 입장한 손님 기준이다.
 // 화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제):
 //   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(준비 물건 → 좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
-//                        응대·줌·관찰·요리 화면·일시 정지·로딩 중이면 대상이 없다.
+//                        응대·줌·관찰·요리 화면·일시 정지·로딩 중, 아침 보고·데모 엔딩 단계이면 대상이 없다.
 //   IGuestMoods        — 손님 오브젝트마다: 대기 시간이 흐르는 단계(입구 대기·착석)면 기다림,
 //                        파견 직후 기준 시간 동안은 서빙 받음(이 시간은 일시 정지·로딩 중에만 멈춘다),
 //                        끝나 문·계단으로 걷는 중이면 떠남, 그 밖은 없음(방명록으로 가는·쓰는 중 포함). 남은 비율 = 남은 대기 / 대기 한도, 대기 점수는 명단이 낸다.
@@ -166,7 +169,7 @@ namespace DOB.Manager
         public int Day => serviceDay;
         /// <summary>주방 메뉴가 열려 있으면 플레이어와 손님 이동을 멈춘다.</summary>
         public Func<bool> KitchenIsOpen { get; set; }
-        /// <summary>지금 하루 단계. 준비 물건 E를 고를 때 읽는다. GameManager가 연결하며, 없으면 준비 물건이 없다.</summary>
+        /// <summary>지금 하루 단계. 준비 물건 E를 고를 때와 식당 입력을 받는 단계인지 볼 때 읽는다. GameManager가 연결하며, 없으면 준비 물건이 없고 입력은 받는다.</summary>
         public Func<DayPhase> CurrentPhase { get; set; }
         /// <summary>방명록 물건 E. GameManager가 하루 진행 화면의 방명록 열기를 연결한다.</summary>
         public Action OpenGuestbook { get; set; }
@@ -447,7 +450,10 @@ namespace DOB.Manager
         // 이동 방향이 카메라 정면 기준이라 카메라가 블렌드되는 동안에도 이동을 막는다.
         private bool CanMovePlayer() =>
             layout && !SceneLoadService.IsLoading && zoomTimer <= 0f && !observing && !dialogue.BlocksWorldInput
-            && KitchenIsOpen?.Invoke() != true && !UIManager.IsScreenOpen;
+            && KitchenIsOpen?.Invoke() != true && !UIManager.IsScreenOpen && PhaseTakesInput;
+
+        // 아침 보고·데모 엔딩 화면 뒤의 식당에는 입력이 닿지 않는다. 하루 단계 연결이 없으면(null) 받는다.
+        private bool PhaseTakesInput => CurrentPhase?.Invoke() is not (DayPhase.MorningReport or DayPhase.DemoEnding);
 
         private void TickServedMood(float dt)
         {
@@ -637,7 +643,7 @@ namespace DOB.Manager
 
         // E 입력과 [E] 표시가 함께 쓰는 「지금 상호작용할 수 있는가」.
         private bool CanInteract => isActiveAndEnabled && layout && Time.timeScale > 0f && !SceneLoadService.IsLoading && !dialogue.BlocksWorldInput
-            && zoomTimer <= 0f && !observing && KitchenIsOpen?.Invoke() != true;
+            && zoomTimer <= 0f && !observing && KitchenIsOpen?.Invoke() != true && PhaseTakesInput;
 
         // 따라오는 손님을 앉힐 수 있는 빈 자리 번호. 없으면 -1.
         private int FollowingSeat()
