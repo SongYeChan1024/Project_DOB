@@ -120,6 +120,11 @@ namespace DOB.Tests
             Assert.That(Opened(prep), Does.Contain("MossColdSoup").And.Contain("MossSalad"), "물이끼로 연 레시피가 준비 단계에 보인다");
             CollectionAssert.AreEquivalent(kitchen.Unlocked, Opened(prep), "알아낸 요리 = 주방 총괄의 열린 레시피");
             Assert.That(Learned(prep), Does.Contain("MossColdSoup").And.Contain("MossSalad"), "「신규」");
+            // 레시피북은 새로 배운 것 → 열린 것 → 잠긴 것 순으로 보인다
+            var shown = PrepScreenPresenter.OrderedBook();
+            int Group(RecipeItemData r) => r.unlocked ? (r.learned ? 0 : 1) : 2;
+            Assert.That(shown.Select(Group), Is.Ordered, "신규 → 열림 → 잠김");
+            Assert.That(shown.Take(2).Select(r => r.id), Is.EquivalentTo(new[] { "MossColdSoup", "MossSalad" }), "첫 줄은 새로 배운 레시피");
 
             yield return OpenDoorAndStartService();
             yield return Until(() => UIManager.KitchenOrders != null, "영업 단계 요리 화면 계약");
