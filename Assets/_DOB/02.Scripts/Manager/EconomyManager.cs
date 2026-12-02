@@ -2,7 +2,7 @@
 // EconomyManager — 금화·양념 재고·던전 재료·시장의 총괄 (FeatureManagerMap F8)
 // 역할   : 하루를 열 때 금화(Wallet)·양념 재고·던전 재료 재고(MaterialStock 두 개)를 만들고,
 //          시장 구매·양념 소비·서빙 대금 요청을 아래 System에 전달한다. 같은 값을 다른 곳에 따로 두지 않는다.
-// 호출자 : GameManager (BeginDay, MarketOpen 연결, 수동 저장 때 조회·Restore, 정산 저장 때 Gold·Spices·Materials)
+// 호출자 : GameManager (BeginDay, MarketOpen 연결, 수동 저장 때 조회·Restore·RestoreSeats, 정산 저장 때 Gold·Spices·Materials)
 //          FirstGuestKitchen (양념 조회·OrderBook에 양념 재고 전달, 서빙 대금 Earn)
 //          준비 화면의 Presenter (Buy, 조회) — 화면 연결은 프론트엔드 인계 항목
 //          SettlementManager가 받는 던전 재료 재고도 여기서 만든 것이다
@@ -18,6 +18,8 @@
 //                              그 뒤 던전 재료 재고에 처음 더해지는 재료(MaterialStock.Added)를 기록 끝에 붙인다. 다 써도 지우지 않는다.
 //                              저장의 좌석 수·소품으로 SeatUpgrades를 만든다(범위 밖 좌석 수는 맞추고 모르는 소품 id는 버림).
 //   Restore(금화, 양념, 수입) — 수동 저장을 불러올 때 누른 시점의 금화·양념과 그 시점까지의 그날 수입으로 바꾼다. 수입으로 세지 않는다.
+//   RestoreSeats(좌석 수, 소품) — (김언호 2026-12-02, #95) 수동 저장을 불러올 때 진행의 좌석 수·소품으로 SeatUpgrades를 하루를 열 때와 같은
+//                              생성(범위 보정·모르는 id 버림)으로 다시 만든다. 금화를 내지 않고 알림도 없다. 좌석 수가 없으면(스키마 12 이하 진행) 그대로 둔다.
 //   Buy(장바구니)              — 시장이 열려 있지 않으면(준비 단계가 아니면) 시장 닫힘. 아니면 Market에 맡긴다. 구매로 쓴 금화는 수입에서 빼지 않는다.
 //   Earn                       — 지갑에 그대로 전달하고, 성공하면 그날 수입에 더한다. 그날 수입은 여기서만 늘어난다.
 //                              양념 소비는 OrderBook이 이 양념 재고(Spices)에 요청한다.
@@ -131,6 +133,14 @@ namespace DOB.Manager
             wallet = new Wallet(gold);
             TodayIncome = income;
             return true;
+        }
+
+        /// <summary>수동 저장을 불러올 때 누른 시점의 좌석 수·소품으로 바꾼다. 금화를 내지 않는다. 하루를 열기 전이거나 좌석 수가 없으면 아무것도 하지 않는다.
+        /// 식당 외형 갱신은 호출자(GameManager)가 한다.</summary>
+        public void RestoreSeats(int? seats, IEnumerable<string> props)
+        {
+            if (Seats != null && seats != null)
+                Seats = new SeatUpgrades(SeatRules, seats, props);
         }
 
         /// <summary>그 양념의 보유 수.</summary>

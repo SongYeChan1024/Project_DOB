@@ -49,7 +49,7 @@ namespace DOB.Tests
             foreach (var (slot, index) in new[] { (FirstServiceSaveSlot.Auto, 1), (FirstServiceSaveSlot.Manual, 2), (FirstServiceSaveSlot.DemoComplete, 1) })
             {
                 Assert.That(reopened.TryLoad(slot, out var loaded, index), Is.True, slot.ToString());
-                Assert.That((loaded.SchemaVersion, loaded.Hearth, loaded.SpiceSlots), Is.EqualTo((12, (int?)1, (int?)2)), slot.ToString());
+                Assert.That((loaded.SchemaVersion, loaded.Hearth, loaded.SpiceSlots), Is.EqualTo((FirstServiceSaveData.CurrentSchemaVersion, (int?)1, (int?)2)), slot.ToString());
             }
             Assert.That(reopened.TryLoad(FirstServiceSaveSlot.Manual, out var manual, 2), Is.True);
             Assert.That((manual.Progress.Hearth, manual.Progress.SpiceSlots), Is.EqualTo(((int?)2, (int?)2)), "진행에 누른 시점의 값");

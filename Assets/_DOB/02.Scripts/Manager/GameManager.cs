@@ -52,7 +52,8 @@
 //              순서: 마지막 손님 나감 → 방명록 확인 → 다음 날 아침 귀환 보고(또는 데모 엔딩). 정산 저장이 실패하면 방명록을 다시 닫을 때 재시도한다.
 //   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
 //              지금 단계·확정한 보고·금화·마늘·그 시점까지의 그날 수입·그날 찾은 단서와, 영업 중이면 명단(좌석 포함)·주문·방명록·방문 결과를 진행으로 함께 넣는다.
-//              좌석 수·소품은 진행 칸이 없어(스키마 11 그대로) 진행을 함께 쓸 때만 지금 가진 값을 스냅샷 칸에 쓴다. 진행이 없으면 일차 시작 값.
+//              (김언호 2026-12-02, #95) 좌석 수·소품도 화구와 같다: 스냅샷 칸에는 늘 일차 시작 값, 진행에는 누른 시점 값(스키마 13).
+//              불러오면 금화·양념을 되살린 뒤 진행의 좌석 수·소품으로 경제를 되살리고(대금 없음) 식당 외형·열린 좌석을 맞춘다. 착석 복원보다 앞선다.
 //              불러오면 그날 수입도 진행의 값에서 이어 센다(복원은 수입으로 세지 않는다).
 //              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
@@ -119,9 +120,7 @@ namespace DOB.Manager
         // 일차 시작의 화덕 단계·양념 칸 수(스키마 12, 화구와 같은 방식). 준비 단계에서 산 개량은 진행에 남는다.
         private int dayStartHearth;
         private int dayStartSpiceSlots;
-        // 일차 시작의 좌석 수·소품(스키마 11, 경제가 보정한 값). 진행 없이 일차 시작 스냅샷만 쓸 때 넣는다. 준비 단계에서 산 것은 경제에 있다.
-        // shortcut: 진행에 좌석 칸이 없어 수동 저장(진행 포함)은 산 좌석을 스냅샷 칸에 쓴다. 그 저장을 불러온 하루는 산 좌석이 일차 시작 값이 된다.
-        //   진행 없이 다시 쓰는 경로(첫 자동 저장·데모 완료·식당 준비 전 수동 저장)에서 구매 전 금화와 섞일 수 있다. 진행에 좌석 칸을 둘 때 고친다.
+        // 일차 시작의 좌석 수·소품(스키마 11, 경제가 보정한 값). 일차 시작 스냅샷 칸에는 늘 이 값을 쓴다. 준비 단계에서 산 것은 진행(스키마 13)에 남는다.
         private int dayStartSeats;
         private IReadOnlyList<string> dayStartProps = Array.Empty<string>();
         // 식당 배치. 좌석 구매 때 외형·열린 좌석을 갱신한다. 씬이 없으면 null.
@@ -376,12 +375,11 @@ namespace DOB.Manager
         // 금화·양념·재료·미처리 보고·전날 호감·입소문 인원·층 진행은 일차 시작 스냅샷의 값을 쓴다. 아침에 이미 받은 전리품은 진행의 확정 보고로 남겨,
         // 불러올 때 시작 재고에 한 번씩 다시 더한다. 지금 재고를 그대로 쓰면 미처리 보고와 겹쳐 두 번 받게 된다 (FeatureManagerMap A·B).
         // 어제 번 금화·찾은 단서·얻은 적 있는 재료도 일차 시작 값이다. 그날 수입·그날 찾은 단서는 진행에 따로 담는다.
-        // 좌석 수·소품은 진행 칸이 없어, 진행(누른 시점의 금화)과 함께 쓸 때만 지금 가진 값을 쓴다. 진행이 없으면 구매 전 금화와 맞는 일차 시작 값.
+        // 화구·화덕·양념 칸·좌석·소품도 일차 시작 값이다. 준비 단계에서 산 것은 진행에 누른 시점 값으로 따로 담긴다.
         private void SaveDayStart(FirstServiceSaveSlot slot, DayProgress progress = null, int manualIndex = 1) => saves.SavePreparation(slot, startDay, economy.DayStartGold,
             economy.DayStartSpices, dayStart?.Materials, dayStart?.PendingReports, dayStart?.VisitAffinities, dayStart?.WordOfMouthBonus ?? 0,
             dayStart?.Guests, daySeed, progress, dayStart?.Floors, dayStartRecipes, dayStartBurners, manualIndex, dayStart?.Guestbook,
-            dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials,
-            progress != null ? economy.OwnedSeats : dayStartSeats, progress != null ? economy.OwnedProps.ToArray() : dayStartProps,
+            dayStart?.YesterdayIncome, dayStart?.Clues, economy.DayStartSeenMaterials, dayStartSeats, dayStartProps,
             dayStartHearth, dayStartSpiceSlots);
 
         private DayProgress CaptureProgress()
@@ -393,7 +391,8 @@ namespace DOB.Manager
             var confirmed = settlement.ConfirmedReports;
             if (cycle.Phase != DayPhase.Service)
                 return new DayProgress(cycle.Phase, confirmed, economy.Gold, economy.Spices.All(), burners: kitchenManager.OwnedBurners,
-                    income: economy.TodayIncome, clues: relationship.TodaysClues, hearth: kitchenManager.HearthLevel, spiceSlots: kitchenManager.SpiceSlots);
+                    income: economy.TodayIncome, clues: relationship.TodaysClues, hearth: kitchenManager.HearthLevel, spiceSlots: kitchenManager.SpiceSlots,
+                    seats: economy.OwnedSeats, props: economy.OwnedProps);
             var roster = guests.Roster;
             // 식당이 아직 준비되지 않았으면 영업에서 바뀐 것이 없으므로 일차 시작으로 충분하다.
             if (roster == null)
@@ -403,11 +402,12 @@ namespace DOB.Manager
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex, o.Spices));
             return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),
                 new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue, visits), orders, relationship.Guestbook.Snapshot(),
-                settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome, relationship.TodaysClues, kitchenManager.HearthLevel, kitchenManager.SpiceSlots);
+                settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome, relationship.TodaysClues, kitchenManager.HearthLevel, kitchenManager.SpiceSlots,
+                economy.OwnedSeats, economy.OwnedProps);
         }
 
-        // 저장된 확정 보고를 다시 확정하고(전리품·층 진행이 한 번씩 반영된다) 누른 시점의 금화·양념으로 바꾼 뒤 저장된 단계까지 넘긴다.
-        // 영업 진행은 식당이 준비된 뒤 ResumeService가 되살린다.
+        // 저장된 확정 보고를 다시 확정하고(전리품·층 진행이 한 번씩 반영된다) 누른 시점의 금화·양념·좌석·소품으로 바꾼 뒤 저장된 단계까지 넘긴다.
+        // 영업 진행은 식당이 준비된 뒤 ResumeService가 되살린다. 착석 복원이 산 좌석을 열린 자리로 보도록 좌석 외형을 여기서 먼저 맞춘다.
         private void ResumePhase(DayProgress progress)
         {
             restoring = true;
@@ -417,6 +417,9 @@ namespace DOB.Manager
             // 영업 단계로 넘어가면 주방이 켜지며 양념 재고를 잡으므로, 그 전에 바꾼다.
             if (!economy.Restore(progress.Gold, progress.Spices, progress.Income))
                 Debug.LogError("[DOB] 수동 저장의 금화·양념·그날 수입을 되살리지 못했습니다.", this);
+            // 스키마 12 이하 진행은 좌석 칸이 없어 일차 시작 칸의 좌석 그대로다.
+            economy.RestoreSeats(progress.Seats, progress.Props);
+            ShowSeats();
             kitchenManager.RestoreBurners(progress.Burners);
             kitchenManager.RestoreUpgrades(progress.Hearth, progress.SpiceSlots);
             while (cycle.Phase != progress.Phase && cycle.TryComplete(cycle.Phase, out _)) { }

@@ -3,6 +3,7 @@
 // 스냅샷에는 양념·던전 재료 재고, 다음 아침의 미처리 귀환 보고, 전날 방문 호감과 입소문 추가 인원, 손님 명부와 일차 시드, 층 진행이 함께 들어간다 (FirstServiceSaveData).
 // 스키마 11부터 어제 번 금화·찾은 단서·얻은 적 있는 재료·가진 좌석 수·가진 소품도 함께 들어간다. 정산은 그날 수입을 다음 일차의 어제 번 금화로 쓴다.
 // 스키마 12부터 화덕 단계·양념 칸 수도 함께 들어간다. 범위 검사 기준(SO_Kitchen)은 만들 때 한 번 읽는다 (김언호 2026-12-02).
+// 스키마 13부터 수동 저장 진행에 누른 시점의 좌석 수·소품이 들어간다. 진행 좌석 검사 기준(SO_SeatUpgrades)도 만들 때 한 번 읽는다 (김언호 2026-12-02, #95).
 // 슬롯은 자동 1개 + 수동 N개(SO_Save, 3칸)다 (2026-11-29). 자동 저장·정산은 자동 슬롯만 쓰고, 수동 번호를 받은 저장만 그 수동 슬롯을 쓴다.
 // 이어하기(TryLoadLatest)는 자동과 모든 수동 슬롯 중 저장 시각이 가장 늦은 것을 고른다(같으면 수동 우선). 데모 완료 슬롯은 고르지 않는다.
 // SO_Save가 없거나 값이 잘못되면 수동 슬롯은 1개(이전 동작)로 본다.
@@ -25,6 +26,7 @@ namespace DOB.Systems
         private readonly ICollection<string> knownSpices;
         private readonly ICollection<string> knownRecipes;
         private readonly UpgradeLimits? upgradeLimits;
+        private readonly SeatLimits? seatLimits;
 
         /// <summary>수동 슬롯 수(1번부터 이 번호까지). 만들 때 SO_Save에서 한 번 읽는다.</summary>
         public int ManualSlotCount { get; }
@@ -37,6 +39,7 @@ namespace DOB.Systems
             knownSpices = FirstServiceSaveData.LoadKnownSpices();
             knownRecipes = FirstServiceSaveData.LoadKnownRecipes();
             upgradeLimits = FirstServiceSaveData.LoadUpgradeLimits();
+            seatLimits = FirstServiceSaveData.LoadSeatLimits();
             var rules = SaveRules.Load();
             ManualSlotCount = rules && rules.Validate() == null ? rules.ManualSlotCount : 1;
         }
@@ -122,7 +125,7 @@ namespace DOB.Systems
                 {
                     var reader = new DataContractJsonSerializer(typeof(FirstServiceSaveData));
                     var candidate = (FirstServiceSaveData)reader.ReadObject(file);
-                    if (candidate == null || !candidate.IsValidFor(slot, knownSpices, knownRecipes, manualIndex, upgradeLimits)) return false;
+                    if (candidate == null || !candidate.IsValidFor(slot, knownSpices, knownRecipes, manualIndex, upgradeLimits, seatLimits)) return false;
                     data = candidate;
                     return true;
                 }
@@ -149,7 +152,7 @@ namespace DOB.Systems
                 timestamp = latest.SavedAtUtc.AddTicks(1);
             var data = new FirstServiceSaveData(slot, day, gold, spices, timestamp, materials, pendingReports,
                 visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex, guestbook,
-                yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, upgradeLimits);
+                yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, upgradeLimits, seatLimits);
             string path = SlotPath(slot, manualIndex);
             string backup = path + ".bak";
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
