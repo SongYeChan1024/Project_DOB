@@ -162,6 +162,7 @@ namespace DOB.UI
         private Coroutine reveal;
         private int drawnIndex = -1;  // 지금 종이에 그려진 손님 (-1: 아직 없음)
         private Coroutine pageTurn;
+        private ReturnGuestData pressingGuest;
         private CanvasGroup paperGroup;
         private Vector2 paperHome;
 
@@ -170,6 +171,10 @@ namespace DOB.UI
         /// <summary>손님 보고 한 장을 그리기 직전 (그 손님). Presenter가 보고 확정을 요청하고 수첩 기록 칸을 채울 수 있다.
         /// 같은 손님을 다시 그려도 또 알린다 (확정은 백엔드가 한 번만 처리).</summary>
         public event Action<ReturnGuestData> GuestShowing;
+        /// <summary>현재 종이에 그린 손님의 결과 도장이 착지했다.</summary>
+        public event Action<ReturnGuestData> GuestStampLanded;
+        /// <summary>최종 정산 결재란의 승인 도장이 종이에 착지했다.</summary>
+        public event Action SettlementStampLanded;
         /// <summary>전날 정산 창을 채우기 직전. Presenter가 남은 보고를 확정하고 정산 값(층 개방 등)을 갱신할 수 있다.</summary>
         public event Action SettlementOpening;
 
@@ -184,6 +189,25 @@ namespace DOB.UI
             if (settleTickTemplate) settleTickTemplate.gameObject.SetActive(false);
             if (settlementPaper) settlementHome = settlementPaper.anchoredPosition;
             CloseSettlement();
+        }
+
+        private void OnEnable()
+        {
+            if (stampPress) stampPress.Pressed += OnGuestStampLanded;
+        }
+
+        private void OnDisable()
+        {
+            if (stampPress) stampPress.Pressed -= OnGuestStampLanded;
+            pressingGuest = null;
+        }
+
+        private void OnGuestStampLanded()
+        {
+            var guest = pressingGuest;
+            pressingGuest = null;
+            if (guest != null && content.activeInHierarchy && (!settlementRoot || !settlementRoot.activeSelf))
+                GuestStampLanded?.Invoke(guest);
         }
 
         // =================================================================
@@ -202,6 +226,7 @@ namespace DOB.UI
 
         private void OpenSettlement()
         {
+            pressingGuest = null;
             SettlementOpening?.Invoke();
             var s = report.settlement;
             if (s == null || !settlementRoot) { RaiseConfirmed(); return; }
@@ -393,7 +418,7 @@ namespace DOB.UI
 
         private void OnStamp()
         {
-            if (stamping != null) return;
+            if (stamping != null || !stampButton.interactable) return;
             stampButton.interactable = false;
             stamping = StartCoroutine(Stamp());
             RaiseConfirmed(); // 판정은 바로 (준비 단계로). 화면은 연출을 마치고 닫힌다 (Hide 참고)
@@ -415,6 +440,8 @@ namespace DOB.UI
             }
             seal.localScale = Vector3.one;
             stampSeal.color = Color.white;
+            if (isActiveAndEnabled && content.activeInHierarchy && stampSeal.isActiveAndEnabled)
+                SettlementStampLanded?.Invoke();
             for (float t = 0f; t < 0.15f; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
             {
                 settlementPaper.anchoredPosition = settlementHome + new Vector2(UnityEngine.Random.Range(-5f, 5f), UnityEngine.Random.Range(-4f, 4f)) * (1f - t / 0.15f);
@@ -475,6 +502,7 @@ namespace DOB.UI
 
         public override void Hide()
         {
+            pressingGuest = null;
             // 도장을 찍고 창이 걷히는 중이면 연출이 끝난 뒤 끈다 (Stamp 끝에서)
             if (stamping != null) { hidePending = true; return; }
             CloseSettlement();
@@ -497,6 +525,7 @@ namespace DOB.UI
 
         private void Select(int i)
         {
+            pressingGuest = null;
             bool any = report.guests.Length > 0;
             paperContent.SetActive(any);
             emptyText.SetActive(!any);
@@ -617,7 +646,11 @@ namespace DOB.UI
             stampRing.color = color;
             stampText.color = color;
             stampText.text = ResultWord(g.result);
-            if (stampPress) stampPress.Press(color, g.result == ReturnResult.Failure || g.result == ReturnResult.GreatFailure);
+            if (stampPress)
+            {
+                pressingGuest = g;
+                stampPress.Press(color, g.result == ReturnResult.Failure || g.result == ReturnResult.GreatFailure);
+            }
             lineText.text = string.IsNullOrEmpty(g.line) ? string.Empty : $"“{g.line}”";
 
             // 위험 막기

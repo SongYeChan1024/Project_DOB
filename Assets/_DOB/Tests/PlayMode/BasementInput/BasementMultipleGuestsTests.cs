@@ -566,8 +566,9 @@ namespace DOB.Tests
             var visits = s.Guests.Roster.Visits.Select(v => v.VisitId).ToArray();
 
             yield return LoadTitle();
-            yield return Click("ContinueButton");
-            yield return Until(() => ReadyDay(1) && FindScene().Kitchen.Orders.Count > 0, "수동 저장의 영업 진행 복원");
+            yield return ContinueWithoutReplayingCues(() => ReadyDay(1) && FindScene().Kitchen.Orders.Count > 0,
+                "수동 저장의 영업 진행 복원", SoundCue.GuestEntered, SoundCue.CookFinished, SoundCue.Served, SoundCue.GoldEarned);
+            AssertBgm("Service");
             s = FindScene();
             CollectionAssert.AreEqual(visits, s.Guests.Roster.Visits.Select(v => v.VisitId).ToArray(), "같은 방문 ID로 이어진다");
             Assert.That(s.Guests.Roster.Find(visits[0]).End, Is.EqualTo(ServiceVisitEnd.Dispatched));
@@ -617,11 +618,11 @@ namespace DOB.Tests
             Assert.That(settlement.ConfirmReport("visit-b"), Is.EqualTo(ReportConfirmResult.Confirmed), "저장 뒤 B까지 받는다");
 
             yield return LoadTitle();
-            yield return Click("ContinueButton");
-            yield return Until(() => ReadyDay(2), "수동 저장으로 2일차 아침");
+            yield return ContinueWithoutReplayingCues(() => ReadyDay(2), "수동 저장으로 2일차 아침", SoundCue.ReportStamped);
             settlement = Object.FindAnyObjectByType<SettlementManager>();
             var economy = Object.FindAnyObjectByType<EconomyManager>();
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.MorningReport));
+            AssertBgm("ReturnReport");
             Assert.That((settlement.IsReportConfirmed("visit-a"), settlement.IsReportConfirmed("visit-b")), Is.EqualTo((true, false)));
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 0)), "A만 받은 재고");
             // seen-materials(설계 1 확인): 아침에 확정해 얻은 새 재료는 진행 칸 없이도 불러올 때 보고 재확정으로 기록에 다시 남는다.
@@ -642,6 +643,7 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(2), "수동 저장으로 2일차 준비");
             economy = Object.FindAnyObjectByType<EconomyManager>();
             Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Preparation));
+            AssertBgm("Preparation");
             Assert.That((economy.Materials.Count("들풀"), economy.Materials.Count("숲버섯")), Is.EqualTo((2, 1)));
         }
 
@@ -657,13 +659,16 @@ namespace DOB.Tests
             yield return Until(() => ReadyDay(2), "2일차 아침");
             var economy = Object.FindAnyObjectByType<EconomyManager>();
             var salt = new System.Collections.Generic.Dictionary<string, int> { ["salt"] = 2 };
+            AssertBgm("ReturnReport");
             Assert.That(economy.Buy(salt).Result, Is.EqualTo(PurchaseResult.MarketClosed), "아침 보고 중에는 시장이 닫혀 있다");
             yield return ConfirmMorningReport();
+            AssertBgm("Preparation");
             var bought = economy.Buy(salt);
             Assert.That((bought.Result, bought.Gold, economy.SpiceCount("salt")), Is.EqualTo((PurchaseResult.Purchased, 55, 2)));
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(55), "주방은 경제의 금화를 그대로 본다");
 
             yield return OpenDoorAndStartService();
+            AssertBgm("Service");
             Assert.That(economy.Buy(salt).Result, Is.EqualTo(PurchaseResult.MarketClosed), "영업 중 구매");
             var s = FindScene();
             yield return Until(() => s.Guests.Agents.Count == 1 && s.Guests.Agents[0].Move == GuestAgent.Movement.Queued, "손님 입장");
@@ -672,6 +677,7 @@ namespace DOB.Tests
             int goldAfterService = economy.Gold;
             Assert.That(goldAfterService, Is.GreaterThan(55));
             yield return Until(() => ClosingReached(), "마감");
+            AssertBgm("Close");
             yield return EndDayByGuestbook();
             yield return Until(() => ReadyDay(3), "3일차");
 
@@ -693,6 +699,7 @@ namespace DOB.Tests
             yield return ServeTheOnlyGuestAndSettle();
             yield return Until(() => BasementComposition.Current.Game.Phase == DayPhase.DemoEnding, "데모 엔딩");
             yield return null;
+            AssertBgm("Close");
             Assert.That(UnityEngine.Object.FindAnyObjectByType<DOB.UI.ServiceHudView>().GetComponent<CanvasGroup>().alpha, Is.Zero, "데모 엔딩 위로 영업 HUD가 보이지 않는다");
             var saves = new FirstServiceSaveStore(directory);
             Assert.That(saves.TryLoad(FirstServiceSaveSlot.DemoComplete, out var demo), Is.True, "엔딩을 본 일차의 시작 보관");
@@ -966,7 +973,15 @@ namespace DOB.Tests
             Assert.That(UIManager.KitchenBurners.BurnerAt(1), Is.SameAs(layout.BurnerVisual(1)), "두 번째 화구 배지는 두 번째 화구 외형 위치");
         }
 
-        // sound-playback: 성공 결과에만 한 번씩 울리고, 씬마다 곡은 하나이며, ESC 일시 정지 중 BGM은 💡 0.4배로 줄어든다.
+        [UnityTest]
+        public IEnumerator OpeningTheTitleSelectsItsOwnMusic()
+        {
+            yield return LoadTitle();
+            Assert.That(AssertBgm("Title").clip.name, Is.EqualTo("BGM_Title"));
+        }
+
+        // 의사코드: Additive 조합에서 영업 클립을 확인 → 같은 영업 단계 재요청은 재시작하지 않음 → 타이틀 복귀 시 같은 소스에서 타이틀 곡 재생.
+        // 성공 결과별 효과음 횟수와 ESC 일시 정지 음량도 검사한다.
         [UnityTest]
         public IEnumerator SoundsFollowOnlySuccessesAndEachSceneKeepsOneBgm()
         {
@@ -978,7 +993,7 @@ namespace DOB.Tests
             {
                 TestGuestRoster.Use(guests: 2);
                 yield return StartFromTitle();
-                Assert.That((SoundManager.CurrentTrack, SoundManager.BgmSourceCount), Is.EqualTo(("Service", 1)), "함께 열리는 Restaurant·BasementUI는 곡을 바꾸지 않는다");
+                var source = AssertBgm("Service");
                 var s = FindScene();
                 yield return Until(() => s.Guests.Agents.Count == 2 && s.Guests.Agents.All(a => a.Move == GuestAgent.Movement.Queued), "두 손님 입장");
                 Assert.That(Count(SoundCue.GuestEntered), Is.EqualTo(2));
@@ -1002,13 +1017,52 @@ namespace DOB.Tests
                 yield return null;
                 Assert.That(SoundManager.BgmVolume, Is.EqualTo(bgm).Within(1e-4f));
                 Assert.That(SoundCatalog.Load().Validate(), Is.Null);
+                source.Pause();
+                int pausedSample = source.timeSamples;
+                SoundManager.PlayPhaseBgm(DayPhase.Service);
+                Assert.That(source.isPlaying, Is.False, "같은 단계 재요청으로 소스를 다시 틀지 않는다");
+                Assert.That(source.timeSamples, Is.EqualTo(pausedSample), "재생 위치를 보존한다");
+                source.UnPause();
                 yield return LoadTitle();
-                Assert.That((SoundManager.CurrentTrack, SoundManager.BgmSourceCount), Is.EqualTo(("Title", 1)), "타이틀로 돌아가면 타이틀 곡");
+                Assert.That(AssertBgm("Title"), Is.SameAs(source), "씬 전환 전과 같은 소스를 쓴다");
+                Assert.That(source.clip.name, Is.EqualTo("BGM_Title"), "영업곡을 타이틀 전용곡으로 교체한다");
             }
             finally
             {
                 SoundManager.Played -= Record;
             }
+        }
+
+        // 이어하기 버튼부터 저장된 주문·보고가 돌아올 때까지 이전 방문과 보상에서 이미 울린 효과음을 기록한다.
+        private static IEnumerator ContinueWithoutReplayingCues(System.Func<bool> restored, string step, params SoundCue[] pastCues)
+        {
+            var played = new System.Collections.Generic.List<SoundCue>();
+            SoundManager.Played += played.Add;
+            try
+            {
+                yield return Click("ContinueButton");
+                yield return Until(restored, step);
+            }
+            finally
+            {
+                SoundManager.Played -= played.Add;
+            }
+            Assert.That(played.Where(cue => pastCues.Contains(cue)), Is.Empty, step + " 중에 이전 성공음을 되풀이하지 않는다");
+        }
+
+        private static AudioSource AssertBgm(string expectedTrack)
+        {
+            var managers = Object.FindObjectsByType<SoundManager>(FindObjectsSortMode.None);
+            Assert.That(managers.Length, Is.EqualTo(1), "씬을 함께 열어도 SoundManager는 하나다");
+            var sources = managers[0].GetComponents<AudioSource>();
+            Assert.That(sources.Count(source => source.loop), Is.EqualTo(1), "반복 재생하는 BGM 소스");
+            Assert.That(sources.Count(source => !source.loop), Is.EqualTo(1), "효과음 전용 소스");
+            var bgm = sources.Single(source => source.loop);
+            Assert.That(SoundManager.CurrentTrack, Is.EqualTo(expectedTrack));
+            var clip = SoundCatalog.Load().TrackClip(expectedTrack);
+            Assert.That(clip, Is.Not.Null, expectedTrack);
+            Assert.That(bgm.clip, Is.EqualTo(clip), "BGM 소스에 연결된 클립");
+            return bgm;
         }
 
         // 부수 효과가 있는 요청은 성공할 때까지 프레임마다 한 번씩만 보낸다.
