@@ -10,17 +10,22 @@
 // 호출   : Wallet, MaterialStock, Market, MarketRules(Resources/SO_Market), SeatUpgrades, SeatUpgradeRules(Resources/SO_SeatUpgrades)
 // 상태   : 일차 시작 금화·양념 (수동 저장이 일차 시작 스냅샷을 다시 쓸 때 쓴다),
 //          그날 서빙 수입 합과 일차 시작 스냅샷의 어제 번 금화, 얻은 적 있는 던전 재료 기록(일차 시작 값 + 그 뒤 처음 얻은 것) (스키마 11, 김언호 2026-11-30),
-//          가진 좌석 수·자리 소품(SeatUpgrades, 김언호 2026-11-30 이슈 #82 PR 3b)
+//          가진 좌석 수·자리 소품(SeatUpgrades, 김언호 2026-11-30 이슈 #82 PR 3b),
+//          그날 구매로 쓴 금화 합 (스키마 15, 김언호 2026-12-02, daily-spending-total — 마감 장부의 지출. 항목은 나누지 않는다)
 // 의사코드:
 //   BeginDay(금화, 양념, 재료, 어제 번 금화, 얻은 적 있는 재료) — 저장값이 없으면(새 게임) 시장 기준의 시작 금화·양념 시작 재고로 연다.
-//                              그날 수입은 0에서 시작하고, 어제 번 금화는 스냅샷 값(없으면 없음, 0과 구분)을 보관한다.
+//                              그날 수입·그날 쓴 금화는 0에서 시작하고(지출은 다음 날로 넘기지 않는다), 어제 번 금화는 스냅샷 값(없으면 없음, 0과 구분)을 보관한다.
 //                              얻은 적 있는 재료는 스냅샷 기록에 시작 재고 중 1개 이상인 재료를 더해 일차 시작 기록으로 둔다(기록이 없는 스키마 ≤10은 가진 재료).
 //                              그 뒤 던전 재료 재고에 처음 더해지는 재료(MaterialStock.Added)를 기록 끝에 붙인다. 다 써도 지우지 않는다.
 //                              저장의 좌석 수·소품으로 SeatUpgrades를 만든다(범위 밖 좌석 수는 맞추고 모르는 소품 id는 버림).
-//   Restore(금화, 양념, 수입) — 수동 저장을 불러올 때 누른 시점의 금화·양념과 그 시점까지의 그날 수입으로 바꾼다. 수입으로 세지 않는다.
+//   Restore(금화, 양념, 수입, 지출) — 수동 저장을 불러올 때 누른 시점의 금화·양념과 그 시점까지의 그날 수입·그날 쓴 금화로 바꾼다.
+//                              수입·지출로 세지 않는다. 음수 수입·지출이면 아무것도 바꾸지 않고 거절한다. 지출이 없는 진행(스키마 14 이하)은 0.
 //   RestoreSeats(좌석 수, 소품) — (김언호 2026-12-02, #95) 수동 저장을 불러올 때 진행의 좌석 수·소품으로 SeatUpgrades를 하루를 열 때와 같은
 //                              생성(범위 보정·모르는 id 버림)으로 다시 만든다. 금화를 내지 않고 알림도 없다. 좌석 수가 없으면(스키마 12 이하 진행) 그대로 둔다.
 //   Buy(장바구니)              — 시장이 열려 있지 않으면(준비 단계가 아니면) 시장 닫힘. 아니면 Market에 맡긴다. 구매로 쓴 금화는 수입에서 빼지 않는다.
+//                              맡기기 전과 뒤의 금화 차이를 그날 쓴 금화에 더한다(거절이면 0). 장바구니 합계를 여기서 다시 계산하지 않는다.
+//   Spend(금화)                — 시장 닫힘·잘못된 금액·금화 부족이면 그대로 거절. 대금이 실제로 나갔을 때만 그날 쓴 금화에 더한다.
+//                              금화가 나가는 길은 Buy·Spend 둘뿐이다(시설 구매는 모두 Spend를 거친다).
 //   Earn                       — 지갑에 그대로 전달하고, 성공하면 그날 수입에 더한다. 그날 수입은 여기서만 늘어난다.
 //                              양념 소비는 OrderBook이 이 양념 재고(Spices)에 요청한다.
 //   TryBuySeat·TryBuyProp(id)  — 팔 수 없으면(다 가짐·모르는·가진·자리를 아직 안 가진 소품) 팔지 않음. 아니면 가격으로 Spend(시장 닫힘·금화 부족은
@@ -78,6 +83,9 @@ namespace DOB.Manager
         public Func<bool> MarketOpen { get; set; }
         /// <summary>오늘 서빙으로 번 금화의 합(금). 구매는 빼지 않고 불러오기 복원은 세지 않는다. 마감 정산이 다음 일차의 어제 번 금화로 넘긴다.</summary>
         public int TodayIncome { get; private set; }
+        /// <summary>오늘 구매(시장 양념·시설)로 실제로 나간 금화의 합(금, 0 이상). 하루를 열 때 0이고 다음 날로 넘기지 않으며, 불러오기 복원은 세지 않는다.
+        /// 마감 장부의 지출 표시용(화면 연결은 홍준우 인계).</summary>
+        public int TodaySpent { get; private set; }
         /// <summary>어제 번 금화(금). 1일차·스키마 10 이하 저장이면 null(0과 구분한다). 화면 연결은 홍준우 인계.</summary>
         public int? YesterdayIncome { get; private set; }
         /// <summary>일차 시작까지 얻은 적 있는 던전 재료(얻은 순서). 아침 보고의 「처음 얻는 재료」 판별 기준이다.</summary>
@@ -105,6 +113,7 @@ namespace DOB.Manager
             Spices = new MaterialStock(DayStartSpices);
             Materials = new MaterialStock(startMaterials);
             TodayIncome = 0;
+            TodaySpent = 0;
             YesterdayIncome = yesterdayIncome;
             // 비우지 않고 새 목록을 만든다. 넘어온 기록이 이전 SeenMaterials 자체여도 잃지 않는다.
             seen = new List<string>();
@@ -123,15 +132,16 @@ namespace DOB.Manager
                 seen.Add(material);
         }
 
-        /// <summary>수동 저장을 불러올 때 누른 시점의 금화·양념·그날 수입으로 바꾼다. 하루를 열기 전이거나 값이 잘못됐으면 false.</summary>
-        public bool Restore(int gold, IEnumerable<MaterialCount> spices, int income = 0)
+        /// <summary>수동 저장을 불러올 때 누른 시점의 금화·양념·그날 수입·그날 쓴 금화로 바꾼다. 하루를 열기 전이거나 값이 잘못됐으면 false.</summary>
+        public bool Restore(int gold, IEnumerable<MaterialCount> spices, int income = 0, int spent = 0)
         {
-            if (wallet == null || gold < 0 || income < 0)
+            if (wallet == null || gold < 0 || income < 0 || spent < 0)
                 return false;
             try { Spices = new MaterialStock(spices); }
             catch (ArgumentException) { return false; }
             wallet = new Wallet(gold);
             TodayIncome = income;
+            TodaySpent = spent;
             return true;
         }
 
@@ -151,7 +161,11 @@ namespace DOB.Manager
         {
             if (wallet == null || MarketOpen?.Invoke() != true)
                 return new PurchaseOutcome(PurchaseResult.MarketClosed, Gold, Spices?.All() ?? new List<MaterialCount>());
-            return Market.TryBuy(Rules, wallet, Spices, cart);
+            int before = wallet.Gold;
+            var outcome = Market.TryBuy(Rules, wallet, Spices, cart);
+            // 합계는 Market이 정한다. 여기서는 실제로 빠진 금화만 센다(거절이면 0).
+            TodaySpent = checked(TodaySpent + before - wallet.Gold);
+            return outcome;
         }
 
         /// <summary>시설 구매 대금(화구 등). 준비 단계가 아니면 시장 닫힘, 모자라면 금화 부족이고 아무것도 바꾸지 않는다.</summary>
@@ -161,7 +175,10 @@ namespace DOB.Manager
                 return PurchaseResult.MarketClosed;
             if (gold <= 0)
                 return PurchaseResult.InvalidCount;
-            return wallet.TrySpend(gold) ? PurchaseResult.Purchased : PurchaseResult.NotEnoughGold;
+            if (!wallet.TrySpend(gold))
+                return PurchaseResult.NotEnoughGold;
+            TodaySpent = checked(TodaySpent + gold);
+            return PurchaseResult.Purchased;
         }
 
         /// <summary>다음 좌석을 산다. 다 가졌으면 팔지 않음, 그 밖의 거절은 Spend의 결과(시장 닫힘·금화 부족)이고 아무것도 바꾸지 않는다.</summary>
