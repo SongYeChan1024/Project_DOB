@@ -146,7 +146,9 @@ namespace DOB.Tests
             var rows = screen.transform.Find("Content/Settlement/Paper/Ledger/Viewport/Rows");
             var shown = rows.Cast<Transform>().Where(r => r.gameObject.activeSelf).ToArray();
             Assert.That(shown.Select(r => r.Find("Name").GetComponent<TMP_Text>().text), Is.EqualTo(new[] { "하루", "보리", "솔" }), "손님마다 한 줄");
-            Assert.That(shown.All(r => r.Find("Grade/Text").GetComponent<TMP_Text>().text.Length > 0), Is.True, "줄마다 등급 도장");
+            Assert.That(shown.All(r => r.Find("Grade") == null), Is.True, "탐험 등급 도장은 아침 귀환 보고에만 (정산 장부에는 없음)");
+            Assert.That(screen.transform.Find("Content/Settlement/Paper").GetComponentsInChildren<TMP_Text>(false).Any(t => t.text.Contains("대성공")), Is.False,
+                "정산 창에 등급 글자 없음");
             Assert.That(ShowsText("2층 곰팡이 동굴"), Is.True, "새로 열린 층 카드");
             Assert.That(ShowsText("단골까지"), Is.True, "단골 카드 소제목");
             Assert.That(ShowsText("새 손님"), Is.True, "오늘 손님 카드");
