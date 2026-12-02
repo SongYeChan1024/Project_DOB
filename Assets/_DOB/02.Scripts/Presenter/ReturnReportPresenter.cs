@@ -31,7 +31,8 @@
 // [열림]      연결 전이면 더미 보고를, 연결됐으면 전날 방문 결과를 화면 데이터로 옮겨 넘긴다 (판정은 다시 계산하지 않는다)
 //             이미 확정된 보고(다시 연 화면 · 불러온 저장)는 층 공개 결과를 미리 채운다
 // [손님 펼침] 정산 Manager가 없거나 방문 ID가 없으면 그대로 둔다
-//             → 확정을 요청한다 (결과와 상관없이) → 층 공개 결과가 있으면 수첩 칸(층 이름 · 공개 축)을 채운다
+//             → 확정을 요청하고 층 공개 결과가 있으면 수첩 칸을 채운다. 복원 중이 아닌 새 확정만 이번 착지를 기다린다.
+// [도장]      기다리던 손님이나 최종 승인 도장이 착지하면 GameManager에 알린다. 다른 장을 열면 이전 손님의 착지는 취소한다.
 // [정산 창]   정산 Manager가 없으면 그대로 둔다 → 보고를 모두 확정 요청하고 수첩 칸을 채운다
 //             → 정산 값을 다시 모은다 (새로 연 층은 맨 위 줄, 오늘 새 손님 +N명, 지금 금화)
 // =====================================================================
@@ -55,11 +56,16 @@ namespace DOB.Manager
         /// <summary>손님 얼굴 (07.UI/Sprites/GuestDialogue의 T_UI_Portrait_○○). 보고의 portraitId로 찾는다.</summary>
         [SerializeField] private Sprite[] portraits = Array.Empty<Sprite>();
 
+        /// <summary>새로 확정된 손님의 도장이나 최종 승인 도장이 종이에 닿았다.</summary>
+        public event Action StampLanded;
+
         private void OnEnable()
         {
             if (!view) return;
             view.Opened += OnOpened;
             view.GuestShowing += OnGuestShowing;
+            view.GuestStampLanded += OnGuestStampLanded;
+            view.SettlementStampLanded += OnSettlementStampLanded;
             view.SettlementOpening += OnSettlementOpening;
         }
 
@@ -68,7 +74,10 @@ namespace DOB.Manager
             if (!view) return;
             view.Opened -= OnOpened;
             view.GuestShowing -= OnGuestShowing;
+            view.GuestStampLanded -= OnGuestStampLanded;
+            view.SettlementStampLanded -= OnSettlementStampLanded;
             view.SettlementOpening -= OnSettlementOpening;
+            awaitingStamp = null;
         }
 
         // 지금 화면에 보낸 실제 보고 (손님 펼침 · 정산 창이 다시 쓴다). 더미이거나 열기 전이면 비어 있다
@@ -82,19 +91,24 @@ namespace DOB.Manager
         private Func<IReadOnlyList<VisitResult>> readReports;
         private Func<string, bool> isNewMaterial;
         private Func<IReadOnlyList<VisitAffinity>> readAffinities;
+        private Func<bool> isRestoring;
+        private ReturnGuestData awaitingStamp;
 
         /// <summary>오늘 아침 보고 · 신규 재료 판별 · 전날 방문 호감을 읽을 곳을 연결한다. null을 넘기면 연결을 푼다.
-        /// 호감은 선택이다 (넘기지 않으면 호감 칸이 빈다).</summary>
+        /// restoring은 새 확정 순간에 저장을 되살리는 중인지 판별한다. 착지는 복원이 끝난 뒤 도착할 수 있다.</summary>
         public void Bind(Func<IReadOnlyList<VisitResult>> reports, Func<string, bool> isNew,
-            Func<IReadOnlyList<VisitAffinity>> affinities = null)
+            Func<IReadOnlyList<VisitAffinity>> affinities = null, Func<bool> restoring = null)
         {
             readReports = reports;
             isNewMaterial = isNew;
             readAffinities = affinities;
+            isRestoring = restoring;
+            awaitingStamp = null;
         }
 
         private void OnOpened(int day)
         {
+            awaitingStamp = null;
             shownVisits.Clear();
             shownGuests = Array.Empty<ReturnGuestData>();
             shownSettlement = null;
@@ -143,15 +157,31 @@ namespace DOB.Manager
         // 손님 보고를 펼칠 때: 확정을 요청하고(다시 요청해도 백엔드가 한 번만 처리) 공개된 층 위험을 수첩 칸에 채운다
         private void OnGuestShowing(ReturnGuestData guest)
         {
+            awaitingStamp = null;
             if (guest == null || !shownVisits.ContainsKey(guest.visitId ?? string.Empty)) return;
             if (!(UIManager.Settlement is SettlementManager settlement)) return;
-            settlement.ConfirmReport(guest.visitId);
+            if (settlement.ConfirmReport(guest.visitId) == ReportConfirmResult.Confirmed && isRestoring?.Invoke() != true)
+                awaitingStamp = guest;
             FillNote(guest);
+        }
+
+        private void OnGuestStampLanded(ReturnGuestData guest)
+        {
+            if (guest == null || guest != awaitingStamp) return;
+            awaitingStamp = null;
+            StampLanded?.Invoke();
+        }
+
+        private void OnSettlementStampLanded()
+        {
+            if (shownSettlement != null)
+                StampLanded?.Invoke();
         }
 
         // [최종 정산] 직전: 안 펼친 보고도 확정을 요청하고, 정산 값을 같은 객체에 다시 채운다 (화면이 이 객체를 그린다)
         private void OnSettlementOpening()
         {
+            awaitingStamp = null;
             if (shownSettlement == null || !(UIManager.Settlement is SettlementManager settlement)) return;
             foreach (var guest in shownGuests)
             {

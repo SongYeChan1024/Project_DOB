@@ -7,7 +7,7 @@
 // 호출자 : BasementComposition (Prepare → 로딩 화면 닫힘 → StartService)
 // 호출   : DayCycle, DayFlowPresenter, RelationshipManager, SettlementManager, EconomyManager, FirstGuestService,
 //          FirstGuestKitchen, GuestManager(명단), ServicePauseReasons, SaveManager, FirstServiceSaveStore, BasementPauseMenu,
-//          BasementComposition.EnterDay, UIManager(ConnectEconomy·ConnectDay)
+//          BasementComposition.EnterDay, UIManager(ConnectEconomy·ConnectDay), SoundManager(단계 BGM·성공 효과음)
 // 상태   : 현재 일차의 DayCycle, 일차 시작 스냅샷, 새 진행 여부, 영업 정지 사유 (정산 결과는 SaveManager가 보관)
 // 의사코드:
 //   Prepare  — 연결이 하나라도 없으면 아무것도 바꾸지 않고 실패. 주방·마감 버튼을 UI에 연결하고 시작 스냅샷으로 주방을 연다.
@@ -31,12 +31,13 @@
 //              수동 저장은 일차 시작 스냅샷에 일차 시작의 화덕·칸 수를, 진행에 누른 시점의 값을 쓰고(화구와 같은 방식), 불러올 때 진행 값으로 바꾼다.
 //   StartService — 로딩 화면이 닫힌 뒤 일시 정지 메뉴를 잇고 DayCycle.Begin(일차). 1일차는 영업, 이후는 아침보고부터.
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
+//              진행 복원은 중간 단계의 BGM을 건너뛰고 도달한 단계의 곡만 한 번 요청한다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
-//   단계 변경 — 준비가 되면 남은 귀환 보고를 모두 확정해 전리품을 재고에 한 번씩 반영한다(화면이 일부를 먼저 확정했어도 안전).
+//   단계 변경 — 평소에는 새 단계의 BGM을 요청한다. 준비가 되면 남은 귀환 보고를 모두 확정해 전리품을 재고에 한 번씩 반영한다(화면이 일부를 먼저 확정했어도 안전).
 //              준비가 되면 응대를 켜 식당을 걷고 준비 물건 E를 쓰게 한다(이슈 #64 2번). 명단은 영업 단계에서 연다.
 //              영업이 되면 응대·주방을 켠다. 응대에는 하루 단계 조회와 방명록 열기(DayFlowPresenter.ShowGuestbook)를 넘긴다.
-//   성공 알림 — 입장·조리 완성·서빙·금화·보고 확정을 SoundManager 효과음으로 잇는다(불러오기 복원 중의 보고 재확정은 소리 없음).
-//              보고 확정 뒤에는 KitchenManager가 새로 들어온 재료로 레시피를 연다.
+//   성공 알림 — 입장·조리 완성·서빙·금화를 효과음으로 잇는다. 보고 확정 뒤에는 KitchenManager가 새 재료로 레시피를 연다.
+//              새 손님 보고나 최종 승인의 도장이 착지하면 도장음을 낸다. 저장을 복원하는 동안은 효과음을 생략한다.
 //   서빙 알림 — 그 방문의 손님으로 방명록 글을 등록하고, 주방이 계산한 축별 부족으로 탐험 결과를 확정한다.
 //              결과에는 방문의 종족·직업·초상 id·방문 시작 때 누적 호감을 보고 설명 값으로 함께 싣는다 (이슈 #64 11·12번).
 //              손님 입맛과 접시(요리·양념)로 입맛 점수와 싫어하는 맛을 먹었는지를 정해 명단에 서빙(대기·입맛 점수·싫어하는 맛 기록)과 파견 종료를 요청한다.
@@ -126,8 +127,6 @@ namespace DOB.Manager
         // 식당 배치. 좌석 구매 때 외형·열린 좌석을 갱신한다. 씬이 없으면 null.
         private RestaurantLayout restaurant;
         private bool warnedMissingSeat;
-        // 수동 저장을 불러와 확정 보고를 다시 반영하는 동안에는 효과음을 내지 않는다.
-        private bool restoring;
         // 수동 저장이 일차 시작 상태를 그대로 다시 쓰도록 보관한다. 새 게임이면 null.
         private FirstServiceSaveData dayStart;
         private DayCycle cycle;
@@ -146,7 +145,7 @@ namespace DOB.Manager
         private BasementHud dayHud;
         // 데모 완료 슬롯으로 연 하루. 어떤 슬롯도 덮어쓰지 않고 다음 일차를 열지 않는다.
         private bool replayingDemo;
-        // 불러온 수동 저장의 진행. 영업 진행은 식당이 준비된 뒤 되살리므로 그때까지 보관한다.
+        // 영업 진행은 명단·좌석까지 되살린 뒤 비운다. 그때까지 복원 과정의 알림은 새 사건의 효과음을 내지 않는다.
         private DayProgress pendingProgress;
         private readonly ServicePauseReasons pauses = new ServicePauseReasons();
 
@@ -247,7 +246,11 @@ namespace DOB.Manager
                 () => settlement.OpenFloors);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
             returnReport = hud.MorningReport.transform.root.GetComponentInChildren<ReturnReportPresenter>(true);
-            if (returnReport) returnReport.Bind(() => settlement.Reports, settlement.IsNewMaterial);
+            if (returnReport)
+            {
+                returnReport.Bind(() => settlement.Reports, settlement.IsNewMaterial, restoring: () => pendingProgress != null);
+                returnReport.StampLanded += OnReportStampLanded;
+            }
             cycle = new DayCycle();
             cycle.PhaseChanged += OnPhaseChanged;
             // 시장은 준비 단계에서만 연다.
@@ -290,7 +293,10 @@ namespace DOB.Manager
             // Begin 전에는 DayCycle.Day가 0이므로 일차를 정한 뒤 메뉴에 넘긴다.
             cycle.Begin(startDay);
             if (pendingProgress != null)
+            {
                 ResumePhase(pendingProgress);
+                SoundManager.PlayPhaseBgm(cycle.Phase);
+            }
             pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo);
             pauseMenu.SaveRequested += SaveManual;
             IsReady = true;
@@ -410,10 +416,8 @@ namespace DOB.Manager
         // 영업 진행은 식당이 준비된 뒤 ResumeService가 되살린다. 착석 복원이 산 좌석을 열린 자리로 보도록 좌석 외형을 여기서 먼저 맞춘다.
         private void ResumePhase(DayProgress progress)
         {
-            restoring = true;
             foreach (string visitId in progress.ConfirmedReports)
                 settlement.ConfirmReport(visitId);
-            restoring = false;
             // 영업 단계로 넘어가면 주방이 켜지며 양념 재고를 잡으므로, 그 전에 바꾼다.
             if (!economy.Restore(progress.Gold, progress.Spices, progress.Income))
                 Debug.LogError("[DOB] 수동 저장의 금화·양념·그날 수입을 되살리지 못했습니다.", this);
@@ -520,7 +524,7 @@ namespace DOB.Manager
             }
         }
 
-        // 성공 결과에만 효과음을 낸다(sound-playback). 귀환 보고 확정은 전리품이 들어온 뒤라 레시피 해금도 여기서 한다.
+        // 보고 확정은 전리품 지급 뒤 레시피를 갱신한다. 보고 화면의 도장음은 별도로 착지 알림에 연결한다.
         private void ConnectSignals(bool on)
         {
             if (on)
@@ -558,20 +562,29 @@ namespace DOB.Manager
                 service.FinishWriting(entry.VisitId);
         }
 
-        private void OnGuestEntered(string visitId) => SoundManager.Play(SoundCue.GuestEntered);
-        private void OnCookFinished(string visitId) => SoundManager.Play(SoundCue.CookFinished);
-        private void OnServedSound(FirstGuestKitchen.ServedMeal meal) => SoundManager.Play(SoundCue.Served);
-        private void OnGoldEarned(int gold) => SoundManager.Play(SoundCue.GoldEarned);
+        private void OnGuestEntered(string visitId) => PlayLiveCue(SoundCue.GuestEntered);
+        private void OnCookFinished(string visitId) => PlayLiveCue(SoundCue.CookFinished);
+        private void OnServedSound(FirstGuestKitchen.ServedMeal meal) => PlayLiveCue(SoundCue.Served);
+        private void OnGoldEarned(int gold) => PlayLiveCue(SoundCue.GoldEarned);
 
         private void OnReportConfirmed(string visitId)
         {
             kitchenManager.Refresh(economy.Materials);
-            if (!restoring)
-                SoundManager.Play(SoundCue.ReportStamped);
+        }
+
+        // 최종 결재는 클릭 즉시 준비 단계로 넘어가며, 도장은 아직 보이는 정산 종이에 뒤늦게 착지한다.
+        private void OnReportStampLanded() => PlayLiveCue(SoundCue.ReportStamped);
+
+        private void PlayLiveCue(SoundCue cue)
+        {
+            if (pendingProgress == null)
+                SoundManager.Play(cue);
         }
 
         private void OnPhaseChanged(DayPhase phase)
         {
+            if (pendingProgress == null)
+                SoundManager.PlayPhaseBgm(phase);
             // 아침 보고가 끝나면 화면이 하나씩 확정하지 않은 보고도 여기서 한 번씩 처리한다.
             if (phase == DayPhase.Preparation)
             {
@@ -647,7 +660,11 @@ namespace DOB.Manager
             if (cycle != null) cycle.PhaseChanged -= OnPhaseChanged;
             if (kitchen) kitchen.Served -= RecordMeal;
             ConnectSignals(false);
-            if (returnReport) returnReport.Bind(null, null);
+            if (returnReport)
+            {
+                returnReport.StampLanded -= OnReportStampLanded;
+                returnReport.Bind(null, null);
+            }
             returnReport = null;
             UIManager.DisconnectEconomy(economy);
             UIManager.DisconnectDay(settlement);
