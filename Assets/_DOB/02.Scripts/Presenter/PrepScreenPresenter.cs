@@ -198,7 +198,7 @@ namespace DOB.Manager
         private PrepViewData BuildData()
         {
             var spices = BuildSpices();
-            var book = BookRecipes();
+            var book = OrderedBook();
             foreach (var recipe in book)
                 recipe.picture = Icon("Dish" + recipe.id);
             return new PrepViewData
@@ -498,6 +498,11 @@ namespace DOB.Manager
         // 의사코드: 레시피북 = SO_Kitchen의 레시피(이름 · 재료 · 효과 · 기본가) + 열린 레시피(요리 화면 계약의 UnlockedRecipes → 없으면(준비 단계)
         //           주방 총괄 KitchenRules의 Unlocked → 둘 다 없으면(단독 화면) 시작 레시피)
         //           + 맛 표현(SO_TasteRules 요리별 맛). SO_Kitchen이 없으면 아래 기획 표(더미)를 그대로 쓴다. 화면은 해금 판정을 하지 않는다.
+        // 레시피북에 보이는 순서: 새로 배운 것 → 열린 것 → 잠긴 것 (같은 묶음 안은 기획 표 순서).
+        // 레시피가 22개라 잠긴 레시피가 첫 쪽을 채우지 않게 한다
+        internal static RecipeItemData[] OrderedBook() =>
+            BookRecipes().OrderBy(r => r.unlocked ? (r.learned ? 0 : 1) : 2).ToArray();
+
         internal static RecipeItemData[] BookRecipes()
         {
             var kitchen = Define.KitchenRules.Load();
