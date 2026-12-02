@@ -3931,6 +3931,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 3758874144790170898, guid: 51a9171c151c9a043a29dc16fbf4cb60, type: 3}
   m_PrefabInstance: {fileID: 1046205428}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1076710147
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1076710148}
+  m_Layer: 0
+  m_Name: StairsDown01
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1076710148
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1076710147}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 5, y: 0, z: 6.4}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1576055764}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1081018136
 GameObject:
   m_ObjectHideFlags: 0
@@ -6162,6 +6193,8 @@ Transform:
   - {fileID: 612013650}
   - {fileID: 455424827}
   - {fileID: 562153453}
+  - {fileID: 1076710148}
+  - {fileID: 1694778877}
   - {fileID: 1744533980}
   - {fileID: 1896303798}
   - {fileID: 1483841763}
@@ -6923,6 +6956,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1952251088966387379, guid: ea07f4de2996b5f498bdabb778dfd257, type: 3}
   m_PrefabInstance: {fileID: 1688093899}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1694778876
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1694778877}
+  m_Layer: 0
+  m_Name: StairsDown02
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1694778877
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1694778876}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 5, y: -1.9, z: 9.8}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1576055764}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1716780095
 PrefabInstance:
   m_ObjectHideFlags: 0
