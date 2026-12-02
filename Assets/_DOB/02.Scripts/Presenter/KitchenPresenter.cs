@@ -39,7 +39,7 @@ using UnityEngine.InputSystem;
 namespace DOB.Manager
 {
     /// <summary>화구 요리 화면의 입력을 요청으로 옮기고 결과를 화면에 표시한다.</summary>
-    public sealed class KitchenPresenter : MonoBehaviour
+    public sealed partial class KitchenPresenter : MonoBehaviour
     {
         private const int PotSlotCount = 3; // 레시피 재료가 가장 많은 것이 3칸
 
@@ -129,7 +129,11 @@ namespace DOB.Manager
                 view.RecipeClicked += OpenRecipes;
             }
             UIManager.RegisterKitchen(this);
+            Active = this;
         }
+
+        /// <summary>켜져 있는 요리 화면(튜토리얼 안내가 강조 대상을 찾을 때만 쓴다). 없으면 null.</summary>
+        internal static KitchenPresenter Active { get; private set; }
 
         private void OnDisable()
         {
@@ -145,6 +149,7 @@ namespace DOB.Manager
                 view.RecipeClicked -= OpenRecipes;
             }
             UIManager.UnregisterKitchen(this);
+            if (Active == this) Active = null;
         }
 
         // =================================================================
@@ -192,7 +197,7 @@ namespace DOB.Manager
             }
 
             // Esc 순서: ESC 메뉴가 열려 있으면 메뉴가 받고, 이 화면이 열려 있으면 이 화면만 닫는다 (BasementPauseInput은 UIManager.IsScreenOpen이면 메뉴를 열지 않음)
-            if (IsOpen && !BasementPauseMenu.IsPaused && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (IsOpen && !UIManager.NotebookBlocksUnderlyingInput && !BasementPauseMenu.IsPaused && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 Close();
         }
 
@@ -336,6 +341,7 @@ namespace DOB.Manager
 
         private KitchenViewData BuildData()
         {
+            tutorialTarget = null;
             if (Real != null) return BuildReal(Real);
             var b = burners[current];
             var order = OrderFor(b);
@@ -599,6 +605,7 @@ namespace DOB.Manager
                 case CookStartResult.RecipeLocked: return "아직 배우지 않은 레시피예요";
                 case CookStartResult.NotEnoughStock: return "재료나 양념이 모자라요";
                 case CookStartResult.WrongTool: return "이 요리는 냄비로 만들 수 없어요";
+                case CookStartResult.RisksNotCovered: return "찾아낸 위험 칸을 모두 채워야 만들 수 있어요";
                 default: return null;
             }
         }

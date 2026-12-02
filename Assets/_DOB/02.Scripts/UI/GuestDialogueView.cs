@@ -26,6 +26,7 @@
 //               (시안 11 ①) 누른 자리에서 태그 카드가 떠올라 곡선으로 단서 사전 자리까지 날아가 '착' 붙고,
 //               같은 위험 줄이 한 번 톡 커진다. 날아가는 동안 진짜 태그는 투명하게 기다린다
 //               (시안 15 A안) 같은 원인을 가리키는 다른 표현은 첫 표현 아래에 「같은 원인」으로 묶고, 위험 줄은 톡 커지지 않는다
+//               첫 표현이 다른 줄(대사 ↔ 초상화)에 있으면 들여 쓰지 않고 「같은 원인 · [첫 표현]」으로 적는다 (바로 위 태그에 매단 것처럼 보이지 않게)
 // [수첩]        탭을 누르면 옆으로 미끄러져 열리고 닫힌다. 쪽 넘기기는 NotebookPager가 맡는다
 // [긴 대사]     넘치면 쪽으로 나누고 [다음]으로 넘긴다
 // [버튼]        따라오세요 · 닫기 · 돌려보내기(확인창) → 이벤트로 알리기만 한다
@@ -173,6 +174,22 @@ namespace DOB.UI
         private int typeFrom, typeTo;
 
         public bool IsOpen { get; private set; }
+
+        /// <summary>0일차 안내 강조용: 대사창 전체(DialogueBox, 없으면 대사 글 영역).</summary>
+        public RectTransform DialogueArea
+        {
+            get
+            {
+                // shortcut: 프리팹 이름으로 찾는다, 프리팹에 직렬화 참조를 추가할 수 있게 되면 그 칸으로 바꾼다.
+                for (var t = dialogueText.transform; t && t != transform; t = t.parent)
+                    if (t.name == "DialogueBox") return (RectTransform)t;
+                return dialogueText.rectTransform;
+            }
+        }
+        /// <summary>0일차 안내 강조용: 초상 칸 전체.</summary>
+        public RectTransform PortraitArea => portraitImage ? portraitImage.rectTransform : null;
+        /// <summary>0일차 안내 강조용: 따라오세요 버튼.</summary>
+        public RectTransform FollowArea => followButton ? (RectTransform)followButton.transform : null;
 
         // =================================================================
         // 이벤트 (Presenter가 듣는다)
@@ -329,7 +346,7 @@ namespace DOB.UI
             {
                 if (i < data.clues.Length)
                 {
-                    bool found = record.Has(data.guestId, MarkerKey(i));
+                    bool found = (data.foundThisVisit?.Invoke(MarkerKey(i)) ?? record.Has(data.guestId, MarkerKey(i)));
                     clueMarkers[i].Show(data.clues[i].description, data.clues[i].position, found);
                 }
                 else
@@ -541,7 +558,7 @@ namespace DOB.UI
         private void Update()
         {
             // ESC 메뉴(timeScale 0) 동안은 글이 멈추고, 메뉴를 누른 클릭이 뒤 대사를 넘기지 않는다
-            if (!typing || Time.timeScale <= 0f) return;
+            if (!typing || Time.timeScale <= 0f || NotebookOverlay.BlocksUnderlyingInput) return;
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) { FinishTyping(); return; }
             if (typeTo < 0 && !MeasurePage()) return;
@@ -559,7 +576,8 @@ namespace DOB.UI
             return KeywordMarkup.Replace(line, m =>
             {
                 string phrase = m.Groups[1].Value;
-                bool found = record.Has(current.guestId, FirstNonEmpty(FindKeyword(phrase)?.key, LineKey(phrase)));
+                string key = FirstNonEmpty(FindKeyword(phrase)?.key, LineKey(phrase));
+                bool found = current.foundThisVisit?.Invoke(key) ?? record.Has(current.guestId, key);
                 return found
                     ? $"<link=\"{phrase}\"><u><color={FoundKeywordColor}>{phrase}</color></u></link>"
                     : $"<link=\"{phrase}\">{phrase}</link>"; // 겉으로는 보통 글자와 똑같다
@@ -605,8 +623,23 @@ namespace DOB.UI
         private void DrawRiskSlots(IReadOnlyList<FoundClue> clues)
         {
             // 숫자가 이번 방문 값이므로 줄도 이번 방문에 찾은 위험만 적는다 (지난 방문만 찾은 위험이 「0」으로 남지 않게)
-            var risks = clues
-                .Where(c => !string.IsNullOrEmpty(c.risk) && (current.notebookRisk == null || FoundThisVisit(c)))
+            var visible = clues.Where(FoundThisVisit).ToList();
+            if (current.rememberTrait != null)
+            {
+                // 이 손님에게서 종족 또는 직업을 확인한 뒤에만 해당 도감의 지식을 연결한다.
+                foreach (var target in new[] { ClueRecordTarget.Race, ClueRecordTarget.Job })
+                {
+                    if (!clues.Any(c => c.recordTo == target)) continue;
+                    bool race = target == ClueRecordTarget.Race;
+                    var entry = (race ? record.Races : record.Jobs).FirstOrDefault(e => e.Name == (race ? current.race : current.job));
+                    if (entry == null) continue;
+                    foreach (var trait in entry.Clues)
+                        if (current.rememberTrait(trait.cause) && !visible.Any(c => c.cause == trait.cause))
+                            visible.Add(trait);
+                }
+            }
+            var risks = visible
+                .Where(c => !string.IsNullOrEmpty(c.risk))
                 .GroupBy(c => c.risk)          // 찾은 순서를 지키며 위험별로 묶는다
                 .ToList();
 
@@ -623,6 +656,13 @@ namespace DOB.UI
                     : risks[i].Select(c => string.IsNullOrEmpty(c.cause) ? c.key : c.cause).Distinct().Count();
                 var kind = FindRiskKind(riskName);
                 string label = current.notebookRisk == null ? riskName : $"{riskName} {count}";
+                if (current.notebookRisk != null && count == 0)
+                {
+                    var causes = risks[i].GroupBy(c => string.IsNullOrEmpty(c.cause) ? c.key : c.cause).Select(g => g.First()).ToList();
+                    int reduction = -causes.Where(c => c.delta < 0).Sum(c => c.delta);
+                    if (reduction > 0)
+                        label = causes.Any(c => c.delta > 0) ? $"{riskName} 0 (-{reduction})" : $"{riskName} 보정 -{reduction}";
+                }
                 riskSlots[i].Show(label, kind?.icon, kind?.color ?? Color.gray, count);
                 if (riskName == flyRisk) flySlot = riskSlots[i];
             }
@@ -635,12 +675,12 @@ namespace DOB.UI
             var portrait = clues.Where(c => c.source != ClueSource.Line).ToList();
             foreach (var (clue, same) in GroupByCause(line, clues, FoundThisVisit))
             {
-                var tag = SpawnTag(lineTagList, clue, same);
+                var tag = SpawnTag(lineTagList, clue, same, same ? SameCauseElsewhere(clue, line, clues, FoundThisVisit) : null);
                 if (clue.key == flyKey) flyTag = tag;
             }
             foreach (var (clue, same) in GroupByCause(portrait, clues, FoundThisVisit))
             {
-                var tag = SpawnTag(portraitTagList, clue, same);
+                var tag = SpawnTag(portraitTagList, clue, same, same ? SameCauseElsewhere(clue, portrait, clues, FoundThisVisit) : null);
                 if (clue.key == flyKey) flyTag = tag;
             }
             lineTagEmpty.SetActive(line.Count == 0);
@@ -668,14 +708,15 @@ namespace DOB.UI
         // 위험을 낮추는 단서 태그의 테두리 · 글자 색 (시안 낮춤단서 A안)
         private static readonly Color LowerColor = new Color32(0x4F, 0x8A, 0x3A, 255);
 
-        // sameCause면 앞서 찾은 같은 원인 단서 아래에 매다는 작은 태그로 그린다 (위험 수치 없음)
-        private ClueTagView SpawnTag(RectTransform parent, FoundClue clue, bool sameCause = false)
+        // sameCause면 앞서 찾은 같은 원인 단서 아래에 매다는 작은 태그로 그린다 (위험 수치 없음).
+        // 그 첫 단서가 다른 section에 있으면(elsewhere) 바로 위 태그에 매단 것처럼 보이지 않게 들여 쓰지 않고 첫 단서 이름을 적는다.
+        private ClueTagView SpawnTag(RectTransform parent, FoundClue clue, bool sameCause = false, FoundClue elsewhere = null)
         {
             var tagView = Instantiate(tagTemplate, parent);
             tagView.gameObject.SetActive(true);
             var kind = FindRiskKind(clue.risk);
             Color color = kind.HasValue ? Color.Lerp(kind.Value.color, Color.black, 0.3f) : new Color(0.45f, 0.35f, 0.25f);
-            if (sameCause) tagView.SetSameCause(clue.tag, color);
+            if (sameCause) tagView.SetSameCause(clue.tag, color, elsewhere?.tag);
             else if (clue.Lowers) tagView.Set(clue.tag, clue.RiskLabel, LowerColor, kind?.icon, tintName: true);
             else tagView.Set(clue.tag, clue.RiskLabel, color, kind?.icon);
             spawned.Add(tagView.gameObject);
@@ -684,7 +725,7 @@ namespace DOB.UI
 
         // 의사코드 (시안 15 A안): 원인마다 처음 찾은 단서를 정하고, section을 찾은 순서대로 돌며
         //   · 처음 찾은 단서 → 그대로 내보내고, 같은 section의 같은 원인 단서를 바로 뒤에 「같은 원인」으로 붙인다
-        //   · 같은 원인인데 처음 것이 다른 section(대사 ↔ 초상화)에 있으면 제자리에서 「같은 원인」으로 내보낸다
+        //   · 같은 원인인데 처음 것이 다른 section(대사 ↔ 초상화)에 있으면 제자리에서 「같은 원인」으로 내보낸다 (그리는 쪽이 SameCauseElsewhere로 첫 단서 이름을 붙인다)
         //   · 원인ID가 없으면 묶지 않는다
         //   · counts가 있으면 그 단서들(이번 방문)만 묶는다. 나머지(지난 방문)는 묶지도 끌어오지도 않고 제자리에 보통 태그로 둔다
         internal static List<(FoundClue clue, bool same)> GroupByCause(IReadOnlyList<FoundClue> section, IEnumerable<FoundClue> all,
@@ -710,6 +751,16 @@ namespace DOB.UI
                     if (!done.Contains(d) && d.cause == c.cause && Same(d)) { done.Add(d); result.Add((d, true)); }
             }
             return result;
+        }
+
+        // 같은 원인의 첫 단서(GroupByCause와 같은 기준)가 이 section 밖(대사 ↔ 초상화)에 있으면 그 단서, 아니면 null.
+        //   같은 section이면 첫 단서 바로 아래에 붙어 나오므로 따로 이름을 적을 필요가 없다.
+        internal static FoundClue SameCauseElsewhere(FoundClue clue, IReadOnlyList<FoundClue> section, IEnumerable<FoundClue> all,
+            Func<FoundClue, bool> counts = null)
+        {
+            if (clue == null || string.IsNullOrEmpty(clue.cause)) return null;
+            var anchor = all.FirstOrDefault(c => c.cause == clue.cause && (counts == null || counts(c)));
+            return anchor != null && anchor.key != clue.key && !section.Any(p => p.key == anchor.key) ? anchor : null;
         }
 
         // 이번 방문에서 찾은 단서인지 (방문 정보가 없는 예전 화면은 수첩 전체를 이번 방문으로 본다)
@@ -832,7 +883,7 @@ namespace DOB.UI
         // 화면 전환 (페이드)
         // =================================================================
 
-        private bool CanAcceptInput() => IsOpen && !isTransitioning;
+        private bool CanAcceptInput() => IsOpen && !isTransitioning && !NotebookOverlay.BlocksUnderlyingInput;
 
         // 응대 화면만 서서히 나타난다 (show) / 사라진다 (!show). 뒤의 줌인 화면은 그대로 보인다.
         // 전환 중에는 FadeOverlay가 투명한 채로 클릭만 막는다.

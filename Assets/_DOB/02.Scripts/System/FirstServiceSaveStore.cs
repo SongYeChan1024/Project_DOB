@@ -66,20 +66,20 @@ namespace DOB.Systems
         /// <summary>일차 시작 스냅샷을 쓴다. 재료·미처리 귀환 보고·전날 방문 호감을 생략하면 비어 있는 것으로,
         /// 입소문 추가 인원을 생략하면 0으로 저장한다. unlockedRecipes는 열린 레시피 id다. progress를 주면 수동 저장을 누른 시점의 진행을 함께 쓴다.
         /// manualIndex는 수동 슬롯 번호(1 ~ ManualSlotCount)이며, 다른 슬롯이면 무시한다.
-        /// yesterdayIncome·clues·seenMaterials·seats·props는 스키마 11 칸이며 생략하면 없음·빈 목록으로 쓴다. hearth·spiceSlots는 스키마 12 칸이며 생략하면 없음으로 쓴다.</summary>
+        /// yesterdayIncome·clues·seenMaterials·seats·props는 스키마 11 칸이며 생략하면 없음·빈 목록으로 쓴다. hearth·spiceSlots는 스키마 12 칸이며 생략하면 없음으로 쓴다. tasteNotes는 스키마 16 칸(저장한 순간의 입맛 짐작)이며 생략하면 빈 메모다.</summary>
         public FirstServiceSaveData SavePreparation(FirstServiceSaveSlot slot, int day, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials = null, IEnumerable<VisitResult> pendingReports = null,
             IEnumerable<VisitAffinity> visitAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, DayProgress progress = null, FloorProgressState floors = null,
             IEnumerable<string> unlockedRecipes = null, int? burners = null, int manualIndex = 1, IEnumerable<GuestbookProgress> guestbook = null,
             int? yesterdayIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
-            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null)
+            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null, IEnumerable<TasteNote> tasteNotes = null)
         {
             if (slot == FirstServiceSaveSlot.Manual && !IsManualIndex(manualIndex)) throw new ArgumentOutOfRangeException(nameof(manualIndex));
             lock (WriteGate)
             using (LockDirectory())
                 return Write(slot, manualIndex, day, gold, spices, materials, pendingReports, visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, guestbook,
-                    yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots);
+                    yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, tasteNotes);
         }
 
         /// <summary>수입 대신 지급이 끝난 절대 잔액·재고와 그날의 방문 결과·방문 호감, 다음 영업의 입소문 추가 인원을 받아
@@ -91,7 +91,7 @@ namespace DOB.Systems
             IEnumerable<GuestRecord> guests = null, int? daySeed = null, FloorProgressState floors = null,
             IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null,
             int? todaysIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
-            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null)
+            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null, IEnumerable<TasteNote> tasteNotes = null)
         {
             if (completedDay < 1 || completedDay == int.MaxValue) throw new ArgumentOutOfRangeException(nameof(completedDay));
             lock (WriteGate)
@@ -101,7 +101,37 @@ namespace DOB.Systems
                     return previous;
                 return Write(FirstServiceSaveSlot.Auto, 1, completedDay + 1, goldAfterPayment, spicesAfterService,
                     materialsAfterReports, visitResults, visitAffinities, wordOfMouthBonus, guests, daySeed, null, floors, unlockedRecipes, burners, guestbook,
-                    todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots);
+                    todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, tasteNotes);
+            }
+        }
+
+        private string TutorialMarker => Path.Combine(directory, "tutorial-seen.json");
+
+        /// <summary>이 프로필에서 첫 연습 영업을 한 번이라도 열었는지. 저장 슬롯 선택·삭제와 독립이다.</summary>
+        public bool TutorialSeen
+        {
+            get
+            {
+                try { return bool.TryParse(File.ReadAllText(TutorialMarker), out bool seen) && seen; }
+                catch (FileNotFoundException) { return false; }
+                catch (DirectoryNotFoundException) { return false; }
+            }
+        }
+
+        /// <summary>연습 식당과 영업 UI 준비가 끝난 뒤 기록한다. 정상 저장 파일은 열지 않는다.</summary>
+        public void MarkTutorialSeen()
+        {
+            lock (WriteGate)
+            using (LockDirectory())
+            {
+                if (TutorialSeen) return;
+                string temp = TutorialMarker + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(temp, "true");
+                    ReplaceOrMove(temp, TutorialMarker, null);
+                }
+                finally { File.Delete(temp); }
             }
         }
 
@@ -145,14 +175,14 @@ namespace DOB.Systems
             IEnumerable<VisitAffinity> visitAffinities, int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? daySeed,
             DayProgress progress, FloorProgressState floors, IEnumerable<string> unlockedRecipes, int? burners, IEnumerable<GuestbookProgress> guestbook,
             int? yesterdayIncome, IEnumerable<ClueRecord> clues, IEnumerable<string> seenMaterials, int? seats, IEnumerable<string> props,
-            int? hearth, int? spiceSlots)
+            int? hearth, int? spiceSlots, IEnumerable<TasteNote> tasteNotes)
         {
             DateTime timestamp = DateTime.UtcNow;
             if (TryLoadLatest(out var latest) && timestamp <= latest.SavedAtUtc && latest.SavedAtUtc < DateTime.MaxValue)
                 timestamp = latest.SavedAtUtc.AddTicks(1);
             var data = new FirstServiceSaveData(slot, day, gold, spices, timestamp, materials, pendingReports,
                 visitAffinities, wordOfMouthBonus, guests, daySeed, progress, floors, unlockedRecipes, burners, knownSpices, knownRecipes, manualIndex, guestbook,
-                yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, upgradeLimits, seatLimits);
+                yesterdayIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, upgradeLimits, seatLimits, tasteNotes);
             string path = SlotPath(slot, manualIndex);
             string backup = path + ".bak";
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

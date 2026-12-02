@@ -27,7 +27,7 @@ namespace DOB.Editor
         private const string LoadingContentPath = "Assets/_DOB/08.Data/LoadingScreenContent.asset";
         private static readonly string[] AllScenes = SceneComposition.RuntimeSceneNames.Concat(new[] { SceneComposition.CharacterTest }).ToArray();
         private static readonly string[] AuthoredScenes = {
-            SceneComposition.Title, BasementComposition.BaseScene, BasementComposition.RestaurantScene, BasementComposition.UiScene
+            SceneComposition.Title, BasementComposition.BaseScene, BasementComposition.RestaurantScene, BasementComposition.UiScene, BasementComposition.TutorialScene
         };
 
         /// <summary>이미 작성한 씬을 덮어쓰지 않는 최초 생성 진입점.</summary>
@@ -258,7 +258,7 @@ namespace DOB.Editor
                 var scene = EditorSceneManager.OpenScene(ScenePath(name));
                 var cameras = Components<Camera>(scene).Length;
                 var inputs = Components<EventSystem>(scene).Length;
-                var needsCamera = name != SceneComposition.Restaurant && name != BasementComposition.UiScene;
+                var needsCamera = name != SceneComposition.Restaurant && name != BasementComposition.UiScene && name != BasementComposition.TutorialScene;
                 var needsInput = name == SceneComposition.Title || name == BasementComposition.UiScene;
                 Require(cameras == (needsCamera ? 1 : 0), "카메라 역할 불일치: " + name);
                 Require(inputs == (needsInput ? 1 : 0), "입력 역할 불일치: " + name);
@@ -308,6 +308,8 @@ namespace DOB.Editor
                     Require(serialized.FindProperty("content").objectReferenceValue != null, "Loading 내용 데이터 연결 누락");
                     Require(Components<LoadingScreenView>(scene).Length == 1, "Loading 화면 중복 또는 누락");
                 }
+                if (name == BasementComposition.TutorialScene)
+                    Require(Components<TutorialManager>(scene).Length == 1, "0일차 TutorialManager 누락 또는 중복");
                 if (name == SceneComposition.CharacterTest)
                     foreach (var kind in new[] { "Player", "Guest", "Enemy" })
                         ValidateCharacter(scene, kind);

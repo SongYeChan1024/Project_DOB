@@ -41,6 +41,8 @@ namespace DOB.UI
         [SerializeField] private Color selectedTabLabelColor = new Color32(240, 196, 110, 255);
         [SerializeField, Range(0f, 1f)] private float tabDim = 0.6f;
 
+        public static bool NotebookBlocksUnderlyingInput => NotebookOverlay.BlocksUnderlyingInput;
+        private NotebookOverlay notebookOverlay;
         private Coroutine fade;
         private PrepViewData last;
 
@@ -92,6 +94,11 @@ namespace DOB.UI
             Refresh(data);
             // 레시피로 열면 수첩의 레시피 책갈피를 펼친다
             if (screen == PrepScreen.RecipeBook) notebook.SelectBookmark(PrepNotebookView.RecipeBookmark);
+            if (notebook && (screen == PrepScreen.Notebook || screen == PrepScreen.RecipeBook))
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                if (canvas) (notebookOverlay ??= new NotebookOverlay(canvas)).Open(notebook.transform);
+            }
             if (!wasOpen) StartFade(1f, false);
         }
 
@@ -115,10 +122,16 @@ namespace DOB.UI
         {
             if (!IsOpen) return;
             Current = PrepScreen.None;
+            notebookOverlay?.Close();
             // 닫히는 페이드 동안 버튼이 또 눌리지 않게 바로 입력을 막는다 (PR #20 버그: 문 열기 두 번)
             SetInput(false);
+            // 수첩이 눈앞에서 사라지기 전의 연속 클릭이 아래 결제·날인 단추에 닿지 않게 한다.
+            if (notebookOverlay != null) content.blocksRaycasts = true;
             StartFade(0f, true);
         }
+
+        private void LateUpdate() => notebookOverlay?.LateUpdate();
+        private void OnDisable() => notebookOverlay?.Release();
 
         // 상점 탭: 같은 창 안에서 시장 ↔ 가게 개량
         private void SwitchTab(PrepScreen screen)

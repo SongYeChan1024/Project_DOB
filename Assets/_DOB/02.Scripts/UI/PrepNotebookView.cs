@@ -7,6 +7,7 @@
 // 호출   : NotebookRecord (읽기만), RecipeBookView (레시피 책갈피)
 // 상태   : 지금 고른 책갈피 · 그 안의 쪽 번호, 복사해 만든 칸 목록.
 // 비고   : 탭 구성은 기획서 · FeatureManagerMap F11 "던전 · 단골 · 사전"을 따르고, 그 아래에 레시피를 더했다.
+//          다섯째 「방문」 책갈피(손님별 방명록 · 입맛 짐작)는 PrepNotebookView.History.cs가 실행 중에 원본 칸을 복사해 만든다.
 //
 // 의사코드
 // [책갈피 4개] 던전 · 단골 · 사전 · 레시피. 고른 책갈피는 더 길게 빠져나오고 글자가 밝아진다
@@ -29,13 +30,13 @@ using UnityEngine.UI;
 namespace DOB.UI
 {
     /// <summary>준비 단계 수첩.</summary>
-    public sealed class PrepNotebookView : MonoBehaviour
+    public sealed partial class PrepNotebookView : MonoBehaviour
     {
         // 위험 이름 순서 (riskIcons 순서와 같아야 한다)
         private static readonly string[] RiskNames = { "독", "열", "냉기", "어둠", "체력", "함정" };
 
         // 책갈피마다 펼칠 면 번호 (사전은 두 면: 단서 → 종족 · 직업)
-        private static readonly int[][] TabSpreads = { new[] { 0 }, new[] { 1 }, new[] { 2, 3 }, new[] { 4 } };
+        private static readonly int[][] TabSpreads = { new[] { 0 }, new[] { 1 }, new[] { 2, 3 }, new[] { 4 }, new[] { 5 } };
 
         /// <summary>레시피 책갈피 번호 (UIManager.OpenPrepScreen(RecipeBook)이 이 책갈피로 연다).</summary>
         public const int RecipeBookmark = 3;
@@ -105,6 +106,7 @@ namespace DOB.UI
         {
             foreach (var t in new[] { clueTemplate, codexRowTemplate, floorCardTemplate, riskSlotTemplate, ingredientTemplate, tagTemplate })
                 t.SetActive(false);
+            BuildHistoryTab(); // 책갈피 단추 연결 전에 다섯째 책갈피를 붙인다
 
             for (int i = 0; i < bookmarks.Length; i++)
             {
@@ -129,6 +131,7 @@ namespace DOB.UI
             DrawCodex(jobList, data.jobs, record.Jobs, "에 강함");
             DrawFloors(data.floors, record);
             if (recipes) recipes.Show(data);
+            DrawHistory(data);
 
             ShowPage();
         }

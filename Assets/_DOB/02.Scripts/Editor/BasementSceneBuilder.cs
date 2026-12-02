@@ -16,7 +16,7 @@ namespace DOB.Editor
         [MenuItem("DOB/Basement/Windows 시험 빌드")]
         public static void BuildPreview()
         {
-            string[] scenes = { DOB.Manager.SceneComposition.Title, "Loading", "Basement", DOB.Manager.BasementComposition.RestaurantScene, "BasementUI" };
+            string[] scenes = { DOB.Manager.SceneComposition.Title, "Loading", "Basement", DOB.Manager.BasementComposition.RestaurantScene, "BasementUI", DOB.Manager.BasementComposition.TutorialScene };
             const string output = "Builds/Basement/Basement.exe";
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(output));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

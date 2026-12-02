@@ -66,10 +66,11 @@ namespace DOB.Systems
         private readonly List<ServiceVisit> visits = new List<ServiceVisit>();
         private readonly HashSet<string> servedGuests = new HashSet<string>();
         private bool arrivalDue;
+        private readonly bool tutorial;
 
         /// <summary>기준값과 주입받은 난수로 새 영업 명단을 연다. 기준값이 잘못되면 ArgumentException.</summary>
         /// <param name="planned">그날 예정 방문 수(명). 0 이상. 생략하면 기준값의 1일차 인원.</param>
-        public ServiceRoster(ServiceRosterSettings settings, Random random, int? planned = null)
+        public ServiceRoster(ServiceRosterSettings settings, Random random, int? planned = null, bool tutorial = false)
         {
             if (!settings) throw new ArgumentNullException(nameof(settings));
             string error = settings.Validate();
@@ -77,8 +78,9 @@ namespace DOB.Systems
             if (planned < 0) throw new ArgumentOutOfRangeException(nameof(planned));
             this.settings = settings;
             this.random = random ?? throw new ArgumentNullException(nameof(random));
+            this.tutorial = tutorial;
             Planned = planned ?? settings.BaseGuests;
-            NextArrivalSeconds = settings.FirstArrivalSeconds;
+            NextArrivalSeconds = tutorial ? 0f : settings.FirstArrivalSeconds;
         }
 
         /// <summary>방문 ID, 종료 방식 순서로 방문이 끝난 순간 한 번 알린다.</summary>
@@ -95,9 +97,11 @@ namespace DOB.Systems
         /// <summary>입구에서 맞이를 기다리는 방문 수.</summary>
         public int QueueCount => visits.FindAll(v => v.Stage == ServiceVisitStage.AtEntrance).Count;
         /// <summary>미뤄 둔 입장이 있고 입구 줄에 자리가 있다.</summary>
-        public bool CanAdmit => arrivalDue && QueueCount < settings.QueueCapacity;
+        public bool CanAdmit => ArrivalDue && (tutorial || QueueCount < settings.QueueCapacity);
         /// <summary>입장이 하나 미뤄져 있다(줄 자리가 나면 들어온다).</summary>
-        public bool ArrivalDue => arrivalDue;
+        public bool ArrivalDue => tutorial
+            ? Entered < Planned && (Entered == 0 || visits[0].End == ServiceVisitEnd.Dispatched)
+            : arrivalDue;
         /// <summary>예정 방문이 모두 입장했고 모두 끝났다.</summary>
         public bool AllEnded => Entered == Planned && visits.TrueForAll(v => v.Stage == ServiceVisitStage.Ended);
         /// <summary>그날 서빙 후 파견한 서로 다른 손님 수.</summary>
@@ -109,6 +113,7 @@ namespace DOB.Systems
         /// <summary>입장·대기 시계가 허용한 경과 시간만 받는다. 정지 중이면 0을 넘긴다.</summary>
         public void Tick(float arrivalAndWaitDelta)
         {
+            if (tutorial) return; // 연습 중에는 입장 순서를 서빙으로 열고, 대기 시간과 이탈을 세지 않는다.
             float delta = arrivalAndWaitDelta > 0f && !float.IsInfinity(arrivalAndWaitDelta) ? arrivalAndWaitDelta : 0f;
             for (int i = 0; i < visits.Count; i++)
             {
@@ -135,7 +140,7 @@ namespace DOB.Systems
                 return false;
             visits.Add(new ServiceVisit(visitId, guestId));
             arrivalDue = false;
-            if (Entered < Planned)
+            if (!tutorial && Entered < Planned)
                 NextArrivalSeconds = (float)(settings.ArrivalMinSeconds
                     + random.NextDouble() * (settings.ArrivalMaxSeconds - settings.ArrivalMinSeconds));
             return true;
@@ -247,7 +252,8 @@ namespace DOB.Systems
         public bool TryEnd(string visitId, ServiceVisitEnd end)
         {
             var visit = Find(visitId);
-            if (visit == null)
+            if (visit == null || (tutorial && (end == ServiceVisitEnd.WaitedOut
+                || end == ServiceVisitEnd.SentHome && visit == visits[0])))
                 return false;
             bool allowed;
             switch (end)

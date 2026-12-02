@@ -37,6 +37,10 @@ namespace DOB.Define
             public string condition;
             /// <summary>기본 초상과 같은 크기의 투명 레이어 그림.</summary>
             public Sprite sprite;
+            [Tooltip("그림 좌상단 기준 클릭 영역 중심 (0~1)")]
+            public Vector2 hitCenter;
+            [Tooltip("그림 너비·높이에 대한 클릭 영역 크기 (0~1)")]
+            public Vector2 hitSize;
         }
 
         /// <summary>외형 하나의 초상·모델 묶음.</summary>

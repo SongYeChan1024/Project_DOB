@@ -24,11 +24,8 @@
 //   E의 맨 앞은 준비 물건이다: 준비 단계면 문패 → 입구 문패, 주문 장부 → 시장, 방명록 → 방명록, 마감 단계면 방명록만.
 //   (이기혁 2026-12-01) 입구 옆 영업 팻말(RestaurantLayout.OpenSign)도 문패와 같은 물건으로 본다. 둘 중 더 가까운 쪽이 대상이고 같은 화면을 연다.
 //   반경 안 가장 가까운 물건 하나를 고르고, 영업 단계에는 고르지 않는다.
-//   (김언호 2026-11-30) Tab은 준비·영업 단계에 수첩을 연다(기획 06-인터페이스 조작 표). 수첩이 열려 있어도 영업 시간은 흐른다.
-//   다른 화면이 열려 있으면(UIManager.IsScreenOpen) E·Tab 모두 아무것도 열지 않는다.
-//   (김언호 2026-12-02) 식당 입력을 받는 단계는 한 곳(PhaseTakesInput)에서 정한다: 하루 단계가 아침 보고·데모 엔딩이면 받지 않고,
-//   하루 단계 연결이 없으면(식당 씬만 실행) 받는다. 이동(CanMovePlayer)과 E·[E] 표시(CanInteract)가 이것을 읽는다.
-//   Tab은 위대로 준비·영업 단계에만 열어 이미 그 안이다. 화면 표시 값(UIManager.IsDayScreenShown)은 읽지 않는다.
+//   식당 물건 E와 이동은 현재 단계·열린 화면을 확인한다. 귀환과 데모 엔딩에는 식당 조작이 닿지 않는다.
+//   Tab 수첩은 플레이어 입력이 별도로 처리하므로 응대를 멈춘 동안에도 열고 닫을 수 있다.
 //   동행은 다른 손님이 따라오는 중이면 거절한다. 착석하면 명단에 알리고 GuestSeated를 한 번 보낸다.
 //   명단이 방문을 끝내면(서빙 후 파견·돌려보냄·대기 이탈) 좌석을 풀고 문으로 보낸다. 파견은 아래 방명록 차례를 거친다.
 //   (이기혁 2026-11-30) 보낼 때 GuestAgent.Leave로 이동 단계를 바꾸고, 앉아 있던 손님은 IsStandingUp이 끝날 때까지
@@ -58,6 +55,7 @@
 //   (김언호 2026-11-29, 이슈 #64 6·7번) 착석은 GuestAgent.SitAt(의자 반대 방향·외형별 보정)으로 한다. 매 프레임(일시 정지·로딩 제외,
 //   화면 잠금보다 먼저) 손님마다 착석·대화(응대 화면이 그 손님을 다루는 중) 값을 애니메이터에 넣는다.
 //   E 대상 거리는 대상의 자식 InteractPoint가 있으면 그 위치로 잰다(IsNearPlayer·NearestToPlayer). 없으면 대상 위치.
+//   (송예찬 2026-12-02) 0일차 연습의 단계 잠금·안내 조회는 FirstGuestService.Tutorial.cs에 있다. 여기서는 그 훅만 부른다.
 // 단일 손님 조회(VisitId·CurrentVisit·IsSeated 등)는 아직 끝나지 않은 가장 먼저 입장한 손님 기준이다.
 // 화면 약속(켜질 때 UIManager에 연결, 꺼질 때 해제):
 //   IInteractionPrompt — E 처리(TryInteract)와 같은 순서·조건(준비 물건 → 좌석 안내 → 맞이 → 주방의 MealPrompt)으로 대상과 동작 이름을 낸다.
@@ -79,7 +77,7 @@ using UnityEngine.UI;
 namespace DOB.Manager
 {
     /// <summary>손님들의 공간 이동과 플레이어 입력을 담당한다. 방문 단계는 명단이, 손님 표시 데이터는 응대 Presenter가 소유한다.</summary>
-    public sealed class FirstGuestService : MonoBehaviour, IInteractionPrompt, IGuestMoods
+    public sealed partial class FirstGuestService : MonoBehaviour, IInteractionPrompt, IGuestMoods
     {
         [Header("Gameplay 씬 연결")]
         [SerializeField] private Transform player;
@@ -129,7 +127,7 @@ namespace DOB.Manager
         // 서빙 뒤 자리에서 먹는 중인 방문과 남은 시간(초). 다 먹어야 방명록 차례에서 일어난다.
         private readonly System.Collections.Generic.Dictionary<string, float> eating = new System.Collections.Generic.Dictionary<string, float>();
 
-        private bool CanSendHome => serviceDay > 1 || dialogue.FirstGuestCanSendHome;
+        private bool CanSendHome => TutorialSendHome ?? (serviceDay > 1 || dialogue.FirstGuestCanSendHome);
         private ServiceRoster Roster => guests.Roster;
         /// <summary>그날 명단과 손님 오브젝트.</summary>
         public GuestManager Guests => guests;
@@ -399,9 +397,7 @@ namespace DOB.Manager
             AdvanceGuests(Time.deltaTime);
             RefreshGuidance();
 
-            if (controls.NotebookPressed && CurrentPhase?.Invoke() is DayPhase.Preparation or DayPhase.Service && !UIManager.IsScreenOpen)
-                UIManager.OpenPrepScreen(PrepScreen.Notebook);
-            else if (controls.InteractPressed && !UIManager.IsScreenOpen)
+            if (controls.InteractPressed && !UIManager.IsScreenOpen)
                 TryInteract();
         }
 
@@ -465,7 +461,7 @@ namespace DOB.Manager
             && KitchenIsOpen?.Invoke() != true && !UIManager.IsScreenOpen && PhaseTakesInput;
 
         // 아침 보고·데모 엔딩 화면 뒤의 식당에는 입력이 닿지 않는다. 하루 단계 연결이 없으면(null) 받는다.
-        private bool PhaseTakesInput => CurrentPhase?.Invoke() is not (DayPhase.MorningReport or DayPhase.DemoEnding);
+        private bool PhaseTakesInput => !UIManager.NotebookBlocksUnderlyingInput && CurrentPhase?.Invoke() is not (DayPhase.MorningReport or DayPhase.DemoEnding);
 
         private void TickServedMood(float dt)
         {
@@ -783,7 +779,7 @@ namespace DOB.Manager
             foreach (var agent in guests.Agents)
             {
                 if (agent.Move != GuestAgent.Movement.Queued || Roster.Find(agent.VisitId).Stage != ServiceVisitStage.AtEntrance
-                    || !Near(player, agent.transform, interactionRange))
+                    || !Near(player, agent.transform, interactionRange) || TutorialBlocksGreeting(agent))
                     continue;
                 float distance = (agent.transform.position - player.position).sqrMagnitude;
                 if (distance < best) { best = distance; nearest = agent; }
@@ -797,6 +793,8 @@ namespace DOB.Manager
                 return "지금은 이 손님을 안내할 수 없어요.";
             if (following)
                 return "다른 손님을 먼저 자리로 안내하세요.";
+            if (TutorialFollowBlock() is string wait)
+                return wait;
             if (!layout.HasFreeSeat())
                 return "지금은 빈 자리가 없어요.";
             if (!Roster.TryGuide(greeting.VisitId))

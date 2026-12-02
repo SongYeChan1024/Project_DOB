@@ -20,5 +20,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_DOB/01.Scenes/BasementUI.unity
     guid: e7a798153a54ed34c8ab50fc5d314648
+  - enabled: 1
+    path: Assets/_DOB/01.Scenes/DayZeroTutorial.unity
+    guid: 6f09493f37864c61ad69492f63c70e34
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

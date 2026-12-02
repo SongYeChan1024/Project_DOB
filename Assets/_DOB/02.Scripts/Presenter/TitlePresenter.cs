@@ -94,13 +94,13 @@ namespace DOB.Manager
             if (saved != null)
                 view.ShowConfirm(true);
             else
-                EnterDay(null);
+                EnterDay(null, newGame: true);
         }
 
         private void OnNewGameConfirmed()
         {
             view.ShowConfirm(false);
-            EnterDay(null);
+            EnterDay(null, newGame: true);
         }
 
         private void OnContinueClicked()
@@ -128,7 +128,7 @@ namespace DOB.Manager
 #endif
         }
 
-        private void EnterDay(FirstServiceSaveData checkpoint)
+        private void EnterDay(FirstServiceSaveData checkpoint, bool newGame = false)
         {
             if (isRequesting || SceneLoadService.IsLoading)
                 return;
@@ -138,7 +138,14 @@ namespace DOB.Manager
             // 화면이 어두워진 뒤 전환을 요청한다. 실패하면 잠금 · 덮개를 풀고 안내한다
             view.FadeOutThen(() =>
             {
-                if (BasementComposition.EnterDay(checkpoint)) return;
+                try
+                {
+                    if (newGame ? BasementComposition.EnterNewGame() : BasementComposition.EnterDay(checkpoint)) return;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("[DOB] 이 프로필의 연습 기록을 읽을 수 없습니다. " + e.Message, this);
+                }
                 isRequesting = false;
                 view.SetBusy(false);
                 view.ShowLoadFailed();

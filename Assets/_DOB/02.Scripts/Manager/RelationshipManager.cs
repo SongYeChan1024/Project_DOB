@@ -54,6 +54,8 @@ namespace DOB.Manager
 
         /// <summary>오늘의 방명록. BeginDay 전에는 null.</summary>
         public GuestbookLog Guestbook { get; private set; }
+        /// <summary>플레이어가 수첩 「방문」에 적은 손님별 입맛 짐작. BeginDay가 저장값으로 다시 연다(없으면 빈 메모).</summary>
+        public GuestTasteNotes TasteNotes { get; private set; } = new GuestTasteNotes();
         /// <summary>기준값 연결·검사 오류. 문제가 없으면 null.</summary>
         public string SetupError => !Rules ? "호감·입소문 기준값이 없습니다." : Rules.Validate();
         /// <summary>전날 마감 정산에서 확정한 방문 호감 기록(정산 순서). 1일차·이전 스키마 저장이면 빈 목록.</summary>
@@ -92,9 +94,10 @@ namespace DOB.Manager
         /// <param name="serviceDay">오늘 일차. 1 이상.</param>
         /// <param name="savedClues">일차 시작까지 찾은 단서. 새 게임이면 null.</param>
         /// <param name="todaysClues">수동 저장 진행의 그날 찾은 단서. 없으면 null.</param>
+        /// <param name="savedTasteNotes">저장의 입맛 짐작. 새 게임·연습이면 null(빈 메모).</param>
         public void BeginDay(float guestbookWriteSeconds, IReadOnlyList<VisitAffinity> yesterdayAffinities = null, int wordOfMouthBonus = 0,
             IEnumerable<GuestRecord> savedGuests = null, int serviceDay = 1, IEnumerable<GuestbookProgress> pastGuestbook = null,
-            IEnumerable<ClueRecord> savedClues = null, IEnumerable<ClueRecord> todaysClues = null)
+            IEnumerable<ClueRecord> savedClues = null, IEnumerable<ClueRecord> todaysClues = null, IEnumerable<TasteNote> savedTasteNotes = null)
         {
             clues = new ClueLog(savedClues);
             if (todaysClues != null)
@@ -103,6 +106,7 @@ namespace DOB.Manager
             ledger = new GuestLedger(savedGuests, Resources.Load<TasteRules>(TasteRules.ResourceName));
             day = serviceDay;
             Guestbook = new GuestbookLog(guestbookWriteSeconds, pastGuestbook, serviceDay);
+            TasteNotes = new GuestTasteNotes(savedTasteNotes);
             YesterdayAffinities = yesterdayAffinities ?? Array.Empty<VisitAffinity>();
             WordOfMouthBonus = wordOfMouthBonus;
             settledAffinities = null;

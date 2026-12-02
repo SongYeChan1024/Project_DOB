@@ -51,7 +51,7 @@ namespace DOB.Tests
                 Assert.That(Object.FindAnyObjectByType<SettlementManager>().OpenFloors, Is.EqualTo(2), "아침 보고로 2층이 열린다");
                 Assert.That(guests.TodaysEvent, Is.SameAs(before), "층이 새로 열려도 그날 이변은 그대로");
             }
-            Assert.That(FirstServiceSaveData.CurrentSchemaVersion, Is.EqualTo(15), "이변은 저장하지 않는다(스키마 12는 화덕·양념 선반, 13은 진행 좌석, 14는 싫어하는 맛, 15는 그날 쓴 금화)");
+            Assert.That(FirstServiceSaveData.CurrentSchemaVersion, Is.EqualTo(16), "이변은 저장하지 않는다(스키마 12는 화덕·양념 선반, 13은 진행 좌석, 14는 싫어하는 맛, 15는 그날 쓴 금화, 16은 입맛 짐작)");
         }
 
         [UnityTest]

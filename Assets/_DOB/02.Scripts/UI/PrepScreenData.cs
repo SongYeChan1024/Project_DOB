@@ -63,6 +63,25 @@ namespace DOB.UI
 
         /// <summary>수첩 기록. 비우면 이번 플레이 공용 기록(NotebookRecord.Session)을 쓴다.</summary>
         [NonSerialized] public NotebookRecord notebook;
+
+        /// <summary>수첩 「방문 기록」 책갈피: 방명록을 남긴 손님마다 한 칸 (손님 ID로 구분). 비면 빈 상태 문구.</summary>
+        public VisitHistoryGuestData[] visitHistory = Array.Empty<VisitHistoryGuestData>();
+        /// <summary>플레이어가 짐작해 적을 수 있는 입맛 이름 전체 (예: 고소 · 담백 …). 손님의 숨은 입맛이 아니라 고를 수 있는 목록이다.</summary>
+        public string[] tasteChoices = Array.Empty<string>();
+        /// <summary>입맛 짐작 태그를 눌렀다 (손님 ID, 입맛 이름). 백엔드가 그 손님의 짐작을 켜고 끈다. 비면 화면에만 보인다.</summary>
+        [NonSerialized] public Action<string, string> toggleTasteNote;
+    }
+
+    /// <summary>방문 기록 쪽의 손님 한 명.</summary>
+    [Serializable]
+    public sealed class VisitHistoryGuestData
+    {
+        public string guestId;
+        public string name;
+        /// <summary>그 손님이 남긴 방명록 글. 최신 글이 먼저이고, 일차와 원문을 붙여 백엔드가 만든 그대로 보인다 (일차를 모르는 옛 저장은 백엔드가 표기).</summary>
+        public string[] lines = Array.Empty<string>();
+        /// <summary>플레이어가 이 손님에게 적어 둔 입맛 짐작 (tasteChoices 중 일부).</summary>
+        public string[] notedTastes = Array.Empty<string>();
     }
 
     /// <summary>입구 문패 위쪽 큰 칸 하나.</summary>

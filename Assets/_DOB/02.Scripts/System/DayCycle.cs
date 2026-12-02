@@ -3,7 +3,7 @@
 // 호출자 : GameManager (Begin, TrySettle, TryEndDemo), DayFlowPresenter (TryComplete)
 // 상태   : 현재 일차, 현재 단계, 이번 일차 정산 여부
 // 의사코드:
-//   Begin(일차)   — 1일차는 튜토리얼이라 영업부터, 2일차부터는 아침보고부터 시작한다. 정산 여부를 초기화한다.
+//   Begin(일차)   — 본영업 1일차는 영업부터, 2일차부터는 아침보고부터 시작한다. 정산 여부를 초기화한다.
 //   TryComplete(단계) — 요청한 단계가 지금 단계일 때만 아침보고→준비, 준비→영업으로 넘긴다. 중복·다른 단계는 거절.
 //   TrySettle(모든 방문 종료) — 영업 단계에서 오늘 손님의 모든 방문(방명록 완성·돌려보냄·떠남)이 끝나면
 //                마감으로 넘기고 정산을 한 번만 확정한다.
@@ -21,7 +21,7 @@ namespace DOB.Systems
     /// <summary>하루 단계 전환과 정산 1회를 관리한다. 화면·저장은 모른다.</summary>
     public sealed class DayCycle
     {
-        /// <summary>현재 일차. 1부터 시작한다.</summary>
+        /// <summary>현재 일차. 연습은 0, 본영업은 1부터 시작한다.</summary>
         public int Day { get; private set; }
         /// <summary>현재 하루 단계.</summary>
         public DayPhase Phase { get; private set; }
@@ -38,6 +38,21 @@ namespace DOB.Systems
             Day = day;
             IsSettled = false;
             Enter(day == 1 ? DayPhase.Service : DayPhase.MorningReport);
+        }
+
+        /// <summary>본영업의 일차 검증을 유지하면서 연습만 0일차 영업부터 연다.</summary>
+        public void BeginTutorial()
+        {
+            Day = 0;
+            IsSettled = false;
+            Enter(DayPhase.Service);
+        }
+
+        public bool TryOpenTutorialReports()
+        {
+            if (Day != 0 || Phase != DayPhase.Closing || !IsSettled) return false;
+            Enter(DayPhase.MorningReport);
+            return true;
         }
 
         /// <summary>화면에서 끝낸 단계를 다음으로 넘긴다. 지금 단계와 다르면 거절 사유를 돌려준다.</summary>

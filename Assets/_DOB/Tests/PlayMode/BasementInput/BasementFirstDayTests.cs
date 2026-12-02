@@ -485,6 +485,7 @@ namespace DOB.Tests
             // camera-bounds: 2일차는 아침 보고부터라 식당 연결은 보고를 넘겨 준비 단계가 된 뒤다. 새 게임과 같은 범위여야 한다.
             yield return ConfirmMorningReport();
             yield return AssertCameraBounds(CameraBoundsBefore, "이어하기");
+            Assert.That(BasementComposition.OpenSaves().TutorialSeen, Is.False, "이어하기는 첫 연습 실행 여부를 바꾸지 않는다");
         }
 
         [UnityTest]
@@ -582,6 +583,7 @@ namespace DOB.Tests
         [UnityTest]
         public IEnumerator NewGameWithExistingSaveRequiresConfirmationAndPreservesTheCheckpoint()
         {
+            BasementComposition.OpenSaves().MarkTutorialSeen();
             SeedAutosave(2, 59, 1);
             string autosave = Path.Combine(directory, "autosave.json");
             byte[] original = File.ReadAllBytes(autosave);
@@ -618,6 +620,7 @@ namespace DOB.Tests
 
         private IEnumerator StartFromTitle()
         {
+            BasementComposition.OpenSaves().MarkTutorialSeen();
             yield return LoadTitle();
             yield return Click("NewGameButton");
             yield return Until(() => ReadyDay(1), "타이틀에서 첫 영업 조합 진입");

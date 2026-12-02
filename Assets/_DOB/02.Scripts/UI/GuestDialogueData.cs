@@ -57,6 +57,7 @@ namespace DOB.UI
         [NonSerialized] public NotebookRecord notebook;
         // 생성된 방문에서만 제공한다. 같은 원인의 위험 보정은 방문에서 한 번만 적용한다.
         [NonSerialized] public Func<string, bool> discover;
+        [NonSerialized] public Func<string, bool> rememberTrait;
         [NonSerialized] public Func<string, int?> notebookRisk;
         /// <summary>이 단서를 이번 방문에서 찾았는지. 수첩에는 지난 방문 단서도 남아 있어 「같은 원인」·위험 칸은 이번 방문 것만 센다. 비면 수첩 전체를 이번 방문으로 본다.</summary>
         [NonSerialized] public Func<string, bool> foundThisVisit;

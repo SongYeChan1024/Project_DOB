@@ -212,7 +212,7 @@ namespace DOB.Manager
             var guests = affinities.Where(a => a != null).Select(ToSettleGuest).ToArray();
             var settle = new DaySettlementData
             {
-                day = Mathf.Max(1, shownDay - 1),
+                day = shownDay == 0 ? 0 : Mathf.Max(1, shownDay - 1),
                 summary = guests.Length > 0 ? $"어제 영업을 정리했어요 · 손님 {guests.Length}명이 다녀갔어요" : "어제는 온 손님이 없었어요",
                 guests = guests,
                 // 서빙한 손님은 모두 방명록에 한 줄씩 남긴다

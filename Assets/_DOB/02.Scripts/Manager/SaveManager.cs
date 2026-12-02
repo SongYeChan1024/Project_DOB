@@ -42,12 +42,13 @@ namespace DOB.Manager
         /// <param name="props">가진 소품 id. 소품 구매 전에는 빈 목록.</param>
         /// <param name="hearth">화덕 개량 단계(스키마 12).</param>
         /// <param name="spiceSlots">요리 하나의 양념 칸 수(스키마 12).</param>
+        /// <param name="tasteNotes">손님별 입맛 짐작(스키마 16). 다음 일차로 그대로 넘긴다.</param>
         public FirstServiceSaveData Settle(bool startsNewTimeline, int completedDay, int gold, IEnumerable<MaterialCount> spices,
             IEnumerable<MaterialCount> materials, IEnumerable<VisitResult> reports, IEnumerable<VisitAffinity> affinities,
             int wordOfMouthBonus, IEnumerable<GuestRecord> guests, int? nextDaySeed, FloorProgressState floors,
             IEnumerable<string> unlockedRecipes = null, int? burners = null, IEnumerable<GuestbookProgress> guestbook = null,
             int? todaysIncome = null, IEnumerable<ClueRecord> clues = null, IEnumerable<string> seenMaterials = null, int? seats = null,
-            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null)
+            IEnumerable<string> props = null, int? hearth = null, int? spiceSlots = null, IEnumerable<TasteNote> tasteNotes = null)
         {
             if (Settled != null)
                 return Settled;
@@ -56,9 +57,9 @@ namespace DOB.Manager
             Settled = startsNewTimeline
                 ? store.SavePreparation(FirstServiceSaveSlot.Auto, checked(completedDay + 1), gold, spices, materials, reports,
                     affinities, wordOfMouthBonus, guests, nextDaySeed, null, floors, unlockedRecipes, burners, guestbook: guestbook,
-                    yesterdayIncome: todaysIncome, clues: clues, seenMaterials: seenMaterials, seats: seats, props: props, hearth: hearth, spiceSlots: spiceSlots)
+                    yesterdayIncome: todaysIncome, clues: clues, seenMaterials: seenMaterials, seats: seats, props: props, hearth: hearth, spiceSlots: spiceSlots, tasteNotes: tasteNotes)
                 : store.SettleDay(completedDay, gold, spices, materials, reports, affinities, wordOfMouthBonus, guests, nextDaySeed, floors, unlockedRecipes, burners, guestbook,
-                    todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots);
+                    todaysIncome, clues, seenMaterials, seats, props, hearth, spiceSlots, tasteNotes);
             return Settled;
         }
     }
