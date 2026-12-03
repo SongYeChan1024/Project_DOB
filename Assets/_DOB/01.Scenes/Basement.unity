@@ -228,6 +228,44 @@ MonoBehaviour:
     prefab: {fileID: 7640233554287625982, guid: 99d68eb8e7ae8af4db73ae485176d299, type: 3}
   - dishId: PotatoStew
     prefab: {fileID: 5357027377668273034, guid: f1dfabfa3d74cf24e9ae76c6ab617764, type: 3}
+  - dishId: HerbPie
+    prefab: {fileID: 6879049620123955691, guid: 581cc43224ae83e45911de3872e8d04a, type: 3}
+  - dishId: MushroomSoup
+    prefab: {fileID: 4248942004515975300, guid: be7d78da369b40844aca8d3c5230ea2a, type: 3}
+  - dishId: CarrotCake
+    prefab: {fileID: 8147216460467243828, guid: ed996f900d4d9f14bbee143098423c35, type: 3}
+  - dishId: SlimeSalad
+    prefab: {fileID: 4449398709935878930, guid: 00c137c6abb123044aa2fe102a7bcbf7, type: 3}
+  - dishId: TruffleSoup
+    prefab: {fileID: 1312715995134102905, guid: 92918b7c555c51e4a830de0ea835349b, type: 3}
+  - dishId: MossColdSoup
+    prefab: {fileID: 420661953745051646, guid: 7f4563c2a88276441b90da7666076fd0, type: 3}
+  - dishId: MossSalad
+    prefab: {fileID: 6038978893109950381, guid: e556085d7804e1e41bb2417abd3e876c, type: 3}
+  - dishId: BatWingFry
+    prefab: {fileID: 2079464143301609719, guid: 9e013b3daaadd9944823a86103746713, type: 3}
+  - dishId: MoldGratin
+    prefab: {fileID: 4267143326743700544, guid: 9b19629f1693adf4fa16fe7850db3807, type: 3}
+  - dishId: LavaPepperStirFry
+    prefab: {fileID: 4391350013476741482, guid: 6b41c22636bbe1749bfc85fe58c163bd, type: 3}
+  - dishId: SalamanderSkewer
+    prefab: {fileID: 5184918806148936121, guid: dd693a78194475d4d92c1021d9c0fa3d, type: 3}
+  - dishId: VolcanoPotato
+    prefab: {fileID: 5636712947432676221, guid: fdb0053ead608414ab0d554fe5f25f5d, type: 3}
+  - dishId: FrostParfait
+    prefab: {fileID: 6861742484421530505, guid: c33fb8ef617e70a4ca036bf3ada518c6, type: 3}
+  - dishId: IceCrayfishStew
+    prefab: {fileID: 7229205443980142125, guid: f9c5e68a401574748a60fbce40249e3d, type: 3}
+  - dishId: FrostSalad
+    prefab: {fileID: 3151002225356551927, guid: 0930ff5ed4c08a544b55b6b7a686f1a0, type: 3}
+  - dishId: InkRisotto
+    prefab: {fileID: 4385653614670049932, guid: de50d4eb68c2fb240b19a018b6b74664, type: 3}
+  - dishId: AbyssCourse
+    prefab: {fileID: 5173418015867262939, guid: bda1215fb67d83a41ab73fe274b184e1, type: 3}
+  - dishId: FireflyBibim
+    prefab: {fileID: 1949644237097340544, guid: ef2de7460195bcd4e8e7cf60783617c2, type: 3}
+  - dishId: FrostIce
+    prefab: {fileID: 7448703851748830796, guid: b1bbfc30dad585f43963ce5024011195, type: 3}
   partMaterial: {fileID: 2100000, guid: 65f0ea0ac3a5dc949a31005d16cfd50f, type: 2}
 --- !u!1 &147420774
 GameObject:
