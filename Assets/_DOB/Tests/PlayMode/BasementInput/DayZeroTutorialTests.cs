@@ -333,8 +333,12 @@ namespace DOB.Tests
             Assert.That(reportSteps.Count, Is.EqualTo(3));
             Assert.That(reportSteps.Select(r => r.hint).Distinct().Count(), Is.EqualTo(3), "단계마다 다른 설명");
             Assert.That(reportSteps.All(r => r.target), Is.True);
+            // 연습 끝 도장을 누른 뒤 본영업 1일차로 넘어가며 「첫 영업」을 알린다. 표시가 잠깐 뜨고 사라져도 잡도록 도장부터 매 프레임 본다.
+            bool firstServiceShown = false;
             yield return ConfirmMorningReport();
-            yield return Until(() => ReadyDay(1), "도장 후 본영업");
+            yield return Until(() => (firstServiceShown |= ShowsFirstService()) && ReadyDay(1), "도장 후 본영업과 첫 영업 표시");
+            Assert.That(firstServiceShown, Is.True, "연습 끝 도장 뒤 첫 영업 표시");
+            yield return AssertDayOnePreparationWithoutGuests("연습 뒤 1일차");
             Assert.That(SceneManager.GetSceneByName(BasementComposition.TutorialScene).isLoaded, Is.False);
             Assert.That(Object.FindAnyObjectByType<TutorialFocusGuide>(), Is.Null);
             AssertCheckpoint("autosave", 1, 50, 2);

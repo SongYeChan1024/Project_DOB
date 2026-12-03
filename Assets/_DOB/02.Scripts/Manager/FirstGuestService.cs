@@ -866,6 +866,27 @@ namespace DOB.Manager
             return true;
         }
 
+        /// <summary>수동 저장을 불러올 때 안내 중이던 방문을 되살린다(데모 검수 4번). 좌석을 고른 뒤였으면 그 좌석으로 다시 걷게 하고,
+        /// 아니면(또는 그 좌석이 없거나 찼으면) 플레이어를 따라오게 한다. 이미 따라오는 손님이 있으면 false. 착석 알림은 도착할 때 한 번 보낸다.</summary>
+        public bool RestoreGuided(string visitId, int seatIndex)
+        {
+            var agent = guests.Find(visitId);
+            if (!agent)
+                return false;
+            if (seatIndex >= 0 && layout && layout.GetSeat(seatIndex) && layout.TryAssign(seatIndex, visitId))
+            {
+                agent.SeatIndex = seatIndex;
+                agent.Move = GuestAgent.Movement.ToSeat;
+                return true;
+            }
+            if (following)
+                return false;
+            agent.SeatIndex = -1;
+            agent.Move = GuestAgent.Movement.Following;
+            following = agent;
+            return true;
+        }
+
         /// <summary>현재 플레이어가 지정된 주방·좌석의 월드 상호작용 반경에 있는지 검사한다.</summary>
         public bool IsNearPlayer(Transform target) => layout && target && Near(player, InteractPointOf(target), interactionRange);
 

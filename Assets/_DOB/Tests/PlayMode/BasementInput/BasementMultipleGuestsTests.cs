@@ -718,6 +718,8 @@ namespace DOB.Tests
             yield return LoadTitle();
             Assert.That(BasementComposition.EnterDay(demo), Is.True);
             yield return Until(() => ReadyDay(1), "데모 완료 슬롯으로 1일차");
+            // 데모 완료 슬롯 다시 하기는 1일차여도 준비 없이 영업으로 바로 연다(문 열기 없음).
+            Assert.That(BasementComposition.Current.Game.Phase, Is.EqualTo(DayPhase.Service), "완료 슬롯 재플레이는 영업 직행");
             Assert.That(FindScene().Kitchen.Gold, Is.EqualTo(50));
             Assert.Throws<System.IO.IOException>(() => BasementComposition.Current.Game.SaveManual());
             // ESC 저장을 고르면 칸 목록 대신 데모 다시 하기 전용 안내가 나온다 (manual-save-notice).

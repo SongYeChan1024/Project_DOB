@@ -228,6 +228,7 @@ MonoBehaviour:
     prefab: {fileID: 7640233554287625982, guid: 99d68eb8e7ae8af4db73ae485176d299, type: 3}
   - dishId: PotatoStew
     prefab: {fileID: 5357027377668273034, guid: f1dfabfa3d74cf24e9ae76c6ab617764, type: 3}
+  partMaterial: {fileID: 2100000, guid: 65f0ea0ac3a5dc949a31005d16cfd50f, type: 2}
 --- !u!1 &147420774
 GameObject:
   m_ObjectHideFlags: 0

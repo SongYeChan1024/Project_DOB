@@ -73,12 +73,16 @@ namespace DOB.Manager
             var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
             var origins = rules ? rules.Causes.ToLookup(rule => rule.causeId) : null;
             foreach (var clue in savedClues)
+            {
+                var rule = origins?[clue.Cause].FirstOrDefault();
+                bool usePortraitTag = (ClueSource)clue.Source == ClueSource.Portrait && !string.IsNullOrEmpty(rule?.tagName);
                 NotebookRecord.Session.Add(clue.GuestId, new FoundClue
                 {
-                    key = clue.Key, tag = clue.Tag, risk = clue.Risk, delta = clue.Delta, cause = clue.Cause,
+                    key = clue.Key, tag = usePortraitTag ? rule.tagName : clue.Tag, risk = clue.Risk, delta = clue.Delta, cause = clue.Cause,
                     source = (ClueSource)clue.Source, recordTo = (ClueRecordTarget)clue.RecordTo,
-                    condition = origins?[clue.Cause].FirstOrDefault()?.condition
+                    condition = rule?.condition
                 }, clue.Race, clue.Job, clue.Floor);
+            }
         }
 
         public bool TryOpenGuest(string guestId)

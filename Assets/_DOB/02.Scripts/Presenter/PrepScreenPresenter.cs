@@ -512,6 +512,8 @@ namespace DOB.Manager
                     level = level, maxLevel = t.prices.Length, price = price,
                     // 실제 게임에는 가게 개량이 아직 없어 잠가 둔다 (실제 금화를 쓰지 않게)
                     canBuy = !UIManager.Economy && level < t.prices.Length && price <= gold,
+                    // 잠근 이유가 금화 부족처럼 보이지 않게 (좌석은 아래에서 실제 값으로 다시 연다)
+                    lockReason = UIManager.Economy ? DemoLocked : null,
                     picture = i < upgradePictures.Length ? upgradePictures[i] : null,
                 };
             }
@@ -527,11 +529,14 @@ namespace DOB.Manager
                 seat.price = next ?? 0;
                 seat.canBuy = next.HasValue && next.Value <= Gold;
                 seat.detail = next.HasValue ? $"{owned}석 → {owned + 1}석" : null;
+                seat.lockReason = null;
             }
             return result;
         }
 
         private const string Seat = "seat";
+        /// <summary>실제 게임에서 아직 열지 않은 가게 개량(화덕 · 양념 선반) 카드의 안내.</summary>
+        internal const string DemoLocked = "데모에서는 이용할 수 없어요";
 
         // 💡 자리 소품 이름 · 이유 (기획 4-5 「자리 효과」 표). 자리 · 효과 · 가격 · 소유는 EconomyManager.PropOffers(SO_SeatUpgrades)를 그대로 쓴다
         private static readonly Dictionary<string, (string name, string why)> PropText = new Dictionary<string, (string, string)>
@@ -546,7 +551,7 @@ namespace DOB.Manager
 
         // 자리 소품 카드: 자리 번호 순. 아직 없는 좌석의 소품은 「좌석을 늘리면 열려요」, 산 소품은 「놓음」
         // shortcut: 연결이 없는 테스트 씬(더미)에서는 소품 카드를 비워 둔다, 더미 구매가 필요해지면 SO_SeatUpgrades로 더미 목록을 만든다
-        // 소품 그림은 T_UI_Prop{소품 id} (예: T_UI_PropHerbPot)를 itemIcons에 넣으면 카드 왼쪽 그림 칸에 뜬다. 없으면 빈 점선 칸
+        // 소품 그림은 T_UI_Prop{소품 id} (예: T_UI_PropHerbPot)를 itemIcons에 넣으면 카드 왼쪽 그림 칸에 뜬다 (07.UI/Sprites/Prep, 식당 소품 모델 렌더). 없으면 빈 칸
         private UpgradeItemData[] BuildSeatProps()
         {
             if (!(UIManager.Economy is EconomyManager economy)) return Array.Empty<UpgradeItemData>();

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using DOB.Define;
 using DOB.Systems;
 using NUnit.Framework;
@@ -41,6 +43,30 @@ namespace DOB.Tests
             Assert.That(rules.Causes.Select(r => r.axis).Distinct().Count(), Is.EqualTo(6));
             foreach (var r in rules.Causes.Where(r => r.delta > 0))
                 Assert.That(r.line, Does.Contain("[["), r.causeId);
+        }
+
+        [Test]
+        public void ShippedPortraitTagsFitTheNotebookAndSpokenLinksIdentifyTheirCause()
+        {
+            var byPhrase = new Dictionary<string, string>();
+            foreach (var rule in rules.Causes)
+            {
+                if (!string.IsNullOrEmpty(rule.observation))
+                {
+                    Assert.That(rule.tagName, Is.Not.Null.And.Not.Empty, rule.causeId);
+                    Assert.That(rule.tagName.Length, Is.LessThanOrEqualTo(9), rule.tagName);
+                }
+                foreach (var line in new[] { rule.line }.Concat(rule.alternateLines ?? Array.Empty<string>()))
+                {
+                    foreach (Match match in Regex.Matches(line ?? "", @"\[\[([^\[\]]+)\]\]"))
+                    {
+                        string phrase = match.Groups[1].Value;
+                        if (byPhrase.TryGetValue(phrase, out var first))
+                            Assert.That(rule.causeId, Is.EqualTo(first), phrase);
+                        byPhrase[phrase] = rule.causeId;
+                    }
+                }
+            }
         }
 
         [Test]

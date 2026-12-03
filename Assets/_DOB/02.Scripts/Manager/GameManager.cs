@@ -29,7 +29,7 @@
 //              다음 좌석의 기준점이 식당 배치에 없으면 팔지 않고(NotForSale) 경고를 한 번 남긴다.
 //   TryBuyHearth·TryBuyShelf — (김언호 2026-12-02) 준비 화면의 화덕 개량·양념 선반 구매 요청(상점 카드 연결은 홍준우 인계). KitchenManager에 맡긴다.
 //              수동 저장은 일차 시작 스냅샷에 일차 시작의 화덕·칸 수를, 진행에 누른 시점의 값을 쓰고(화구와 같은 방식), 불러올 때 진행 값으로 바꾼다.
-//   StartService — 로딩 화면이 닫힌 뒤 일시 정지 메뉴를 잇고 DayCycle.Begin(일차). 1일차는 영업, 이후는 아침보고부터.
+//   StartService — 로딩 화면이 닫히면 1일차는 준비, 이후는 아침보고부터 연다. 첫날 영업 중 저장과 첫날 엔딩 다시 하기는 영업부터 복원한다.
 //              스냅샷에 수동 저장의 진행이 있으면 저장된 확정 보고를 다시 확정하고(전리품은 시작 재고에 한 번씩 더해진다) 저장된 단계까지 넘긴다.
 //              진행 복원은 중간 단계의 BGM을 건너뛰고 도달한 단계의 곡만 한 번 요청한다.
 //              영업 단계였으면 식당이 준비돼 명단이 열린 첫 Update에서 명단·좌석·주문·금화·마늘·방명록·방문 결과를 되살린다. 그 전에는 시계를 흘리지 않는다.
@@ -50,7 +50,7 @@
 //              같은 Δ(사유가 하나라도 있으면 0)로 방명록 작성·조리 시간과, 영업 중이면 명단의 입장·대기를 흘린다.
 //              화구 불·냄비 연출도 같은 Δ로 돌린다(KitchenManager.TickBurnerEffects).
 //              💡 영업 시간 제한은 없다.
-//              영업 중 명단의 예정 방문이 모두 끝나고 방명록이 완성되고 마지막 손님이 계단·문 밖으로 나가면 DayCycle.TrySettle로 마감하고 바로 정산을 저장한다.
+//              마지막 방문·방명록·퇴장이 끝나면 마감한다. 엔딩 달성일은 방명록을 확인할 때까지 마감 시점을 자동 저장한다.
 //              (김언호 2026-11-30) 마감 확인 버튼은 쓰지 않는다. 마감 단계에 플레이어가 방명록을 E로 열어 보고 닫으면 Settle로 하루를 마무리한다.
 //              순서: 마지막 손님 나감 → 방명록 확인 → 다음 날 아침 귀환 보고(또는 데모 엔딩). 정산 저장이 실패하면 방명록을 다시 닫을 때 재시도한다.
 //   SaveManual — 누른 시점을 고른 수동 슬롯(번호, 기본 1)에 쓴다(F13, 2026-11-25 · 여러 슬롯 2026-11-29). 일차 시작 스냅샷(금화·마늘·재료·미처리 보고·전날 호감·입소문 인원·명부·시드)에
@@ -58,7 +58,7 @@
 //              (김언호 2026-12-02, #95) 좌석 수·소품도 화구와 같다: 스냅샷 칸에는 늘 일차 시작 값, 진행에는 누른 시점 값(스키마 13).
 //              불러오면 금화·양념을 되살린 뒤 진행의 좌석 수·소품으로 경제를 되살리고(대금 없음) 식당 외형·열린 좌석을 맞춘다. 착석 복원보다 앞선다.
 //              불러오면 그날 수입도 진행의 값에서 이어 센다(복원은 수입으로 세지 않는다).
-//              마감·엔딩 단계면 정산한 다음 일차 시작을 쓴다(💡 송예찬 확인 전). 불러온 진행을 아직 되살리기 전이면 그 진행을 그대로 다시 쓴다.
+//              엔딩 확인 전이면 당일 마감을, 일반 마감·엔딩 화면이면 다음 일차 시작을 쓴다. 복원 전에는 불러온 진행을 그대로 쓴다.
 //   Settle   — 정산 저장이 아직이면 다시 시도한다. 마감한 순간에 적어 둔 그날 서빙 인원이 데모 엔딩 기준(08.Data/SO_DayCycle)
 //              이상이면 DayCycle.TryEndDemo로 엔딩 단계에 들어가 임시 엔딩 창을 띄우고, 미달이면 저장한 정산으로 다음 일차에 진입한다.
 //              돌려보낸 손님·대기 이탈은 명단이 서빙 인원에 넣지 않는다. 엔딩 창의 [타이틀로]는 타이틀 복귀만 요청한다.
@@ -73,7 +73,7 @@
 //              (성공·대성공은 던전 재료, 누적 호감 9 이상·거절 아닌 손님은 희귀 재료를 더함).
 //              정산 결과가 이미 있으면 재사용해 금화·전리품을 두 번 지급하지 않는다.
 // 보고 도중에는 자동 저장하지 않는다. 자동 슬롯을 불러오면 일차 시작으로 돌아가 아침 보고를 처음부터 다시 받는다.
-// 자동 저장은 당일 정산 뒤 다음 일차 시작 상태로만 갱신한다 (2026-11-24 송예찬 확인, PR #29).
+// 엔딩 달성일은 마감을 확인하면 자동 슬롯을 다음 일차 시작으로 갱신한다.
 // 💡 저장하지 않는 것: 응대 대화·동행(입구 대기로 돌아간다), 들고 있던 접시(픽업대로 돌아간다), 손님 걷기 위치.
 //   OnDisable — 구독을 풀고 응대·주방을 끈다.
 // =====================================================================
@@ -161,6 +161,8 @@ namespace DOB.Manager
         public bool IsReady { get; private set; }
 
         private DayCycleSettings Settings => SettingsOverride ? SettingsOverride : settings;
+        private bool AwaitingDemoEnding => Phase == DayPhase.Closing && !IsTutorialDay && !replayingDemo &&
+            Settings.DemoEndingServedGuests > 0 && servedToday >= Settings.DemoEndingServedGuests;
         private bool AllVisitsEnded => guests.Roster != null && guests.Roster.AllEnded && relationship.Guestbook.AllComplete && AllGuestsGone;
         // 마지막 손님이 계단·문에 닿아 사라진 뒤에야 마감한다.
         private bool AllGuestsGone
@@ -265,7 +267,8 @@ namespace DOB.Manager
             // 시장은 준비 단계에서만 연다.
             economy.MarketOpen = () => cycle != null && cycle.Phase == DayPhase.Preparation;
             dayFlow = new DayFlowPresenter(cycle, relationship.Guestbook, hud.MorningReport, hud.Preparation, hud.Guestbook,
-                () => (kitchen.Gold, kitchen.GarlicStock), IsTutorialDay ? tutorial.FinishReport : (Action)null);
+                () => (kitchen.Gold, kitchen.GarlicStock), IsTutorialDay ? tutorial.FinishReport : (Action)null,
+                isFirstBusinessPreparation: !IsTutorialDay && start == null);
             service.CurrentPhase = () => Phase;
             service.OpenGuestbook = dayFlow.ShowGuestbook;
             ConnectGuestbookWriting(relationship.Guestbook);
@@ -302,13 +305,15 @@ namespace DOB.Manager
         {
             // Begin 전에는 DayCycle.Day가 0이므로 일차를 정한 뒤 메뉴에 넘긴다.
             if (IsTutorialDay) cycle.BeginTutorial();
-            else cycle.Begin(startDay);
-            if (pendingProgress != null)
+            else cycle.Begin(startDay, firstDayAlreadyOpen: replayingDemo || pendingProgress?.Phase is DayPhase.Service or DayPhase.Closing);
+            if (pendingProgress is DayProgress progress)
             {
-                ResumePhase(pendingProgress);
-                SoundManager.PlayPhaseBgm(cycle.Phase);
+                ResumePhase(progress);
+                // 마감은 Update가 방문과 장부를 복원한 뒤 마감 곡을 요청한다.
+                if (progress.Phase != DayPhase.Closing)
+                    SoundManager.PlayPhaseBgm(cycle.Phase);
             }
-            pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo);
+            pauseMenu.Initialize(saves, Day, () => Phase, replayingDemo, () => AwaitingDemoEnding);
             pauseMenu.SaveRequested += SaveManual;
             IsReady = true;
             if (IsTutorialDay) tutorial.MarkStarted(saves);
@@ -378,7 +383,7 @@ namespace DOB.Manager
             if (IsTutorialDay) throw new IOException("연습 중에는 수동 저장을 할 수 없습니다.");
             if (replayingDemo)
                 throw new IOException("데모 완료 슬롯으로 다시 플레이하는 하루는 저장하지 않습니다.");
-            if (cycle != null && (cycle.Phase == DayPhase.Closing || cycle.Phase == DayPhase.DemoEnding))
+            if (!AwaitingDemoEnding && cycle != null && (cycle.Phase == DayPhase.Closing || cycle.Phase == DayPhase.DemoEnding))
             {
                 if (!SaveSettlement())
                     throw new IOException("영업 정산을 저장하지 못했습니다.");
@@ -410,15 +415,19 @@ namespace DOB.Manager
                 return null;
             var confirmed = settlement.ConfirmedReports;
             var roster = guests.Roster;
-            if (cycle.Phase != DayPhase.Service || roster == null)
+            if (cycle.Phase is not (DayPhase.Service or DayPhase.Closing) || roster == null)
                 return new DayProgress(cycle.Phase, confirmed, economy.Gold, economy.Spices.All(), burners: kitchenManager.OwnedBurners,
                     income: economy.TodayIncome, clues: relationship.TodaysClues, hearth: kitchenManager.HearthLevel, spiceSlots: kitchenManager.SpiceSlots,
                     seats: economy.OwnedSeats, props: economy.OwnedProps, spent: economy.TodaySpent, readDungeonNews: guests.HasReadDungeonNews,
                     openingService: cycle.Phase == DayPhase.Service);
-            var visits = roster.Visits.Select(v => new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore,
-                v.TasteScore, guests.Find(v.VisitId) is GuestAgent agent ? agent.SeatIndex : -1, v.AteDisliked));
+            var visits = roster.Visits.Select(v =>
+            {
+                var agent = guests.Find(v.VisitId);
+                return new VisitProgress(v.VisitId, v.GuestId, v.Stage, v.End, v.FrontWaitSeconds, v.BackWaitSeconds, v.Followed, v.WaitScore,
+                    v.TasteScore, agent ? agent.SeatIndex : -1, v.AteDisliked, agent ? agent.Visit.DiscoveredKeys : null);
+            });
             var orders = kitchen.Orders.Select(o => new OrderProgress(o.VisitId, o.State, o.RemainingSeconds, o.RecipeId, o.Spice, o.BurnerIndex, o.Spices));
-            return new DayProgress(DayPhase.Service, confirmed, economy.Gold, economy.Spices.All(),
+            return new DayProgress(cycle.Phase, confirmed, economy.Gold, economy.Spices.All(),
                 new RosterProgress(roster.NextArrivalSeconds, roster.ArrivalDue, visits), orders, relationship.Guestbook.Snapshot(),
                 settlement.TodayResults, kitchenManager.OwnedBurners, economy.TodayIncome, relationship.TodaysClues, kitchenManager.HearthLevel, kitchenManager.SpiceSlots,
                 economy.OwnedSeats, economy.OwnedProps, economy.TodaySpent, readDungeonNews: guests.HasReadDungeonNews);
@@ -438,20 +447,26 @@ namespace DOB.Manager
             ShowSeats();
             kitchenManager.RestoreBurners(progress.Burners);
             kitchenManager.RestoreUpgrades(progress.Hearth, progress.SpiceSlots);
-            while (cycle.Phase != progress.Phase && cycle.TryComplete(cycle.Phase, out _)) { }
+            // 마감도 영업 명단·장부를 먼저 복원한다. Update가 마지막 방문 종료를 확인해 마감 화면을 연다.
+            var resumePhase = progress.Phase == DayPhase.Closing ? DayPhase.Service : progress.Phase;
+            while (cycle.Phase != resumePhase && cycle.TryComplete(cycle.Phase, out _)) { }
             if (cycle.Phase != DayPhase.Service || progress.OpeningService)
                 pendingProgress = null;
         }
 
         private void ResumeService(DayProgress progress)
         {
-            bool restored = guests.RestoreProgress(progress.Roster) && kitchen.RestoreProgress(progress.Orders);
+            bool restored = guests.RestoreProgress(progress.Roster, progress.Clues) && kitchen.RestoreProgress(progress.Orders);
             settlement.RestoreResults(progress.Results);
             foreach (var entry in progress.Guestbook)
                 restored &= relationship.Guestbook.Restore(entry.GuestId, entry.VisitId, entry.GuestName, entry.Line, entry.RemainingSeconds);
             foreach (var visit in progress.Roster.Visits)
                 if (visit.Stage == ServiceVisitStage.Seated)
                     restored &= service.RestoreSeated(visit.VisitId, visit.Seat);
+            // 안내 중 방문은 앉은 방문의 좌석을 먼저 잡은 뒤 되살린다. 명단이 안내 단계로 되살린 방문만 대상이다(스키마 7 이하는 입구 대기).
+            foreach (var visit in progress.Roster.Visits)
+                if (guests.Roster.Find(visit.VisitId)?.Stage == ServiceVisitStage.Guided)
+                    restored &= service.RestoreGuided(visit.VisitId, visit.Seat);
             if (!restored)
                 Debug.LogError("[DOB] 수동 저장의 영업 진행을 모두 되살리지 못했습니다. 손님 후보·좌석 배치가 저장 때와 같은지 확인하세요.", this);
         }
@@ -473,11 +488,12 @@ namespace DOB.Manager
                     ShowDemoEnding();
                 return;
             }
+            // 완료 슬롯을 먼저 쓴다. 실패하면 자동 슬롯에 남은 마감에서 다시 확인할 수 있다.
+            if (AwaitingDemoEnding && !SaveDemoComplete()) return;
             if (!SaveSettlement() || !SaveClosingTasteNotes())
                 return;
             if (cycle.TryEndDemo(servedToday, Settings.DemoEndingServedGuests, out _))
             {
-                SaveDemoComplete();
                 ShowDemoEnding();
             }
             else
@@ -501,13 +517,31 @@ namespace DOB.Manager
 
         private static void GoToTitle() => BasementComposition.GoToTitle();
 
-        // 엔딩을 본 일차의 시작을 보관한다. 실패해도 엔딩은 보여 준다(정산은 이미 자동 저장됐다).
-        private void SaveDemoComplete()
+        // 정산 재시도나 같은 마감으로 이어하기를 해도 완료 슬롯을 중복 작성하지 않는다.
+        private bool SaveDemoComplete()
         {
-            try { SaveDayStart(FirstServiceSaveSlot.DemoComplete); }
+            try
+            {
+                if (!saves.TryLoad(FirstServiceSaveSlot.DemoComplete, out var prior) || prior.Day != Day || prior.DaySeed != daySeed)
+                    SaveDayStart(FirstServiceSaveSlot.DemoComplete);
+                return true;
+            }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                Debug.LogWarning("[DOB] 데모 완료 슬롯을 저장할 수 없습니다. " + e.Message, this);
+                Debug.LogWarning("[DOB] 데모 완료 슬롯을 저장할 수 없습니다. 방명록 확인으로 다시 시도합니다. " + e.Message, this);
+                return false;
+            }
+        }
+
+        private void SaveEndingCheckpoint()
+        {
+            // 마감 장부의 손님 이름·호감은 지금 확정한다. 정산 때도 같은 명부를 재사용한다.
+            relationship.SettleDay(guests.Roster.Visits, settlement.TodayResults, guests.TodaysGuests);
+            if (dayStart?.Slot == FirstServiceSaveSlot.Auto && dayStart.Progress?.Phase == DayPhase.Closing) return;
+            try { SaveDayStart(FirstServiceSaveSlot.Auto, CaptureProgress()); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[DOB] 엔딩 확인 전의 마감을 자동 저장할 수 없습니다. " + e.Message, this);
             }
         }
 
@@ -677,7 +711,8 @@ namespace DOB.Manager
             if (cycle.Phase == DayPhase.Service)
             {
                 kitchen.Tick(clock);
-                guests.Tick(clock);
+                // 본영업 응대 중에는 미뤄 둔 입장도 들이지 않는다(연습은 Greeting 사유를 켜지 않아 그대로).
+                guests.Tick(clock, admit: !pauses.IsOn(ServicePauseReason.Greeting));
             }
             kitchenManager.TickBurnerEffects(clock);
 
@@ -685,7 +720,9 @@ namespace DOB.Manager
             if (cycle.Phase == DayPhase.Service && cycle.TrySettle(AllVisitsEnded, out _))
             {
                 servedToday = guests.Roster.ServedGuestCount;
-                if (!IsTutorialDay && !replayingDemo)
+                if (AwaitingDemoEnding)
+                    SaveEndingCheckpoint();
+                else if (!IsTutorialDay && !replayingDemo)
                     SaveSettlement();
             }
 

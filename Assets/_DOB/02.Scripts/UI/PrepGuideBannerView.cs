@@ -21,6 +21,8 @@ namespace DOB.UI
         private Coroutine dropping;
         private Vector2? home;
 
+        public bool IsVisible => banner && banner.activeSelf;
+
         public void Show(string text)
         {
             bool changed = banner && (!banner.activeSelf || (label && label.text != text));

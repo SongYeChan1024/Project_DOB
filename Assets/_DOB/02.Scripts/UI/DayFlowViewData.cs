@@ -22,12 +22,15 @@ namespace DOB.UI
         public readonly int Day;
         public readonly int Gold;
         public readonly int GarlicStock;
+        /// <summary>새 게임 또는 0일차 연습을 마치고 처음 본영업 준비에 도착했을 때만 참.</summary>
+        public readonly bool IsFirstBusinessPreparation;
 
-        public PreparationData(int day, int gold, int garlicStock)
+        public PreparationData(int day, int gold, int garlicStock, bool isFirstBusinessPreparation = false)
         {
             Day = day;
             Gold = gold;
             GarlicStock = garlicStock;
+            IsFirstBusinessPreparation = isFirstBusinessPreparation;
         }
     }
 

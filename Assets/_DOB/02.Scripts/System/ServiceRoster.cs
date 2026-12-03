@@ -21,8 +21,9 @@
 //   AllEnded — 예정 방문이 모두 입장했고 모두 끝났을 때만 true.
 //   복원(수동 저장 불러오기) — GuestManager가 같은 시드로 저장된 입장 수만큼 AdmitRestored로 다시 등록한 뒤(입장 간격 난수도 같은 순서로 쓴다)
 //             Restore로 방문별 단계·대기·점수·종료와 입장 시계를 덮어쓴다. 종료 알림은 보내지 않는다.
-//             응대 중·안내 중이던 방문은 응대를 닫은 것과 같게 입구 대기로 되돌린다(💡 대화·동행은 저장하지 않는다).
-//             이때 앞 구간은 저장값을 잇고 뒤 구간은 버린다(💡 다시 「따라오세요」하면 0부터).
+//             응대 중이던 방문은 응대를 닫은 것과 같게 입구 대기로 되돌리고 앞 구간만 잇는다(💡 응대 화면은 저장하지 않는다).
+//             안내 중이던 방문은 안내 단계·「따라오세요」·뒤 구간을 그대로 잇는다(데모 검수 4번, 2026-12-03). 동행·좌석 이동은 FirstGuestService가 되살린다.
+//             「따라오세요」 기록이 없는 스키마 7 이하의 안내 중 방문은 예전처럼 입구 대기로 되돌린다.
 using System;
 using System.Collections.Generic;
 using DOB.Define;
@@ -171,10 +172,10 @@ namespace DOB.Systems
             {
                 var saved = progress.Visits[i];
                 var visit = visits[i];
-                visit.Stage = saved.Stage == ServiceVisitStage.Greeting || saved.Stage == ServiceVisitStage.Guided
-                    ? ServiceVisitStage.AtEntrance : saved.Stage;
+                // 스키마 7 이하의 안내 중 방문은 「따라오세요」 기록이 없어 예전처럼 입구 대기로 되돌린다.
+                bool interrupted = saved.Stage == ServiceVisitStage.Greeting || (saved.Stage == ServiceVisitStage.Guided && !saved.Followed);
+                visit.Stage = interrupted ? ServiceVisitStage.AtEntrance : saved.Stage;
                 visit.End = saved.End;
-                bool interrupted = saved.Stage == ServiceVisitStage.Greeting || saved.Stage == ServiceVisitStage.Guided;
                 visit.FrontWaitSeconds = saved.FrontWaitSeconds;
                 visit.BackWaitSeconds = interrupted ? 0f : saved.BackWaitSeconds;
                 visit.Followed = !interrupted && saved.Followed;

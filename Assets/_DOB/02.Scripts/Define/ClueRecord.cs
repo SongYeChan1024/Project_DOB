@@ -5,6 +5,7 @@
 // 의사코드:
 //   생성 — 손님 ID·종족·직업·층 이름·단서 구분 이름·표시 글자·위험·변화량·원인·찾은 곳·도감 대상을 받아 그대로 보관한다. 만든 뒤 바꾸지 않는다.
 //   검증은 저장(FirstServiceSaveData)이 한다: 손님 ID와 단서 구분 이름이 비면 유효하지 않은 저장이다.
+using System;
 using System.Runtime.Serialization;
 
 namespace DOB.Define
@@ -22,7 +23,8 @@ namespace DOB.Define
         /// <summary>찾은 때 손님의 목적지 이름(층 도감 이름, 예: 1층 슬라임 숲).</summary>
         [DataMember(Name = "floor")] public string Floor { get; private set; }
         /// <summary>손님 안에서 단서를 구분하는 이름. 같은 손님의 같은 key는 한 번만 보관한다.</summary>
-        [DataMember(Name = "key")] public string Key { get; private set; }
+        private string key;
+        [DataMember(Name = "key")] public string Key { get => key; private set => key = NormalizeKey(value); }
         /// <summary>태그에 보일 글자.</summary>
         [DataMember(Name = "tag")] public string Tag { get; private set; }
         /// <summary>위험 이름. 모르면 비어 있다.</summary>
@@ -35,6 +37,15 @@ namespace DOB.Define
         [DataMember(Name = "source")] public int Source { get; private set; }
         /// <summary>도감 기록 대상(UI ClueRecordTarget의 정수 값).</summary>
         [DataMember(Name = "recordTo")] public int RecordTo { get; private set; }
+
+        /// <summary>초상 단서는 원인마다 하나다. 예전 저장에서 설명까지 붙인 키도 같은 단서로 읽는다.</summary>
+        public static string NormalizeKey(string value)
+        {
+            const string channel = "/Observation/";
+            int split = value?.IndexOf('/') ?? -1;
+            return split > 0 && value.IndexOf(channel, split, StringComparison.Ordinal) == split
+                ? value.Substring(0, split + channel.Length - 1) : value;
+        }
 
         public ClueRecord(string guestId, string race, string job, string floor, string key, string tag, string risk, int delta,
             string cause, int source, int recordTo)

@@ -295,7 +295,7 @@ namespace DOB.UI
         private string BuildHint(bool settlement, bool allSeen)
         {
             if (settlement)
-                return "연습 영업 정산을 확인했나요? 결재란에 도장을 찍으면 1일차 본영업이 시작돼요.";
+                return "도장을 찍으면 연습이 끝나요. 내일은 직접 문을 열고 첫 손님을 맞아 보세요.";
             if (report.guests.Length == 0)
                 return "돌아온 손님이 없어요. ‘최종 정산’을 눌러 주세요.";
             var g = report.guests[Mathf.Clamp(index, 0, report.guests.Length - 1)];

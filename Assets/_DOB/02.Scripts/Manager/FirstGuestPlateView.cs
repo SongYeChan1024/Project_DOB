@@ -3,7 +3,7 @@
 // 가진 상태: 자리마다(든 접시 1 + 화구별 완성 접시) 만든 외형 루트와 그 요리 id, 요리 id → 접시 프리팹 표. 주문·접시 소유 상태는 주방이 소유한다.
 // 의사코드 (김언호 2026-11-29, 이슈 #64 6번):
 //   매 프레임 자리마다 보일 요리 id를 정한다. 든 접시 자리 = 들고 있는 접시의 요리(없으면 숨김), 화구 i 자리 = 그 화구가 완성이면
-//   그 요리(아니면 숨김). 요리 id가 바뀐 자리만 외형을 새로 만든다: 표에 프리팹이 있으면 그 프리팹, 없으면 기본 도형(접시 + 빵 모양).
+//   그 요리(아니면 숨김). 요리 id가 바뀐 자리만 외형을 새로 만든다: 표에 프리팹이 있으면 그 프리팹, 없으면 기본 도형(접시 + 빵 모양, partMaterial URP 재질에 색만 입힘 — 0.5.2 빌드 분홍 접시).
 //   든 접시는 플레이어의 접시 기준점(carryAnchor) 아래, 완성 접시는 주방이 알려 주는 자리(픽업대 PlatePoint, 없으면 화구) 아래에 붙인다.
 //   식당이 내려가 자리와 함께 외형이 사라지면 다음에 다시 만든다. 애니메이터 Carrying = 들고 있음(파라미터가 없으면 건너뜀).
 using System;
@@ -32,6 +32,9 @@ namespace DOB.Manager
 
         /// <summary>요리 id → 접시 프리팹. 없는 요리는 기본 도형으로 보인다.</summary>
         [SerializeField] private DishVisual[] dishes = Array.Empty<DishVisual>();
+
+        /// <summary>프리팹이 없는 요리의 기본 도형(접시 + 빵 모양)에 쓸 URP 재질. 색은 도형마다 따로 입힌다.</summary>
+        [SerializeField] private Material partMaterial;
 
         // 아트 프리팹이 없는 요리의 임시 외형 크기·색이다. 판정·경제와 무관한 표시용 값이다.
         private static readonly Vector3 PlateScale = new Vector3(0.36f, 0.015f, 0.36f);
@@ -131,8 +134,8 @@ namespace DOB.Manager
                 Instantiate(prefab, root.transform, false);
                 return root;
             }
-            CreatePart(PrimitiveType.Cylinder, "Plate", root.transform, Vector3.zero, PlateScale, PlateColor);
-            CreatePart(PrimitiveType.Sphere, "Bread", root.transform, BreadOffset, BreadScale, BreadColor);
+            CreatePart(PrimitiveType.Cylinder, "Plate", root.transform, Vector3.zero, PlateScale, PlateColor, partMaterial);
+            CreatePart(PrimitiveType.Sphere, "Bread", root.transform, BreadOffset, BreadScale, BreadColor, partMaterial);
             return root;
         }
 
@@ -144,7 +147,7 @@ namespace DOB.Manager
             return null;
         }
 
-        private static void CreatePart(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 localScale, Color color)
+        private static void CreatePart(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 localScale, Color color, Material material)
         {
             var part = GameObject.CreatePrimitive(type);
             part.name = name;
@@ -162,8 +165,10 @@ namespace DOB.Manager
             part.transform.localRotation = Quaternion.identity;
             part.transform.localScale = localScale;
 
-            // 공유 기본 머티리얼을 복제하지 않고 렌더러별 색만 지정한다.
+            // 공유 머티리얼을 복제하지 않고 렌더러별 색만 지정한다.
+            // CreatePrimitive의 기본 재질은 빌드(URP)에서 셰이더가 빠져 분홍으로 보이므로 연결된 URP 재질로 바꾼다.
             var renderer = part.GetComponent<Renderer>();
+            if (material) renderer.sharedMaterial = material;
             var block = new MaterialPropertyBlock();
             block.SetColor(BaseColorId, color);
             block.SetColor(ColorId, color);

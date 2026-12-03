@@ -3,7 +3,7 @@
 // 호출자 : GameManager (Begin, TrySettle, TryEndDemo), DayFlowPresenter (TryComplete)
 // 상태   : 현재 일차, 현재 단계, 이번 일차 정산 여부
 // 의사코드:
-//   Begin(일차)   — 본영업 1일차는 영업부터, 2일차부터는 아침보고부터 시작한다. 정산 여부를 초기화한다.
+//   Begin(일차)   — 1일차는 준비, 2일차부터는 아침보고로 시작한다. 이미 개점한 첫날을 복원할 때는 영업부터 연다.
 //   TryComplete(단계) — 요청한 단계가 지금 단계일 때만 아침보고→준비, 준비→영업으로 넘긴다. 중복·다른 단계는 거절.
 //   TrySettle(모든 방문 종료) — 영업 단계에서 오늘 손님의 모든 방문(방명록 완성·돌려보냄·떠남)이 끝나면
 //                마감으로 넘기고 정산을 한 번만 확정한다.
@@ -30,14 +30,17 @@ namespace DOB.Systems
         /// <summary>Begin 이후 단계가 바뀔 때마다 새 단계를 알린다.</summary>
         public event Action<DayPhase> PhaseChanged;
 
-        /// <summary>일차를 시작한다. 1일차는 영업, 그 뒤는 아침보고부터.</summary>
-        public void Begin(int day)
+        /// <summary>첫날은 준비, 이후는 아침보고부터 시작한다. 이미 개점한 첫날 저장이나 첫날 엔딩 다시 하기는 곧바로 영업을 연다.</summary>
+        public void Begin(int day, bool firstDayAlreadyOpen = false)
         {
             if (day < 1)
                 throw new ArgumentOutOfRangeException(nameof(day));
             Day = day;
             IsSettled = false;
-            Enter(day == 1 ? DayPhase.Service : DayPhase.MorningReport);
+            if (day == 1)
+                Enter(firstDayAlreadyOpen ? DayPhase.Service : DayPhase.Preparation);
+            else
+                Enter(DayPhase.MorningReport);
         }
 
         /// <summary>본영업의 일차 검증을 유지하면서 연습만 0일차 영업부터 연다.</summary>

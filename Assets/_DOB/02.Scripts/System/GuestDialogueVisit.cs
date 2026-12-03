@@ -38,7 +38,12 @@ namespace DOB.Systems
             Delta = cause.delta;
             Channel = channel;
             Text = text;
-            Key = channel == DialogueClueChannel.Remembered ? null : cause.causeId + "/" + channel + "/" + text;
+            Key = channel switch
+            {
+                DialogueClueChannel.Remembered => null,
+                DialogueClueChannel.Observation => cause.causeId + "/" + channel,
+                _ => cause.causeId + "/" + channel + "/" + text
+            };
             switch (Condition)
             {
                 case DialogueCondition.Floor:
@@ -71,6 +76,8 @@ namespace DOB.Systems
         public int AffinityBefore { get; }
         public string Line { get; }
         public IReadOnlyList<GuestVisitClue> Clues { get; }
+        private readonly List<string> discoveredKeys = new List<string>();
+        public IReadOnlyList<string> DiscoveredKeys => discoveredKeys;
         /// <summary>이번 방문에 적용되는 확인된 원인. 발견 순서로 원인마다 한 건만 담는다.</summary>
         public IReadOnlyList<GuestVisitClue> KnownCauses { get; }
 
@@ -107,7 +114,7 @@ namespace DOB.Systems
         }
 
         public int ActualRisk(string axis) => actualRisk.TryGetValue(axis, out int n) ? Math.Max(0, n) : 0;
-        public bool IsDiscovered(string key) => foundKeys.Contains(key);
+        public bool IsDiscovered(string key) => foundKeys.Contains(ClueRecord.NormalizeKey(key));
         public string TasteLine(bool hasGarlic) => hasGarlic ? breadLines.garlicTaste : breadLines.plainTaste;
 
         public string DepartureLine(int shortfall)
@@ -124,8 +131,10 @@ namespace DOB.Systems
         /// <summary>새 표현·관찰이면 true. 같은 원인을 다른 표현으로 찾아도 위험 증감은 한 번뿐이다.</summary>
         public bool Discover(string key)
         {
+            key = ClueRecord.NormalizeKey(key);
             if (key == null || !cluesByKey.TryGetValue(key, out var clue) || !foundKeys.Add(key))
                 return false;
+            discoveredKeys.Add(key);
             ApplyCause(clue);
             return true;
         }

@@ -3,7 +3,7 @@
 // 역할   : 개량 그림 · 이름 · 효과 · 단계 점 · [개량 N금] 버튼을 보여 주고, 버튼 누름을 알린다.
 //          살 수 있는지는 데이터(canBuy)를 그대로 따른다. 다 올렸으면 '완료'.
 //          자리 소품 카드도 같은 카드를 쓴다: 버튼 동사(놓기) · 다 샀을 때 글자(놓음) · 못 사는 이유(좌석을 늘리면 열려요)를 데이터로 바꾼다
-//          방금 개량됐으면 뒤집히며 「완료」 도장 + 새 단계 점이 톡 (PlayUpgraded)
+//          방금 개량됐으면 뒤집히며 다 샀을 때 글자(「완료」 · 소품 「놓음」) 도장 + 새 단계 점이 톡 (PlayUpgraded)
 // 호출자 : UpgradeView (Bind, PlayUpgraded)
 // 상태   : 없음
 // =====================================================================
@@ -34,6 +34,8 @@ namespace DOB.UI
         public event Action Clicked;
 
         private string defaultLack;
+        /// <summary>다 샀을 때 버튼 · 도장 글자 (개량 「완료」, 자리 소품 「놓음」).</summary>
+        private string doneLabel = "완료";
 
         private void Awake()
         {
@@ -56,7 +58,8 @@ namespace DOB.UI
             }
 
             bool maxed = upgrade.level >= upgrade.maxLevel;
-            buyLabel.text = maxed ? upgrade.doneLabel ?? "완료" : $"{upgrade.verb ?? "개량"} · 금화 {upgrade.price}개";
+            doneLabel = upgrade.doneLabel ?? "완료";
+            buyLabel.text = maxed ? doneLabel :$"{upgrade.verb ?? "개량"} · 금화 {upgrade.price}개";
             buyButton.interactable = !maxed && upgrade.canBuy;
             lackText.text = upgrade.lockReason ?? defaultLack ?? lackText.text;
             lackText.gameObject.SetActive(!maxed && !upgrade.canBuy);
@@ -84,7 +87,7 @@ namespace DOB.UI
             card.localScale = home;
 
             var stamp = Instantiate(nameText, transform);
-            stamp.text = "완료";
+            stamp.text = doneLabel;
             stamp.color = new Color32(179, 64, 46, 255);
             stamp.fontSize = nameText.fontSize * 1.6f;
             stamp.raycastTarget = false;

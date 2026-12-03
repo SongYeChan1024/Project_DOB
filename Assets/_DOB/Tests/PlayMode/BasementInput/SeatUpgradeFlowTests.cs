@@ -130,6 +130,45 @@ namespace DOB.Tests
             Assert.That(guests.TodaysGuests.Count, Is.EqualTo(guests.ExpectedGuests), "영업을 열면 미리 센 인원만큼 명단");
         }
 
+        // 데모 검수 2·3 (2026-12-03): 금화가 넉넉해도 화덕 · 양념 선반은 금화 부족이 아니라 데모 잠금 안내를 보이고,
+        // 자리 소품 여섯 장은 식당 소품과 같은 그림(T_UI_Prop{id})을 제작용 점선 · 「소품 그림」 문구 없이 보인다.
+        [UnityTest]
+        public IEnumerator TheShopShowsDemoLocksAndRealPropPicturesWithoutPlaceholders()
+        {
+            new FirstServiceSaveStore(directory).SavePreparation(FirstServiceSaveSlot.Auto, 2, 600, Garlic(1));
+            yield return ContinueToPreparation(2);
+            yield return ConfirmMorningReport();
+            var shop = Object.FindObjectsByType<PrepScreensView>(FindObjectsInactive.Include).Single(v => v.Has(PrepScreen.SeatProps));
+            Transform Card(string panel, int card) => shop.transform.Find($"Content/Shop/{panel}/Card_{card}");
+            TMPro.TMP_Text Lack(string panel, int card) => Card(panel, card).Find("Lack").GetComponent<TMPro.TMP_Text>();
+            bool CanBuy(string panel, int card) => Card(panel, card).Find("BuyButton").GetComponent<UnityEngine.UI.Button>().interactable;
+
+            Assert.That(UIManager.OpenPrepScreen(PrepScreen.Upgrade), Is.True);
+            Assert.That(Enumerable.Range(1, 4).Select(i => CanBuy("Upgrade", i)), Is.EqualTo(new[] { true, true, false, false }), "화구 · 좌석만 살 수 있다");
+            Assert.That(Enumerable.Range(1, 2).Select(i => Lack("Upgrade", i).gameObject.activeSelf), Is.All.False, "살 수 있는 카드에는 안내가 없다");
+            foreach (int i in new[] { 3, 4 })
+                Assert.That((Lack("Upgrade", i).gameObject.activeSelf, Lack("Upgrade", i).text), Is.EqualTo((true, PrepScreenPresenter.DemoLocked)), $"개량 카드 {i}");
+
+            shop.transform.Find("Content/Shop/SeatPropsTab").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            var props = SeatUpgradeRules.Load().Props.OrderBy(p => p.seat).ToArray();
+            Assert.That(props.Length, Is.EqualTo(6));
+            for (int i = 1; i <= props.Length; i++)
+            {
+                var picture = Card("SeatProps", i).Find("Picture").GetComponent<UnityEngine.UI.Image>();
+                Assert.That((picture.enabled, picture.sprite ? picture.sprite.name : null), Is.EqualTo((true, "T_UI_Prop" + props[i - 1].id)), $"소품 카드 {i} 그림");
+                Assert.That(Card("SeatProps", i).GetComponentsInChildren<TMPro.TMP_Text>().Select(t => t.text), Has.No.Member("소품 그림"), $"소품 카드 {i} 제작용 문구");
+                Assert.That(Card("SeatProps", i).Find("PictureFrame").gameObject.activeSelf, Is.False, $"소품 카드 {i} 점선");
+            }
+            Assert.That(Enumerable.Range(1, 6).Select(i => CanBuy("SeatProps", i)), Is.EqualTo(new[] { true, true, true, false, false, false }), "가진 3석의 소품만 살 수 있다");
+            Assert.That(Lack("SeatProps", 4).text, Is.EqualTo("좌석을 늘리면 열려요"));
+            Card("SeatProps", 1).Find("BuyButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.That((Card("SeatProps", 1).Find("BuyButton/Label").GetComponent<TMPro.TMP_Text>().text, CanBuy("SeatProps", 1), Lack("SeatProps", 1).gameObject.activeSelf),
+                Is.EqualTo(("놓음", false, false)), "산 소품 카드");
+            Assert.That(Card("SeatProps", 1).Find("Picture").GetComponent<UnityEngine.UI.Image>().sprite.name, Is.EqualTo("T_UI_PropCurtain"), "산 뒤에도 그림 유지");
+            Assert.That(PropsShown(1), Is.EqualTo(new[] { "Curtain" }), "카드 그림과 같은 소품이 식당 1번 자리에 놓인다");
+            UIManager.ClosePrepScreen();
+        }
+
         // 연속 두 번 요청은 한 번만, 영업 중에는 시장 닫힘, 저장하지 않고 일차 시작 저장을 불러오면 구매 전 상태다.
         [UnityTest]
         public IEnumerator ARepeatedSeatRequestBuysOnceAndTheDayStartSaveIsBeforeThePurchase()
