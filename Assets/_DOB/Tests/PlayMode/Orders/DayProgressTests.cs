@@ -71,7 +71,8 @@ namespace DOB.Tests
         }
 
         [Test]
-        public void AVisitSavedWhileGuidedResumesItsFrontSegmentAtTheEntrance()
+        // 데모 검수 4번(2026-12-03): 「따라오세요」 뒤 착석 전에 저장하면 안내 단계와 두 구간을 그대로 잇는다. 응대 중 저장은 입구 대기로 돌아간다.
+        public void AVisitSavedWhileGuidedStaysGuidedWithBothSegments()
         {
             var played = Open(7);
             played.Admit("v1", "g1");
@@ -85,7 +86,41 @@ namespace DOB.Tests
             Assert.That(restored.AdmitRestored("v1", "g1") && restored.Restore(saved), Is.True);
             var visit = restored.Find("v1");
             Assert.That((visit.Stage, visit.Followed, visit.FrontWaitSeconds, visit.BackWaitSeconds),
-                Is.EqualTo((ServiceVisitStage.AtEntrance, false, 18f, 0f)), "안내 중이던 방문은 뒤 구간을 버리고 앞 구간을 잇는다");
+                Is.EqualTo((ServiceVisitStage.Guided, true, 18f, 4f)), "안내 중이던 방문은 안내 단계·뒤 구간을 잇는다");
+            Assert.That(restored.TrySeat("v1"), Is.True, "불러온 뒤 자리에 앉힐 수 있다");
+            restored.Tick(3f);
+            Assert.That(restored.Find("v1").BackWaitSeconds, Is.EqualTo(7f), "뒤 구간이 이어서 흐른다");
+        }
+
+        // 스키마 7 이하 파일의 안내 중 방문은 「따라오세요」 기록이 없어 지금까지처럼 입구 대기로 돌아가고 대기 하나를 앞 구간으로 잇는다.
+        [Test]
+        public void AnOlderGuidedVisitWithoutTheFollowFlagStillReturnsToTheEntrance()
+        {
+            const string json = "{\"visitId\":\"v1\",\"guestId\":\"g1\",\"stage\":2,\"end\":0,\"waitSeconds\":11,\"seat\":-1}";
+            VisitProgress legacy;
+            using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
+                legacy = (VisitProgress)new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(VisitProgress)).ReadObject(stream);
+            Assert.That((legacy.Stage, legacy.Followed), Is.EqualTo((ServiceVisitStage.Guided, false)));
+
+            var restored = Open(7);
+            Assert.That(restored.AdmitRestored("v1", "g1") && restored.Restore(new RosterProgress(5f, false, new[] { legacy })), Is.True);
+            var visit = restored.Find("v1");
+            Assert.That((visit.Stage, visit.Followed, visit.FrontWaitSeconds, visit.BackWaitSeconds),
+                Is.EqualTo((ServiceVisitStage.AtEntrance, false, 11f, 0f)));
+        }
+
+        [Test]
+        public void AVisitSavedWhileGreetingReturnsToTheEntranceAndKeepsItsFrontSegment()
+        {
+            var played = Open(7);
+            played.Admit("v1", "g1");
+            played.Tick(9f);
+            played.TryBeginGreeting("v1");
+            var restored = Open(7);
+            Assert.That(restored.AdmitRestored("v1", "g1") && restored.Restore(Snapshot(played)), Is.True);
+            var visit = restored.Find("v1");
+            Assert.That((visit.Stage, visit.Followed, visit.FrontWaitSeconds, visit.BackWaitSeconds),
+                Is.EqualTo((ServiceVisitStage.AtEntrance, false, 9f, 0f)));
         }
 
                 [Test]

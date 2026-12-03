@@ -32,7 +32,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "체력"
     delta: 1
-    line: "돌아오는 [[길도 멀고]]."
+    line: "돌아오는 [[길도 멀고]] 오르막이라 중간에 꼭 쉬어 가."
     alternateLines:
     - "숲을 나와서도 [[한참을 더 걸어야]] 해."
     observation: ""
@@ -44,7 +44,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "독"
     delta: 2
-    line: "[[홀씨가 자욱]]해서 손수건을 두 겹 챙겼어."
+    line: "동굴에 [[홀씨가 자욱]]해. 조금만 들이마셔도 목이 따가워."
     alternateLines: []
     observation: ""
     news: ""
@@ -55,7 +55,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "어둠"
     delta: 1
-    line: "안에선 [[손끝도 안 보이더라]]."
+    line: "동굴에선 등잔을 끄자마자 [[손끝도 안 보이더라]]."
     alternateLines: []
     observation: ""
     news: ""
@@ -66,7 +66,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "함정"
     delta: 1
-    line: "[[들썩이는 바닥돌]]을 잘 봐야 해."
+    line: "[[들썩이는 바닥돌]]을 밟았더니 벽에서 화살이 날아왔어."
     alternateLines: []
     observation: ""
     news: ""
@@ -77,7 +77,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "열"
     delta: 3
-    line: "신발 너머로 [[발바닥이 익는]] 것 같아."
+    line: "균열을 건널 땐 두꺼운 신을 신어도 [[발바닥이 익는]] 것 같아."
     alternateLines: []
     observation: ""
     news: ""
@@ -99,7 +99,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "함정"
     delta: 1
-    line: "판석 밑에서 [[딸깍 소리]]가 나더라."
+    line: "판석 밑에서 [[딸깍 소리]]가 나길래 발을 뺐더니 쇠살이 솟더라."
     alternateLines: []
     observation: ""
     news: ""
@@ -132,7 +132,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "체력"
     delta: 1
-    line: "끝 회랑까지 가면 [[다리가 풀려]]."
+    line: "회랑이 어찌나 긴지 맨 끝까지 가면 [[다리가 풀려]]."
     alternateLines: []
     observation: ""
     news: ""
@@ -154,7 +154,7 @@ MonoBehaviour:
     qualifier: ""
     axis: "독"
     delta: 1
-    line: "벽에서 샌 물에 닿으니 [[살갗이 쓰라렸어]]."
+    line: "벽에서 샌 물 한 방울이 손등에 튀었는데 한참 [[살갗이 쓰라렸어]]."
     alternateLines: []
     observation: ""
     news: ""
@@ -187,10 +187,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "독"
     delta: 1
-    line: "오늘은 [[안개가 혀끝을 아리게]] 한대."
+    line: "오늘은 길목에 깔린 [[안개가 혀끝을 아리게]] 한대."
     alternateLines: []
     observation: ""
-    news: "오늘은 안개가 혀끝을 아리게 한대."
+    news: "오늘은 길목에 깔린 안개가 혀끝을 아리게 한대."
   - causeId: event.heat
     condition: 1
     firstDay: 2
@@ -242,10 +242,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "함정"
     delta: 1
-    line: "오늘은 길 위에 [[새 올가미]]가 보인대."
+    line: "오늘은 발목 높이로 친 [[새 올가미]]가 길에 여럿 보인대."
     alternateLines: []
     observation: ""
-    news: "오늘은 길 위에 새 올가미가 보인대."
+    news: "오늘은 발목 높이로 친 새 올가미가 길에 여럿 보인대."
   - causeId: race.elf.heat
     condition: 2
     firstDay: 1
@@ -253,9 +253,10 @@ MonoBehaviour:
     qualifier: "엘프"
     axis: "열"
     delta: 1
-    line: "잠깐만 걸어도 [[귓가가 뜨거워져]]."
+    line: "난 볕만 들어도 [[귓가가 뜨거워져]]. 그늘에서 좀 쉬다 갈래."
     alternateLines: []
-    observation: "긴 귀 · 더위에 약한 숲 태생"
+    observation: "긴 귀가 화덕 열기에 금세 빨개진다."
+    tagName: "더위 타는 긴 귀"
     news: ""
   - causeId: race.beastfolk.poison
     condition: 2
@@ -264,9 +265,10 @@ MonoBehaviour:
     qualifier: "수인"
     axis: "독"
     delta: 1
-    line: "오늘 길에선 [[톡 쏘는 냄새]]가 오래 남더라."
+    line: "내 코는 워낙 예민해서, [[톡 쏘는 냄새]]가 살짝만 나도 콧속이 따가워."
     alternateLines: []
-    observation: "짐승 귀와 꼬리 · 냄새에 코를 감싼다"
+    observation: "옅은 독안개만 스쳐도 코끝이 따가워 코를 감싼다."
+    tagName: "예민한 코"
     news: ""
   - causeId: race.dwarf.trap
     condition: 2
@@ -275,9 +277,10 @@ MonoBehaviour:
     qualifier: "드워프"
     axis: "함정"
     delta: 1
-    line: "내가 지나면 [[바닥돌이 덜컥]]하곤 해."
+    line: "살금살금 걷는데도 내 발밑에선 [[바닥돌이 덜컥]] 내려앉아."
     alternateLines: []
-    observation: "작은 키와 수염 · 묵직한 발걸음"
+    observation: "발을 디디자 덫의 발판이 깊숙이 눌린다."
+    tagName: "묵직한 발걸음"
     news: ""
   - causeId: race.halfling.stamina
     condition: 2
@@ -286,9 +289,10 @@ MonoBehaviour:
     qualifier: "하플링"
     axis: "체력"
     delta: 1
-    line: "다들 한 걸음 갈 때 난 [[두 걸음씩]] 가야 해."
+    line: "다들 한 걸음 갈 때 난 [[두 걸음씩]] 걸어. 돌아올 땐 꼭 쉬어 가."
     alternateLines: []
-    observation: "아이 같은 키 · 짧은 다리로 의자에 오른다"
+    observation: "옆 사람 한 걸음을 잰걸음 두 번으로 따라간다."
+    tagName: "짧은 보폭"
     news: ""
   - causeId: job.warrior.stamina
     condition: 3
@@ -299,7 +303,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "큰 방패 · 힘 있게 고쳐 멘다"
+    observation: "큰 방패를 메고 계단을 올라도 숨이 고르다."
+    tagName: "단련된 지구력"
     news: ""
   - causeId: job.mage.heat
     condition: 3
@@ -310,7 +315,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "지팡이 · 끝이 그을린 소매"
+    observation: "지팡이를 젓자 뜨거운 기운이 양옆으로 흩어진다."
+    tagName: "열기를 막는 주문"
     news: ""
   - causeId: job.rogue.trap
     condition: 3
@@ -321,7 +327,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "얇은 공구로 바닥 장치를 살핀다"
+    observation: "가는 공구 끝으로 덫의 걸쇠를 풀어낸다."
+    tagName: "덫 푸는 손"
     news: ""
   - causeId: job.priest.poison
     condition: 3
@@ -332,7 +339,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "목에 건 성표 · 작은 향로"
+    observation: "성표를 쥐고 기도하자 잔에 밴 독기가 걷힌다."
+    tagName: "정화의 가호"
     news: ""
   - causeId: job.miner.dark
     condition: 3
@@ -343,7 +351,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "곡괭이 · 불 꺼진 갱도에서도 길을 찾는다"
+    observation: "곡괭이를 짚고 어두운 갱도에서도 길을 찾는다."
+    tagName: "어둠에 익은 눈"
     news: ""
   - causeId: job.archer.cold
     condition: 3
@@ -354,7 +363,8 @@ MonoBehaviour:
     delta: -1
     line: ""
     alternateLines: []
-    observation: "활과 화살통 · 찬바람에도 손이 떨리지 않는다"
+    observation: "찬바람에도 시위를 당기는 손끝이 흔들리지 않는다."
+    tagName: "추위에 단련된 손"
     news: ""
   - causeId: condition.tired.stamina
     condition: 4
@@ -363,9 +373,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "체력"
     delta: 1
-    line: "여기 올라오는 데도 [[숨이 찼어]]."
+    line: "겨우 계단 하나 올랐는데도 [[숨이 찼어]]. 오늘은 좀 쉬엄쉬엄 가야겠다."
     alternateLines: []
-    observation: "처진 어깨 · 숨을 고르며 땀을 닦는다"
+    observation: "눈꺼풀이 처졌다. 몇 걸음에도 숨을 고른다."
+    tagName: "가쁜 숨"
     news: ""
   - causeId: weakness.poison
     condition: 5
@@ -374,9 +385,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "독"
     delta: 1
-    line: "요즘 [[목이 칼칼]]해."
+    line: "아직 [[목이 칼칼]]해. 매캐한 걸 조금만 들이마셔도 기침이 안 멎어."
     alternateLines: []
-    observation: "기침·창백한 얼굴"
+    observation: "낯빛이 창백하다. 매캐한 냄새에 기침이 터진다."
+    tagName: "잦은 잔기침"
     news: ""
   - causeId: weakness.heat
     condition: 5
@@ -385,9 +397,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "열"
     delta: 1
-    line: "아직 [[덴 자리]]가 화끈거려."
+    line: "불 가까이 가니까 [[덴 자리]]가 다시 후끈거리네. 조금 떨어져 앉을래."
     alternateLines: []
-    observation: "화상 자국"
+    observation: "뺨이 벌겋다. 화덕 바람을 피해 고개를 돌린다."
+    tagName: "가시지 않은 열기"
     news: ""
   - causeId: weakness.cold
     condition: 5
@@ -396,9 +409,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "냉기"
     delta: 1
-    line: "나는 원래 [[추위]]를 많이 타."
+    line: "목도리를 둘러도 [[추위]]가 가시질 않아. 손이 자꾸 떨려."
     alternateLines: []
-    observation: "떨림·목도리"
+    observation: "목도리를 여며도 턱이 작게 떨린다."
+    tagName: "가시지 않는 오한"
     news: ""
   - causeId: weakness.dark
     condition: 5
@@ -407,9 +421,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "어둠"
     delta: 1
-    line: "[[어두운 데]]선 앞이 잘 안 보여."
+    line: "눈이 침침해서 [[어두운 데]] 들어가면 계단 끝이 흐릿해."
     alternateLines: []
-    observation: "찡그린 눈"
+    observation: "그늘에 놓인 잔을 보려고 눈을 가늘게 뜬다."
+    tagName: "침침한 눈"
     news: ""
   - causeId: weakness.trap
     condition: 5
@@ -418,9 +433,10 @@ MonoBehaviour:
     qualifier: ""
     axis: "함정"
     delta: 1
-    line: "다리를 좀 [[삐었는데]] 발밑을 조심해야겠지."
+    line: "발목을 [[삐었는데]] 덫이라도 밟으면 얼른 발을 못 빼겠어."
     alternateLines: []
-    observation: "절뚝거림"
+    observation: "한쪽 다리를 전다. 덫을 밟아도 발을 얼른 빼기 어렵겠다."
+    tagName: "접질린 발목"
     news: ""
   secondClueAffinity: 21
   calmLine: "별일 없을 거야"

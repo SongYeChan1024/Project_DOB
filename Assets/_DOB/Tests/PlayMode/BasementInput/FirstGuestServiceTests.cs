@@ -377,10 +377,29 @@ namespace DOB.Tests
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(DemoPath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return Until(() => SceneManager.GetSceneByName(BasementComposition.UiScene).isLoaded
-                && SceneManager.GetSceneByName(BasementComposition.RestaurantScene).isLoaded && !SceneManager.GetSceneByName("Loading").isLoaded
-                && UnityEngine.Object.FindAnyObjectByType<FirstGuestService>() is FirstGuestService service
-                && service.isActiveAndEnabled && !string.IsNullOrEmpty(service.VisitId), "Basement 월드와 UI 조합 로드");
+                && SceneManager.GetSceneByName(BasementComposition.RestaurantScene).isLoaded && !SceneManager.GetSceneByName("Loading").isLoaded,
+                "Basement 월드와 UI 조합 로드");
+            yield return OpenDoorForService();
+            yield return Until(() => UnityEngine.Object.FindAnyObjectByType<FirstGuestService>() is FirstGuestService service
+                && service.isActiveAndEnabled && !string.IsNullOrEmpty(service.VisitId), "개점 후 첫 방문");
             yield return null;
+        }
+
+        // 1일차는 준비부터 연다(첫 본영업 준비). 손님을 기다리기 전에 입구 문패 [문 열기]로 영업을 시작한다.
+        // 이미 영업 중이면 그대로 둔다.
+        private static IEnumerator OpenDoorForService()
+        {
+            yield return Until(() => BasementComposition.Current && BasementComposition.Current.Game && BasementComposition.Current.Game.IsReady, "하루 진행 준비");
+            var game = BasementComposition.Current.Game;
+            if (game.Phase == DOB.Define.DayPhase.Service) yield break;
+            yield return Until(() => game.Phase == DOB.Define.DayPhase.Preparation, "1일차 준비 단계");
+            yield return Until(() => UIManager.OpenPrepScreen(DOB.UI.PrepScreen.DoorSign), "입구 문패 화면 열기");
+            Button open = null;
+            yield return Until(() => (open = UnityEngine.Object.FindObjectsByType<Button>()
+                .FirstOrDefault(b => b.name == "OpenButton" && b.isActiveAndEnabled && b.IsInteractable())) != null, "문 열기 버튼");
+            open.onClick.Invoke();
+            // 팻말이 뒤집힌 뒤에 [문 열기]를 알린다 (DoorSignView 연출).
+            yield return Until(() => game.Phase == DOB.Define.DayPhase.Service, "문 열기로 영업 시작");
         }
 
         [UnityTest]

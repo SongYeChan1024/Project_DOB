@@ -27,6 +27,10 @@ namespace DOB.Systems
     [DataContract]
     public sealed class VisitProgress
     {
+        // 같은 손님이 전날에도 본 단서를 오늘 다시 눌렀는지는 장기 수첩만으로 복원할 수 없다.
+        [DataMember(Name = "discoveredKeys", EmitDefaultValue = false)] private string[] discoveredKeys;
+        /// <summary>이번 방문에서 찾은 순서. null이면 이 칸이 없던 저장이므로 그날 수첩 기록을 사용한다.</summary>
+        public IReadOnlyList<string> DiscoveredKeys => discoveredKeys;
         [DataMember(Name = "visitId")] public string VisitId { get; private set; }
         [DataMember(Name = "guestId")] public string GuestId { get; private set; }
         // Mono JSON 직렬화기에서 enum 표현이 달라지지 않도록 숫자로 저장한다.
@@ -58,8 +62,10 @@ namespace DOB.Systems
         public float BackWaitSeconds => backWaitSeconds ?? (LegacyFollowed ? legacyWaitSeconds : 0f);
 
         public VisitProgress(string visitId, string guestId, ServiceVisitStage stage, ServiceVisitEnd end,
-            float frontWaitSeconds, float backWaitSeconds, bool followed, int? waitScore, int? tasteScore, int seat, bool ateDisliked = false)
+            float frontWaitSeconds, float backWaitSeconds, bool followed, int? waitScore, int? tasteScore, int seat, bool ateDisliked = false,
+            IEnumerable<string> discoveredKeys = null)
         {
+            this.discoveredKeys = discoveredKeys == null ? null : new List<string>(discoveredKeys).ToArray();
             disliked = ateDisliked;
             VisitId = visitId;
             GuestId = guestId;
@@ -244,7 +250,7 @@ namespace DOB.Systems
         /// <summary>진행 상태끼리 맞는지. 손상된 저장이 명단·주문·재고에 들어가지 않게 읽을 때와 쓸 때 같은 기준으로 검사한다.</summary>
         public bool Validate()
         {
-            if (Phase != DayPhase.MorningReport && Phase != DayPhase.Preparation && Phase != DayPhase.Service)
+            if (Phase is not (DayPhase.MorningReport or DayPhase.Preparation or DayPhase.Service or DayPhase.Closing))
                 return false;
             if (Gold < 0 || garlic < 0 || burners < 1 || hearth < 0 || spiceSlots < 1 || Income < 0 || Spent < 0 || !FirstServiceSaveData.SpicesAreValid(Spices) || !FirstServiceSaveData.CluesAreValid(Clues))
                 return false;
@@ -254,16 +260,17 @@ namespace DOB.Systems
                     return false;
             if (OpeningService && Phase != DayPhase.Service)
                 return false;
-            if (Phase != DayPhase.Service || OpeningService)
+            if (Phase is DayPhase.MorningReport or DayPhase.Preparation || OpeningService)
                 return Roster == null && Orders.Count == 0 && Guestbook.Count == 0 && Results.Count == 0;
-            if (Roster == null || Roster.NextArrivalSeconds < 0f)
+            if (Roster == null || Roster.NextArrivalSeconds < 0f || Phase == DayPhase.Closing && Roster.Visits.Count == 0)
                 return false;
 
             var visitIds = new HashSet<string>();
             foreach (var visit in Roster.Visits)
                 if (visit == null || string.IsNullOrEmpty(visit.VisitId) || string.IsNullOrEmpty(visit.GuestId) || !visitIds.Add(visit.VisitId)
                     || visit.FrontWaitSeconds < 0f || visit.BackWaitSeconds < 0f || !Enum.IsDefined(typeof(ServiceVisitStage), visit.Stage)
-                    || !Enum.IsDefined(typeof(ServiceVisitEnd), visit.End) || (visit.Stage == ServiceVisitStage.Ended) != (visit.End != ServiceVisitEnd.None))
+                    || !Enum.IsDefined(typeof(ServiceVisitEnd), visit.End) || (visit.Stage == ServiceVisitStage.Ended) != (visit.End != ServiceVisitEnd.None)
+                    || Phase == DayPhase.Closing && visit.Stage != ServiceVisitStage.Ended)
                     return false;
             var orderIds = new HashSet<string>();
             foreach (var order in Orders)

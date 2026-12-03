@@ -66,6 +66,7 @@
 //   💡 데이터 계약은 홍준우·김언호 확인 전이다. 이전 빌드는 스키마 16 저장을 유효하지 않은 저장으로 본다.
 // 스키마 17은 수동 저장의 DayProgress에 그날 읽은 던전 소식을 기록한다. 일차 시작·다음 아침에는 넘기지 않는다.
 // 영업으로 넘어간 직후 명단이 아직 없으면 같은 영업 시작 시점으로 복원한다. 스키마 16 이하에는 두 항목이 없다.
+// 스키마 18은 엔딩을 달성한 날의 마감(Closing)을 진행으로 보관한다. 방명록 확인 후 다음 아침을 저장한다.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -107,7 +108,7 @@ namespace DOB.Systems
     [DataContract]
     public sealed class FirstServiceSaveData
     {
-        public const int CurrentSchemaVersion = 17;
+        public const int CurrentSchemaVersion = 18;
         // 스키마 5까지 저장하던 유일한 양념. 스키마 6의 시장 id와 같다.
         internal const string LegacyGarlicId = "garlic";
         // 스키마 6까지 주문은 모두 구운 빵이었다.

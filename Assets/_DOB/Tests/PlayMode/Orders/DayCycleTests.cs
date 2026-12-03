@@ -8,11 +8,20 @@ namespace DOB.Tests
     public sealed class DayCycleTests
     {
         [Test]
-        public void FirstDayStartsAtServiceAndLaterDaysAtMorningReport()
+        public void FirstDayStartsAtPreparationAndLaterDaysAtMorningReport()
         {
+            // 하루 영업 순서: 1일차는 귀환 보고 없이 영업 준비(시장)부터, 2일차부터는 귀환 보고부터.
             var cycle = new DayCycle();
+            var seen = new List<DayPhase>();
+            cycle.PhaseChanged += seen.Add;
             cycle.Begin(1);
+            Assert.That(cycle.Phase, Is.EqualTo(DayPhase.Preparation));
+            Assert.That(cycle.TryComplete(DayPhase.MorningReport, out _), Is.False, "1일차에는 확정할 귀환 보고가 없다");
+            Assert.That(cycle.TrySettle(true, out _), Is.False, "문을 열기 전에는 정산하지 않는다");
+            Assert.That(cycle.TryComplete(DayPhase.Preparation, out _), Is.True, "문 열기");
+            Assert.That(cycle.TryComplete(DayPhase.Preparation, out _), Is.False, "문 열기 연속 클릭은 한 번만");
             Assert.That(cycle.Phase, Is.EqualTo(DayPhase.Service));
+            CollectionAssert.AreEqual(new[] { DayPhase.Preparation, DayPhase.Service }, seen);
             cycle.Begin(2);
             Assert.That(cycle.Phase, Is.EqualTo(DayPhase.MorningReport));
             Assert.That(cycle.Day, Is.EqualTo(2));
@@ -57,6 +66,7 @@ namespace DOB.Tests
         {
             var cycle = new DayCycle();
             cycle.Begin(1);
+            cycle.TryComplete(DayPhase.Preparation, out _);
             Assert.That(cycle.TryEndDemo(12, 12, out _), Is.False, "영업 중에는 엔딩으로 가지 않는다");
             cycle.TrySettle(true, out _);
             Assert.That(cycle.TryEndDemo(11, 12, out _), Is.False, "11명 이하면 다음 일차로 간다");

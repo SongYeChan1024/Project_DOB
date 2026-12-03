@@ -320,6 +320,41 @@ namespace DOB.Tests
         }
 
         [UnityTest]
+        public IEnumerator AReturningGuestsManualSaveKeepsOnlyTheMarksClickedOnThisVisit()
+        {
+            var savedGuest = new GuestRecord("repeat", "나루", "수인", "사제", null, 2, false, 2);
+            var book = new[]
+            {
+                new ClueRecord("repeat", "수인", "사제", "1층", "race.beastfolk.poison/Observation/옛 초상 설명", "옛 코", "독", 1,
+                    "race.beastfolk.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.Race),
+                new ClueRecord("repeat", "수인", "사제", "1층", "job.priest.poison/Observation/옛 성표 설명", "옛 성표", "독", -1,
+                    "job.priest.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.Job)
+            };
+            var saves = new FirstServiceSaveStore(directory);
+            saves.SavePreparation(FirstServiceSaveSlot.Auto, 2, 50, Garlic(1), guests: new[] { savedGuest }, daySeed: 12345, clues: book);
+            yield return ContinueToService(2);
+            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat"), "같은 손님의 재방문");
+            var visit = FindScene().Guests.Agents.First(a => a.GuestId == "repeat").Visit;
+            var nose = visit.Clues.Single(c => c.CauseId == "race.beastfolk.poison" && c.Channel == DialogueClueChannel.Observation);
+            var presenter = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
+            Assert.That(presenter.TryOpenVisit(visit, true), Is.True);
+            yield return Until(DialogueReady, "재방문 손님의 응대 화면");
+            var view = UnityEngine.Object.FindAnyObjectByType<GuestDialogueView>();
+            var observations = visit.Clues.Where(c => c.Channel == DialogueClueChannel.Observation).ToArray();
+            yield return ClickClue(view.GetComponentsInChildren<ClueTooltip>()[Array.IndexOf(observations, nose)]);
+            Assert.That(visit.IsDiscovered(nose.Key), Is.True);
+            BasementComposition.Current.Game.SaveManual();
+            Assert.That(saves.TryLoad(FirstServiceSaveSlot.Manual, out var manual), Is.True);
+            Assert.That(manual.Progress.Clues, Is.Empty, "어제부터 수첩에 있던 원인은 장기 기록에 중복되지 않는다");
+            Assert.That(manual.Progress.Roster.Visits.Single(v => v.GuestId == "repeat").DiscoveredKeys, Is.EqualTo(new[] { nose.Key }));
+            yield return ContinueToPreparation(2);
+            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat" && a.Visit.IsDiscovered(nose.Key)), "이어하기로 이번 방문의 코 표시 복원");
+            var restored = FindScene().Guests.Agents.First(a => a.GuestId == "repeat").Visit;
+            Assert.That(restored.IsDiscovered(book[1].Key), Is.False, "수첩에는 있지만 이번에는 누르지 않은 성표");
+            Assert.That(NotebookRecord.Session.CluesOf("repeat").Select(c => c.tag), Is.EquivalentTo(new[] { "예민한 코", "정화의 가호" }));
+        }
+
+        [UnityTest]
         public IEnumerator AllFourSimultaneousObservationsCanBeFoundInTheRestaurantDialogue()
         {
             yield return StartFromTitle();
@@ -364,7 +399,9 @@ namespace DOB.Tests
         public IEnumerator EscapeMenuCancelsSavesAndReloadsTheManualPreparationCheckpoint()
         {
             yield return StartFromTitle();
-            string firstVisit = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId;
+            // 1일차는 문을 연 뒤에 손님이 들어오므로, 첫 방문이 생긴 뒤에 저장해야 불러올 때 같은 방문을 비교할 수 있다.
+            string firstVisit = null;
+            yield return Until(() => (firstVisit = UnityEngine.Object.FindAnyObjectByType<FirstGuestService>().VisitId) != null, "개점 후 첫 방문");
             yield return Press(Key.Escape);
             Assert.That(Time.timeScale, Is.Zero);
             yield return Click("Save");
@@ -389,6 +426,8 @@ namespace DOB.Tests
             yield return Click("SaveSlot1");
             yield return Click("ConfirmOverwrite");
             Assert.That(File.ReadAllText(Path.Combine(directory, "manual.json")), Is.Not.EqualTo(firstSave), "덮어쓰기 확인");
+            Assert.That(new FirstServiceSaveStore(directory).TryLoad(FirstServiceSaveSlot.Manual, out var saved), Is.True);
+            Assert.That(saved.Progress?.Roster?.Visits.Select(v => v.VisitId), Does.Contain(firstVisit), "불러올 1번 칸에 실제로 저장된 방문");
 
             yield return Click("Load");
             Assert.That(FindActiveButton("Manual2"), Is.Not.Null, "불러오기 목록에 수동 2번");
@@ -628,6 +667,23 @@ namespace DOB.Tests
             CollectionAssert.AreEqual(expected, loadedScenes.Where(expected.Contains).ToArray());
             Assert.That(SceneManager.GetSceneByName("Loading").isLoaded, Is.False);
             AssertCheckpoint("autosave", 1, 50, 2);
+            // 1일차는 귀환 보고 없이 영업 준비부터 연다. 영업 흐름을 보는 기존 테스트는 문 열기까지 지나 영업에서 시작한다.
+            yield return AssertDayOnePreparationWithoutGuests("새 게임");
+            yield return OpenDoorAndStartService();
+            // 문을 연 뒤 첫 Update가 명단을 만들어야 주방·손님 조회가 열린다(그 전 프레임의 Roster는 null).
+            yield return Until(() => FindScene().Guests.Roster != null, "개점 후 첫 명단");
+        }
+
+        // 1일차 준비 단계: 귀환 보고가 없고, 문을 열기 전에는 손님이 들어오지 않는다(테스트 명단은 첫 입장 0초라 영업이면 바로 들어온다).
+        private static IEnumerator AssertDayOnePreparationWithoutGuests(string when)
+        {
+            var game = BasementComposition.Current.Game;
+            Assert.That(game.Phase, Is.EqualTo(DayPhase.Preparation), when + ": 1일차는 준비부터");
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<SettlementManager>().Reports, Is.Empty, when + ": 1일차 귀환 보고 없음");
+            yield return new WaitForSeconds(1.5f);
+            var guests = UnityEngine.Object.FindAnyObjectByType<GuestManager>();
+            Assert.That((game.Phase, guests.Agents.Count, guests.Roster?.Entered ?? 0), Is.EqualTo((DayPhase.Preparation, 0, 0)),
+                when + ": 문을 열기 전에는 손님이 없다");
         }
 
         // 구운 빵 레시피의 재료(SO_Kitchen: 밀가루 2개). 요리 화면이 조리 시작 요청에 보내는 재료 사전과 같은 모양이다.
@@ -733,13 +789,16 @@ namespace DOB.Tests
 
         // 버튼 중심에서 EventSystem 레이캐스트의 최상단 클릭 대상이 그 버튼일 때만 실제 포인터 이벤트로 누른다.
         // 새로 만든 UI는 한 번 그려진 뒤에야 레이캐스트 깊이가 생기므로 프레임을 넘기며 기다린다.
-        private static IEnumerator Click(string name)
+        private static IEnumerator Click(string name) => Click(() => FindActiveButton(name), name);
+
+        // 이름이 겹치는 버튼(시장 줄마다 있는 Plus 등)은 찾는 방법을 넘겨 같은 포인터 경로로 누른다.
+        private static IEnumerator Click(Func<Button> find, string name)
         {
             Button button = null;
             RaycastResult hit = default;
             yield return Until(() =>
             {
-                button = FindActiveButton(name);
+                button = find();
                 return button && button.IsInteractable() && PointerHits(button, out hit);
             }, name + " 버튼이 활성화되고 포인터 레이캐스트 최상단에 있음");
 

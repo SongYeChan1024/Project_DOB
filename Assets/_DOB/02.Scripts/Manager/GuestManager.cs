@@ -272,13 +272,14 @@ namespace DOB.Manager
             return true;
         }
 
-        /// <summary>입장·대기 시계가 허용한 경과 시간을 명단에 넘기고, 허락된 입장을 처리한다.</summary>
-        public void Tick(float arrivalAndWaitDelta)
+        /// <summary>입장·대기 시계가 허용한 경과 시간을 명단에 넘기고, 허락된 입장을 처리한다.
+        /// admit이 거짓이면(본영업 응대 중) 미뤄 둔 입장은 그대로 두고 들이지 않는다(데모 검수 5번).</summary>
+        public void Tick(float arrivalAndWaitDelta, bool admit = true)
         {
             if (Roster == null)
                 return;
             Roster.Tick(arrivalAndWaitDelta);
-            while (Roster.CanAdmit)
+            while (admit && Roster.CanAdmit)
             {
                 var guest = todaysGuests[Roster.Entered];
                 var visit = day == 0 && tutorialGuests != null ? tutorialGuests[Roster.Entered].Visit : CreateVisit(guest);
@@ -290,8 +291,10 @@ namespace DOB.Manager
         }
 
         /// <summary>수동 저장을 불러올 때 저장된 입장 수만큼 같은 난수 순서로 방문을 다시 만들고 단계·대기·점수를 덮어쓴다.
-        /// 끝난 방문은 손님 오브젝트를 두지 않는다. 방문 ID가 저장과 다르면 false(그때까지 만든 방문은 남는다).</summary>
-        public bool RestoreProgress(RosterProgress saved)
+        /// 끝난 방문은 손님 오브젝트를 두지 않는다. 방문 ID가 저장과 다르면 false(그때까지 만든 방문은 남는다).
+        /// todaysClues가 있으면 남은 방문마다 같은 손님의 그날 단서 키를 다시 발견해 대사·초상 표시와 방문 위험 칸을 되살린다.
+        /// 원고가 바뀌어 이번 방문에 없는 키는 건너뛴다(수첩 기록은 RelationshipManager가 따로 되살린다).</summary>
+        public bool RestoreProgress(RosterProgress saved, IReadOnlyList<ClueRecord> todaysClues = null)
         {
             if (Roster == null || saved == null || saved.Visits.Count > todaysGuests.Count || Roster.Entered > saved.Visits.Count)
                 return false;
@@ -315,6 +318,19 @@ namespace DOB.Manager
             foreach (var visit in created)
                 if (Roster.Find(visit.VisitId).Stage != ServiceVisitStage.Ended)
                     Spawn(visit);
+            foreach (var progress in saved.Visits)
+            {
+                if (progress.Stage == ServiceVisitStage.Ended) continue;
+                var agent = Find(progress.VisitId);
+                if (!agent || agent.Visit == null) continue;
+                if (progress.DiscoveredKeys != null)
+                    foreach (var key in progress.DiscoveredKeys)
+                        agent.Visit.Discover(key);
+                else if (todaysClues != null)
+                    foreach (var clue in todaysClues)
+                        if (clue != null && clue.GuestId == agent.Visit.GuestId)
+                            agent.Visit.Discover(clue.Key);
+            }
             return true;
         }
 

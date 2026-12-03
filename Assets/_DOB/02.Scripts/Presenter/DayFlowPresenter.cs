@@ -32,13 +32,15 @@ namespace DOB.Manager
         private readonly GuestbookView guestbookView;
         private readonly Func<(int Gold, int GarlicStock)> stock;
         private readonly Action finishTutorialReport;
+        private readonly bool isFirstBusinessPreparation;
         private readonly List<GuestbookLineData> lines = new List<GuestbookLineData>();
         // 방명록을 이미 쓴 손님 (오래된 글부터 훑어 처음 나온 글은 첫 방문, 그 뒤는 재방문). 단골은 🔴 기준값이 정해지면 나눈다
         private readonly HashSet<string> writers = new HashSet<string>();
 
         /// <param name="stock">화면에 보일 현재 금화·재고. 값의 소유자(주방)에게서 읽는다.</param>
         public DayFlowPresenter(DayCycle cycle, GuestbookLog guestbook, MorningReportView report, PreparationView preparation,
-            GuestbookView guestbookView, Func<(int Gold, int GarlicStock)> stock, Action finishTutorialReport = null)
+            GuestbookView guestbookView, Func<(int Gold, int GarlicStock)> stock, Action finishTutorialReport = null,
+            bool isFirstBusinessPreparation = false)
         {
             this.cycle = cycle ?? throw new ArgumentNullException(nameof(cycle));
             this.guestbook = guestbook ?? throw new ArgumentNullException(nameof(guestbook));
@@ -46,6 +48,7 @@ namespace DOB.Manager
             this.preparation = preparation;
             this.guestbookView = guestbookView;
             this.finishTutorialReport = finishTutorialReport;
+            this.isFirstBusinessPreparation = isFirstBusinessPreparation;
             this.stock = stock ?? throw new ArgumentNullException(nameof(stock));
 
             cycle.PhaseChanged += OnPhaseChanged;
@@ -65,7 +68,7 @@ namespace DOB.Manager
             UIManager.IsDayScreenShown = phase is DayPhase.MorningReport or DayPhase.DemoEnding;
             if (phase == DayPhase.MorningReport) report.Show(new MorningReportData(cycle.Day, gold, garlic));
             else report.Hide();
-            if (phase == DayPhase.Preparation) preparation.Show(new PreparationData(cycle.Day, gold, garlic));
+            if (phase == DayPhase.Preparation) preparation.Show(new PreparationData(cycle.Day, gold, garlic, isFirstBusinessPreparation));
             else preparation.Hide();
             // 마감: 방명록을 E로 열어 보고 닫으면 하루가 끝난다(#79). 그 방법을 안내 띠로 알린다 (홍준우 2026-11-30)
             if (phase == DayPhase.Closing) preparation.ShowClosing(cycle.Day);
