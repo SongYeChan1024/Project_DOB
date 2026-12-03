@@ -44,6 +44,8 @@ namespace DOB.Tests
                 foreach (var spot in new[] { hand, counter })
                 {
                     var prefab = (GameObject)prefabOf.Invoke(view, new object[] { dishId });
+                    Assert.That(prefab, Is.Not.Null, $"{dishId}: 등록 레시피의 전용 접시 프리팹");
+                    Assert.That(prefab.name, Is.EqualTo("PF_Dish_" + dishId), $"{dishId}: 다른 요리 프리팹 연결");
                     var root = (GameObject)build.Invoke(view, new object[] { prefab, spot, "MaterialCheck_" + dishId });
                     root.SetActive(true);
                     yield return null;
