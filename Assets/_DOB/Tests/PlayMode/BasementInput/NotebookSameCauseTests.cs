@@ -4,12 +4,8 @@
 // 「지팡이」 아래 「짐승 귀와 꼬리」)에 매단 것처럼 보이면 안 된다.
 using System.Collections.Generic;
 using System.Linq;
-using DOB.Define;
-using DOB.Manager;
-using DOB.Systems;
 using DOB.UI;
 using NUnit.Framework;
-using UnityEngine;
 
 namespace DOB.Tests
 {
@@ -47,73 +43,32 @@ namespace DOB.Tests
                 Is.EqualTo(new[] { ("old", false), ("a", false), ("b", true), ("x", false) }), "이번 방문의 두 번째 표현만 첫 표현 아래에 매단다");
         }
 
-        // 출시 규칙으로 1층 수인 마법사 방문을 만든다. 대사가 수인 원인(톡 쏘는 냄새)을 고른 시드를 쓴다.
-        private static GuestDialogueVisit BeastMageVisit()
+        // 예전 저장에는 같은 종족 원인을 가리킨 대사·초상이 서로 다른 줄에 있다.
+        // 정렬 도우미가 태그를 옆의 다른 원인에 매달지 않는지 두 발견 순서로 확인한다.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LegacyDialogueAndPortraitRowsPointToTheirSharedCauseInEitherDiscoveryOrder(bool dialogueFirst)
         {
-            var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
-            Assert.That(rules, Is.Not.Null);
-            for (int seed = 0; seed < 200; seed++)
-            {
-                var visit = GuestDialogueGenerator.Generate(rules, new GuestVisitInput
-                {
-                    GuestId = "g-beast-mage", VisitId = "v1", GuestName = "시험 손님", Day = 1, Floor = 1, Race = "수인", Job = "마법사"
-                }, new System.Random(seed));
-                if (visit.Clues.Any(c => c.Channel == DialogueClueChannel.Dialogue && c.CauseId == "race.beastfolk.poison"))
-                    return visit;
-            }
-            Assert.Fail("수인 원인 대사를 고르는 시드가 없습니다.");
-            return null;
-        }
-
-        // 응대 화면이 누를 때 만드는 것과 같은 모양의 수첩 단서 (대사 키워드 · 초상 단서).
-        private static FoundClue Found(GuestDialogueData data, string cause, ClueSource source)
-        {
-            if (source == ClueSource.Line)
-            {
-                var k = data.keywords.First(m => m.cause == cause);
-                return new FoundClue { key = k.key, cause = k.cause, tag = k.phrase, risk = k.risk, delta = k.delta, source = ClueSource.Line };
-            }
-            var m2 = data.clues.First(m => m.cause == cause);
-            return new FoundClue
-            {
-                key = m2.key, cause = m2.cause, tag = string.IsNullOrEmpty(m2.tagName) ? m2.description : m2.tagName,
-                risk = m2.risk, delta = m2.delta, source = ClueSource.Portrait
-            };
-        }
-
-        [TestCase(true, TestName = "BeastMage_DialogueFirst_EarsPointAtTheSmellNotTheStaff")]
-        [TestCase(false, TestName = "BeastMage_EarsFirst_SmellPointsAtTheEarsNotAnything")]
-        public void ABeastMagesEarsAreTheSameCauseAsTheSmellNeverAsTheStaff(bool dialogueFirst)
-        {
-            var visit = BeastMageVisit();
-            var data = FirstGuestDialogue.BuildDisplayData(visit);
-            var smell = Found(data, "race.beastfolk.poison", ClueSource.Line);
-            var ears = Found(data, "race.beastfolk.poison", ClueSource.Portrait);
-            var staff = Found(data, "job.mage.heat", ClueSource.Portrait);
-            Assert.That(staff.cause, Is.Not.EqualTo(ears.cause), "지팡이와 짐승 귀는 다른 원인");
-
+            var smell = new FoundClue { key = "race.beastfolk.poison/Dialogue/톡 쏘는 냄새", cause = "race.beastfolk.poison", source = ClueSource.Line };
+            var ears = new FoundClue { key = "race.beastfolk.poison/Observation", cause = "race.beastfolk.poison", source = ClueSource.Portrait };
+            var staff = new FoundClue { key = "job.mage.heat/Observation", cause = "job.mage.heat", source = ClueSource.Portrait };
             var found = dialogueFirst ? new List<FoundClue> { smell, staff, ears } : new List<FoundClue> { ears, staff, smell };
-            foreach (var c in found) Assert.That(visit.Discover(c.key), Is.True, c.key);
-            bool ThisVisit(FoundClue c) => visit.IsDiscovered(c.key);
             var line = found.Where(c => c.source == ClueSource.Line).ToList();
             var portrait = found.Where(c => c.source != ClueSource.Line).ToList();
-            var lineRows = GuestDialogueView.GroupByCause(line, found, ThisVisit);
-            var portraitRows = GuestDialogueView.GroupByCause(portrait, found, ThisVisit);
+            var lineRows = GuestDialogueView.GroupByCause(line, found);
+            var portraitRows = GuestDialogueView.GroupByCause(portrait, found);
 
             Assert.That(portraitRows.Single(r => r.clue == staff).same, Is.False, "지팡이는 제 원인의 첫 단서");
-            Assert.That(GuestDialogueView.SameCauseElsewhere(staff, portrait, found, ThisVisit), Is.Null);
+            Assert.That(GuestDialogueView.SameCauseElsewhere(staff, portrait, found), Is.Null);
             var later = dialogueFirst ? ears : smell;
             var first = dialogueFirst ? smell : ears;
             var laterSection = dialogueFirst ? portrait : line;
             var laterRows = dialogueFirst ? portraitRows : lineRows;
             Assert.That(laterRows.Single(r => r.clue == later).same, Is.True, "같은 원인의 두 번째 표현");
-            Assert.That(GuestDialogueView.SameCauseElsewhere(later, laterSection, found, ThisVisit), Is.SameAs(first),
+            Assert.That(GuestDialogueView.SameCauseElsewhere(later, laterSection, found), Is.SameAs(first),
                 "다른 줄의 첫 표현을 가리킨다 (바로 위 지팡이가 아님)");
             Assert.That((dialogueFirst ? lineRows : portraitRows).Single(r => r.clue == first).same, Is.False);
 
-            // 수첩 셈: 같은 원인은 대사·관찰 어느 쪽을 먼저 찾아도 독 +1 한 번, 마법사 열 보정은 −1 그대로(표시는 0).
-            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "수인 원인은 한 번만 센다");
-            Assert.That(visit.NotebookRisk("열"), Is.EqualTo(0), "마법사의 열 낮춤은 수인 단서와 섞이지 않는다");
         }
 
         [Test]

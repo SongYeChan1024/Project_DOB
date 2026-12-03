@@ -116,7 +116,7 @@ namespace DOB.Tests
         }
 
         [UnityTest]
-        public IEnumerator BeastkinMageEarsAndStaffReceivePointersAndShareTheSpokenRaceCause()
+        public IEnumerator BeastkinMageEarsAndStaffReceivePointersAndFloorDialogueAddsItsOwnPoisonCause()
         {
             yield return StartFromTitle();
             var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
@@ -127,7 +127,7 @@ namespace DOB.Tests
             };
             var visit = Enumerable.Range(0, 32)
                 .Select(seed => GuestDialogueGenerator.Generate(rules, input, new System.Random(seed)))
-                .First(v => v.Clues.Any(c => c.Condition == DialogueCondition.Race && c.Channel == DialogueClueChannel.Dialogue));
+                .First(v => v.Clues.Any(c => c.CauseId == "floor.1.poison" && c.Channel == DialogueClueChannel.Dialogue));
             var presenter = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             Assert.That(presenter.TryOpenVisit(visit, true), Is.True);
             yield return Until(DialogueReady, "수인 마법사 응대");
@@ -140,10 +140,10 @@ namespace DOB.Tests
             Assert.That(NotebookRecord.Session.CluesOf(visit.GuestId).Count, Is.EqualTo(1));
             yield return ClickPortraitArt(view, visit, DialogueCondition.Job, .90f, .415f, 1f);
             Assert.That(visit.NotebookRisk("열"), Is.EqualTo(0));
-            var speech = visit.Clues.First(c => c.Channel == DialogueClueChannel.Dialogue && c.Condition == DialogueCondition.Race);
+            var speech = visit.Clues.First(c => c.Channel == DialogueClueChannel.Dialogue && c.CauseId == "floor.1.poison");
             yield return ClickPhrase(view.GetComponentInChildren<TextLinkClick>().GetComponent<TMPro.TMP_Text>(), speech.Text);
             Assert.That(visit.IsDiscovered(speech.Key), Is.True);
-            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "말과 귀로 같은 원인을 찾아도 독 1칸");
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(2), "귀의 종족 위험과 오늘 던전의 독 위험은 독립된 두 원인");
         }
 
         [Test]

@@ -250,11 +250,12 @@ namespace DOB.Manager
             relationship.BeginDay(Settings.GuestbookWriteSeconds, start?.VisitAffinities, start?.WordOfMouthBonus ?? 0, start?.Guests, IsTutorialDay ? 1 : startDay, start?.Guestbook,
                 start?.Clues, start?.Progress?.Clues, start?.TasteNotes);
             // 수첩은 화면 쪽 기록이라 비우고 보관소의 단서로 다시 채운다. 응대 화면이 열리기 전인 지금만 한다.
-            hud.Dialogue.BeginDay(relationship.Clues, clue => relationship.RecordClue(clue));
+            hud.Dialogue.BeginDay(relationship.Clues, clue => relationship.RecordClue(clue), start?.Progress?.Clues);
             // 열린 층 수는 아침 보고를 확정한 뒤의 값을 손님이 입장할 때 읽도록 함수로 넘긴다.
             if (!IsTutorialDay)
                 guests.PrepareDay(startDay, start?.WordOfMouthBonus ?? 0, relationship.GuestsComingToday, relationship.KnownGuestNames, daySeed,
-                    () => settlement.OpenFloors, settlement.IsRiskRevealed, relationship.HasLearnedCause, pendingProgress?.ReadDungeonNews == true);
+                    () => settlement.OpenFloors, settlement.IsRiskRevealed, relationship.HasLearnedCause, pendingProgress?.ReadDungeonNews == true,
+                    pendingProgress);
             // 보고 화면은 UI 씬에 있어 정산 총괄을 직접 참조할 수 없다. 화면과 같은 프리팹에 있는 Presenter에 조회 함수를 넘겨 준다.
             returnReport = hud.MorningReport.transform.root.GetComponentInChildren<ReturnReportPresenter>(true);
             if (returnReport)

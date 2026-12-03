@@ -66,6 +66,8 @@ namespace DOB.UI
         [NonSerialized] public Func<string, DialogueCondition?> conditionOf;
         /// <summary>이 단서를 이번 방문에서 찾았는지. 수첩에는 지난 방문 단서도 남아 있어 「같은 원인」·위험 칸은 이번 방문 것만 센다. 비면 수첩 전체를 이번 방문으로 본다.</summary>
         [NonSerialized] public Func<string, bool> foundThisVisit;
+        /// <summary>이번 방문에서 직접 누른 순서. 전날에도 찾았던 표현은 이번에 다시 누른 자리에 놓는다.</summary>
+        [NonSerialized] public IReadOnlyList<string> discoveredKeys;
 
         /// <summary>튜토리얼 등에서 돌려보내기 버튼을 숨길 때 false.</summary>
         public bool canSendHome = true;
@@ -99,6 +101,8 @@ namespace DOB.UI
     public sealed class ClueMarkerData
     {
         public string key;
+        /// <summary>이 손님의 초상에서 전에 확인한 고정 특성. 이번 방문에서 다시 누르기 전에도 표시한다.</summary>
+        public bool remembered;
         /// <summary>원인ID. 같은 원인을 가리키는 표현끼리 같은 값 (수첩에서 첫 표현 아래에 묶는다). 비면 묶지 않음.</summary>
         public string cause;
         public int delta;

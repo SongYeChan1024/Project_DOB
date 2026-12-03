@@ -33,6 +33,7 @@
 // 소식·층 지식 — 하루를 열 때 그날의 열람 기록을 새로 만든다. 방문을 배치할 때와 새 정보를 얻을 때 같은 규칙으로 수첩을 갱신한다.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DOB.Define;
 using DOB.Systems;
 using UnityEngine;
@@ -67,6 +68,7 @@ namespace DOB.Manager
         private List<(GuestRecord Guest, GuestDialogueVisit Visit)> tutorialGuests;
         private int wordOfMouthBonus;
         private IReadOnlyList<GuestRecord> returning;
+        private DayProgress savedDay;
         private IEnumerable<string> takenNames;
         private int daySeed;
         private Func<int> openFloors;
@@ -185,12 +187,13 @@ namespace DOB.Manager
         /// 그날의 이변은 이 함수를 여기서 한 번 읽은 값(그날 아침 시작 때 열린 층)으로 정한다.</param>
         public void PrepareDay(int serviceDay, int wordOfMouthNewGuests, IReadOnlyList<GuestRecord> comingToday,
             IEnumerable<string> knownNames, int seed, Func<int> openFloorsSource, Func<int, string, bool> isRiskRevealed = null,
-            Func<string, bool> isCauseLearned = null, bool readDungeonNews = false)
+            Func<string, bool> isCauseLearned = null, bool readDungeonNews = false, DayProgress savedProgress = null)
         {
             tutorialGuests = null;
             preparedDay = serviceDay;
             wordOfMouthBonus = Mathf.Max(0, wordOfMouthNewGuests);
             returning = comingToday;
+            savedDay = savedProgress;
             takenNames = knownNames;
             daySeed = seed;
             openFloors = openFloorsSource;
@@ -217,6 +220,7 @@ namespace DOB.Manager
                 return false;
             }
             preparedDay = 0;
+            savedDay = null;
             daySeed = seed;
             openFloors = null;
             TodaysEvent = null;
@@ -255,6 +259,7 @@ namespace DOB.Manager
             openFloorsToday = prepared ? openFloors : null;
             if (!prepared)
             {
+                savedDay = null;
                 TodaysEvent = null;
                 floorKnowledge = null;
             }
@@ -293,7 +298,7 @@ namespace DOB.Manager
         /// <summary>수동 저장을 불러올 때 저장된 입장 수만큼 같은 난수 순서로 방문을 다시 만들고 단계·대기·점수를 덮어쓴다.
         /// 끝난 방문은 손님 오브젝트를 두지 않는다. 방문 ID가 저장과 다르면 false(그때까지 만든 방문은 남는다).
         /// todaysClues가 있으면 남은 방문마다 같은 손님의 그날 단서 키를 다시 발견해 대사·초상 표시와 방문 위험 칸을 되살린다.
-        /// 원고가 바뀌어 이번 방문에 없는 키는 건너뛴다(수첩 기록은 RelationshipManager가 따로 되살린다).</summary>
+        /// 예전 원고의 대사 키는 이번 방문에 해당하는 위험만 복원한다(장기 수첩은 RelationshipManager가 따로 되살린다).</summary>
         public bool RestoreProgress(RosterProgress saved, IReadOnlyList<ClueRecord> todaysClues = null)
         {
             if (Roster == null || saved == null || saved.Visits.Count > todaysGuests.Count || Roster.Entered > saved.Visits.Count)
@@ -325,11 +330,10 @@ namespace DOB.Manager
                 if (!agent || agent.Visit == null) continue;
                 if (progress.DiscoveredKeys != null)
                     foreach (var key in progress.DiscoveredKeys)
-                        agent.Visit.Discover(key);
-                else if (todaysClues != null)
+                        agent.Visit.RestoreDiscoveredKey(key);
+                else if (todaysClues != null && saved.Visits.Count(v => v.GuestId == progress.GuestId) == 1)
                     foreach (var clue in todaysClues)
-                        if (clue != null && clue.GuestId == agent.Visit.GuestId)
-                            agent.Visit.Discover(clue.Key);
+                        agent.Visit.RestoreTodaysClue(clue);
             }
             return true;
         }
@@ -337,6 +341,7 @@ namespace DOB.Manager
         private void Spawn(GuestDialogueVisit visit)
         {
             floorKnowledge?.ApplyTo(visit);
+            FirstGuestDialogue.RestorePortraitTraits(visit);
             var prefab = BodyOf(visit);
             var source = prefab ? prefab : template.gameObject;
             var body = Instantiate(source, template.parent);
@@ -402,11 +407,23 @@ namespace DOB.Manager
                 EventFloor = TodaysEvent?.Floor ?? 0,
                 EventAxis = TodaysEvent?.Axis,
                 Affinity = guest.Affinity,
+                PreviousVisits = guest.Visits,
                 IsTired = pool.DrawTired(day, random),
                 PersonalWeakness = guest.Weakness,
                 PortraitId = Resources.Load<GuestPortraitCatalog>(GuestPortraitCatalog.ResourceName)?.PortraitIdOf(guest.Name, guest.Race, guest.Job)
             };
-            return GuestDialogueGenerator.Generate(rules, input, random);
+            return GuestDialogueGenerator.Generate(rules, input, random, SavedDialogueKeys(input));
+        }
+
+        private IReadOnlyList<string> SavedDialogueKeys(GuestVisitInput input)
+        {
+            var visits = savedDay?.Roster?.Visits;
+            var saved = visits?.FirstOrDefault(v => v.VisitId == input.VisitId && v.GuestId == input.GuestId);
+            if (saved == null || saved.DiscoveredKeys != null) return saved?.DiscoveredKeys;
+            // 스키마 11~17에는 그날의 수첩만 있다. 어느 방문에서 클릭했는지 식별할 수 있을 때만 원고를 되살린다.
+            if (visits.Count(v => v.GuestId == input.GuestId) != 1) return null;
+            return savedDay.Clues.Where(c => c != null && c.MatchesVisit(input.GuestId, input.Floor) && c.IsDialogueExpression)
+                .Select(c => c.Key).ToArray();
         }
 
         // 그날 난수(random)를 쓰지 않는다. 준비된 입력·층 기준이 없거나 기준이 잘못됐으면 1층(잘못된 기준은 정산 총괄이 하루를 열 때 거절한다).

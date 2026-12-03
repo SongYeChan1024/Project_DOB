@@ -52,6 +52,8 @@ namespace DOB.UI
         /// <summary>원인ID. 앞서 찾은 단서와 같으면 위험 칸이 다시 오르지 않으므로 수첩에서 그 아래에 묶는다.</summary>
         public string cause;
         [NonSerialized] public DialogueCondition? condition;
+        /// <summary>오늘 영업 전부터 기재된 단서. 초상 고정 특성의 재방문 선표시에 쓴다.</summary>
+        [NonSerialized] public bool learnedBeforeToday;
         public string OriginLabel => condition == DialogueCondition.Event ? "던전 이변" : condition?.SourceLabel();
         /// <summary>위험 표시 (시안 낮춤단서 A안): 올리면 「독 ▲1」(▲ 빨강), 낮추면 「독 ▼1」(▼ 초록). TMP 서식 태그가 들어 있다.</summary>
         public string RiskLabel => delta == 0 ? risk

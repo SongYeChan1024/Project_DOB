@@ -64,7 +64,7 @@ namespace DOB.Manager
         }
 
         /// <summary>하루를 열 때 수첩을 비우고 저장된 단서를 찾은 순서대로 다시 적은 뒤, 새로 찾은 단서를 넘길 함수를 기억한다. 화면이 열리기 전에 부른다.</summary>
-        public void BeginDay(IEnumerable<ClueRecord> savedClues, Action<ClueRecord> record)
+        public void BeginDay(IEnumerable<ClueRecord> savedClues, Action<ClueRecord> record, IEnumerable<ClueRecord> todaysClues = null)
         {
             recordClue = record;
             NotebookRecord.ResetSession();
@@ -72,6 +72,7 @@ namespace DOB.Manager
                 return;
             var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
             var origins = rules ? rules.Causes.ToLookup(rule => rule.causeId) : null;
+            var foundToday = new HashSet<(string, string)>((todaysClues ?? Array.Empty<ClueRecord>()).Select(c => (c.GuestId, c.Key)));
             foreach (var clue in savedClues)
             {
                 var rule = origins?[clue.Cause].FirstOrDefault();
@@ -80,7 +81,7 @@ namespace DOB.Manager
                 {
                     key = clue.Key, tag = usePortraitTag ? rule.tagName : clue.Tag, risk = clue.Risk, delta = clue.Delta, cause = clue.Cause,
                     source = (ClueSource)clue.Source, recordTo = (ClueRecordTarget)clue.RecordTo,
-                    condition = rule?.condition
+                    condition = rule?.condition, learnedBeforeToday = !foundToday.Contains((clue.GuestId, clue.Key))
                 }, clue.Race, clue.Job, clue.Floor);
             }
         }
@@ -253,6 +254,22 @@ namespace DOB.Manager
                 memos[axis] = memo;
         }
 
+        // 입장·저장 복원 때도 주방이 같은 보정을 읽을 수 있게 응대 화면을 열기 전에 적용한다.
+        internal static void RestorePortraitTraits(GuestDialogueVisit visit)
+        {
+            foreach (var clue in visit.Clues)
+                RememberPortraitTrait(visit, clue);
+        }
+
+        private static bool RememberPortraitTrait(GuestDialogueVisit visit, GuestVisitClue clue)
+        {
+            if (clue.Channel != DialogueClueChannel.Observation ||
+                (clue.Condition != DialogueCondition.Race && clue.Condition != DialogueCondition.Job)) return false;
+            var history = NotebookRecord.Session.CluesOf(visit.GuestId);
+            return history.Any(saved => saved.learnedBeforeToday && saved.source == ClueSource.Portrait && saved.key == clue.Key && saved.cause == clue.CauseId)
+                && visit.RememberTrait(clue.CauseId);
+        }
+
         internal static GuestDialogueData BuildDisplayData(GuestDialogueVisit visit)
         {
             var keywords = new List<ClueKeywordData>();
@@ -269,7 +286,7 @@ namespace DOB.Manager
                     markers.Add(new ClueMarkerData
                     {
                         key = clue.Key, cause = clue.CauseId, tagName = clue.TagName, description = clue.Text, risk = clue.Axis, delta = clue.Delta, recordTo = target,
-                        position = PortraitPosition(clue.Condition)
+                        position = PortraitPosition(clue.Condition), remembered = RememberPortraitTrait(visit, clue)
                     });
             }
             return new GuestDialogueData
@@ -278,7 +295,7 @@ namespace DOB.Manager
                 destinationLabel = DestinationLabel(visit.Floor),
                 line = visit.Line, keywords = keywords.ToArray(), clues = markers.ToArray(),
                 discover = visit.Discover, rememberTrait = visit.RememberTrait, notebookRisk = visit.NotebookRisk,
-                foundThisVisit = visit.IsDiscovered,
+                foundThisVisit = visit.IsDiscovered, discoveredKeys = visit.DiscoveredKeys,
                 conditionOf = id => visit.Clues.FirstOrDefault(clue => clue.CauseId == id)?.Condition,
                 knownCauses = () => visit.KnownCauses.Select(c => new FoundClue { cause = c.CauseId, risk = c.Axis, delta = c.Delta })
             };
