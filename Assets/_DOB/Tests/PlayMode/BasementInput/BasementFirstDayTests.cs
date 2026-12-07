@@ -320,38 +320,60 @@ namespace DOB.Tests
         }
 
         [UnityTest]
-        public IEnumerator AReturningGuestsManualSaveKeepsOnlyTheMarksClickedOnThisVisit()
+        public IEnumerator SavedPortraitHistoryKeepsOnlyThisGuestsFixedMarksAndDoesNotRevealTodaysCondition()
         {
-            var savedGuest = new GuestRecord("repeat", "나루", "수인", "사제", null, 2, false, 2);
-            var book = new[]
+            var guest = new GuestRecord("repeat", "나루", "수인", "사제", "독", 2, false, 2);
+            var prior = new[]
             {
-                new ClueRecord("repeat", "수인", "사제", "1층", "race.beastfolk.poison/Observation/옛 초상 설명", "옛 코", "독", 1,
+                new ClueRecord("repeat", "수인", "사제", "1층", "race.beastfolk.poison/Observation/예전 묘사", "옛 코", "독", 1,
                     "race.beastfolk.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.Race),
-                new ClueRecord("repeat", "수인", "사제", "1층", "job.priest.poison/Observation/옛 성표 설명", "옛 성표", "독", -1,
-                    "job.priest.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.Job)
+                new ClueRecord("other", "수인", "사제", "1층", "job.priest.poison/Observation", "정화의 가호", "독", -1,
+                    "job.priest.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.Job),
+                new ClueRecord("repeat", "수인", "사제", "1층", "weakness.poison/Observation", "예전 컨디션", "독", 1,
+                    "weakness.poison", (int)ClueSource.Portrait, (int)ClueRecordTarget.None),
+                new ClueRecord("repeat", "수인", "사제", "1층", "condition.tired.stamina/Observation", "어제의 피로", "체력", 1,
+                    "condition.tired.stamina", (int)ClueSource.Portrait, (int)ClueRecordTarget.None)
             };
             var saves = new FirstServiceSaveStore(directory);
-            saves.SavePreparation(FirstServiceSaveSlot.Auto, 2, 50, Garlic(1), guests: new[] { savedGuest }, daySeed: 12345, clues: book);
+            saves.SavePreparation(FirstServiceSaveSlot.Auto, 2, 50, Garlic(1), guests: new[] { guest }, daySeed: 12345, clues: prior);
             yield return ContinueToService(2);
-            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat"), "같은 손님의 재방문");
-            var visit = FindScene().Guests.Agents.First(a => a.GuestId == "repeat").Visit;
-            var nose = visit.Clues.Single(c => c.CauseId == "race.beastfolk.poison" && c.Channel == DialogueClueChannel.Observation);
+            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat"), "구 저장의 재방문");
+            var visit = FindScene().Guests.Agents.Single(a => a.GuestId == "repeat").Visit;
             var presenter = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             Assert.That(presenter.TryOpenVisit(visit, true), Is.True);
-            yield return Until(DialogueReady, "재방문 손님의 응대 화면");
+            yield return Until(DialogueReady, "응대 화면");
             var view = UnityEngine.Object.FindAnyObjectByType<GuestDialogueView>();
             var observations = visit.Clues.Where(c => c.Channel == DialogueClueChannel.Observation).ToArray();
-            yield return ClickClue(view.GetComponentsInChildren<ClueTooltip>()[Array.IndexOf(observations, nose)]);
-            Assert.That(visit.IsDiscovered(nose.Key), Is.True);
+            var nose = observations.Single(c => c.CauseId == "race.beastfolk.poison");
+            var condition = observations.Single(c => c.CauseId == "weakness.poison");
+            Assert.That(HasPortraitCircle(view, visit, nose), Is.True, "같은 손님에게 실제로 발견한 영구 단서");
+            foreach (var clue in observations.Where(c => c != nose))
+                Assert.That(HasPortraitCircle(view, visit, clue), Is.False, clue.Key);
+            Assert.That(DialogueTagRows(view, "PortraitTags").Single(), Does.Contain(nose.TagName));
+            var before = visit.NotebookRisk("독");
+            int notifications = 0;
+            view.ClueFound += _ => notifications++;
+            yield return ClickClue(ObservationMarker(view, visit, nose));
+            Assert.That(visit.IsDiscovered(nose.Key), Is.True, "오늘 실제로 다시 누른 키는 저장할 수 있다");
+            Assert.That(notifications, Is.Zero, "이미 표시된 고정 특징은 새 단서 발견을 알리지 않는다");
+            Assert.That(DialogueTagRows(view, "PortraitTags").Length, Is.EqualTo(1));
+            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(before), "이미 반영한 종족 원인은 재가산하지 않는다");
+            yield return ClickClue(ObservationMarker(view, visit, condition));
+            Assert.That(visit.IsDiscovered(condition.Key), Is.True);
+            Assert.That(DialogueTagRows(view, "PortraitTags").Length, Is.EqualTo(2));
+            var after = visit.NotebookRisk("독");
             BasementComposition.Current.Game.SaveManual();
             Assert.That(saves.TryLoad(FirstServiceSaveSlot.Manual, out var manual), Is.True);
-            Assert.That(manual.Progress.Clues, Is.Empty, "어제부터 수첩에 있던 원인은 장기 기록에 중복되지 않는다");
-            Assert.That(manual.Progress.Roster.Visits.Single(v => v.GuestId == "repeat").DiscoveredKeys, Is.EqualTo(new[] { nose.Key }));
+            Assert.That(manual.Progress.Roster.Visits.Single(v => v.GuestId == "repeat").DiscoveredKeys,
+                Is.EquivalentTo(new[] { nose.Key, condition.Key }), "오늘 직접 누른 두 키만 저장한다");
             yield return ContinueToPreparation(2);
-            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat" && a.Visit.IsDiscovered(nose.Key)), "이어하기로 이번 방문의 코 표시 복원");
-            var restored = FindScene().Guests.Agents.First(a => a.GuestId == "repeat").Visit;
-            Assert.That(restored.IsDiscovered(book[1].Key), Is.False, "수첩에는 있지만 이번에는 누르지 않은 성표");
-            Assert.That(NotebookRecord.Session.CluesOf("repeat").Select(c => c.tag), Is.EquivalentTo(new[] { "예민한 코", "정화의 가호" }));
+            yield return Until(() => FindScene().Guests.Agents.Any(a => a.GuestId == "repeat" && a.Visit.IsDiscovered(condition.Key)), "오늘 누른 컨디션 복원");
+            var restored = FindScene().Guests.Agents.Single(a => a.GuestId == "repeat").Visit;
+            Assert.That(restored.IsDiscovered(nose.Key), Is.True);
+            Assert.That(restored.IsDiscovered(prior[1].Key), Is.False, "다른 사람에게서 발견한 성표는 이 방문의 클릭이 아니다");
+            Assert.That(restored.NotebookRisk("독"), Is.EqualTo(after));
+            Assert.That(restored.KnownCauses.Count(c => c.CauseId == nose.CauseId), Is.EqualTo(1));
+            Assert.That(restored.KnownCauses.Count(c => c.CauseId == condition.CauseId), Is.EqualTo(1));
         }
 
         [UnityTest]
@@ -364,7 +386,10 @@ namespace DOB.Tests
                 Day = 2, Floor = 1, Race = "수인", Job = "사제", IsTired = true, PersonalWeakness = "독"
             };
             var rules = Resources.Load<GuestDialogueRules>("SO_GuestDialogueRules");
-            var visit = GuestDialogueGenerator.Generate(rules, data, new System.Random(9));
+            // 독 축의 층 대사에 서로 다른 클릭 표현이 둘 있는 출시 원고를 고른다.
+            var visit = Enumerable.Range(0, 128)
+                .Select(seed => GuestDialogueGenerator.Generate(rules, data, new System.Random(seed)))
+                .First(v => v.Clues.Count(c => c.CauseId == "floor.1.poison" && c.Channel == DialogueClueChannel.Dialogue) >= 2);
             var presenter = UnityEngine.Object.FindAnyObjectByType<FirstGuestDialogue>();
             Assert.That(presenter.TryOpenVisit(visit, true), Is.True);
             yield return Until(DialogueReady, "네 관찰 단서를 가진 응대 화면");
@@ -385,14 +410,17 @@ namespace DOB.Tests
             Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "수인 +1, 사제 -1, 개인 취약 +1");
             Assert.That(visit.NotebookRisk("체력"), Is.EqualTo(1));
 
-            // 정적 SDF에서 '톡'과 '쏘'가 빠져 있던 수인 원고. 말과 초상은 같은 종족 원인이다.
-            var scent = visit.Clues.Single(c => c.Channel == DialogueClueChannel.Dialogue && c.Condition == DialogueCondition.Race);
-            Assert.That(scent.Text, Is.EqualTo("톡 쏘는 냄새"));
-            yield return Click("ExpandTab");
+            // 종족·개인 취약과 같은 독 축이어도 층 위험은 별개 원인이다. 같은 층 원고의 두 표현은 한 번만 더한다.
+            var words = visit.Clues.Where(c => c.Channel == DialogueClueChannel.Dialogue && c.CauseId == "floor.1.poison").Take(2).ToArray();
             var dialogue = view.GetComponentInChildren<TextLinkClick>().GetComponent<TMP_Text>();
-            yield return ClickPhrase(dialogue, scent.Text);
-            Assert.That(visit.IsDiscovered(scent.Key), Is.True);
-            Assert.That(visit.NotebookRisk("독"), Is.EqualTo(1), "같은 원인을 다른 채널에서 찾아도 중복 가산하지 않는다");
+            foreach (var word in words)
+            {
+                yield return Click("ExpandTab");
+                yield return ClickPhrase(dialogue, word.Text);
+                Assert.That(visit.IsDiscovered(word.Key), Is.True);
+                Assert.That(visit.NotebookRisk("독"), Is.EqualTo(2));
+            }
+            Assert.That(visit.KnownCauses.Count(c => c.CauseId == "floor.1.poison"), Is.EqualTo(1));
         }
 
         [UnityTest]

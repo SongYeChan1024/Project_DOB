@@ -45,7 +45,8 @@ MonoBehaviour:
     axis: "독"
     delta: 2
     line: "동굴에 [[홀씨가 자욱]]해. 조금만 들이마셔도 목이 따가워."
-    alternateLines: []
+    alternateLines:
+    - "버섯 갓을 스쳤더니 [[매캐한 가루]]가 확 퍼지더라고."
     observation: ""
     news: ""
   - causeId: floor.2.dark
@@ -56,7 +57,8 @@ MonoBehaviour:
     axis: "어둠"
     delta: 1
     line: "동굴에선 등잔을 끄자마자 [[손끝도 안 보이더라]]."
-    alternateLines: []
+    alternateLines:
+    - "동굴 안에선 [[벽을 더듬어야]] 갈림길을 찾을 수 있어."
     observation: ""
     news: ""
   - causeId: floor.2.trap
@@ -67,7 +69,8 @@ MonoBehaviour:
     axis: "함정"
     delta: 1
     line: "[[들썩이는 바닥돌]]을 밟았더니 벽에서 화살이 날아왔어."
-    alternateLines: []
+    alternateLines:
+    - "통로에 [[팽팽한 실]]이 보여서 얼른 발을 거뒀어."
     observation: ""
     news: ""
   - causeId: floor.3.heat
@@ -78,7 +81,8 @@ MonoBehaviour:
     axis: "열"
     delta: 3
     line: "균열을 건널 땐 두꺼운 신을 신어도 [[발바닥이 익는]] 것 같아."
-    alternateLines: []
+    alternateLines:
+    - "균열 옆에 잠깐 섰더니 [[장화 밑창이 물러졌어]]."
     observation: ""
     news: ""
   - causeId: floor.3.stamina
@@ -89,7 +93,8 @@ MonoBehaviour:
     axis: "체력"
     delta: 1
     line: "오늘은 [[고개를 몇 번이나 넘어야]] 해."
-    alternateLines: []
+    alternateLines:
+    - "그 비탈은 [[쉬어 갈 턱 하나 없이]] 꼭대기까지 이어져."
     observation: ""
     news: ""
   - causeId: floor.3.trap
@@ -100,7 +105,8 @@ MonoBehaviour:
     axis: "함정"
     delta: 1
     line: "판석 밑에서 [[딸깍 소리]]가 나길래 발을 뺐더니 쇠살이 솟더라."
-    alternateLines: []
+    alternateLines:
+    - "판석 옆에 [[쇠촉이 박힌 자국]]이 줄지어 있더라."
     observation: ""
     news: ""
   - causeId: floor.4.cold
@@ -111,7 +117,8 @@ MonoBehaviour:
     axis: "냉기"
     delta: 3
     line: "입김이 소매에 닿자마자 [[얼어붙더라]]."
-    alternateLines: []
+    alternateLines:
+    - "지난번엔 회랑에 들어서자 [[물통 입구가 얼어서]] 한 모금도 못 마셨어."
     observation: ""
     news: ""
   - causeId: floor.4.dark
@@ -122,7 +129,8 @@ MonoBehaviour:
     axis: "어둠"
     delta: 1
     line: "굽이를 돌면 [[등불이 닿지 않아]]."
-    alternateLines: []
+    alternateLines:
+    - "회랑 안쪽은 [[발밑 계단도 안 보여]]. 한 단씩 짚어 가야 해."
     observation: ""
     news: ""
   - causeId: floor.4.stamina
@@ -133,7 +141,8 @@ MonoBehaviour:
     axis: "체력"
     delta: 1
     line: "회랑이 어찌나 긴지 맨 끝까지 가면 [[다리가 풀려]]."
-    alternateLines: []
+    alternateLines:
+    - "회랑 한쪽 끝에서 반대쪽까지는 [[한나절을 꼬박 걸어]]."
     observation: ""
     news: ""
   - causeId: floor.5.dark
@@ -144,7 +153,8 @@ MonoBehaviour:
     axis: "어둠"
     delta: 3
     line: "눈을 떠도 [[감은 것처럼 캄캄해]]."
-    alternateLines: []
+    alternateLines:
+    - "아래쪽에선 [[바로 앞 동료도 놓쳐]]. 말소리를 따라가야 해."
     observation: ""
     news: ""
   - causeId: floor.5.poison
@@ -155,7 +165,8 @@ MonoBehaviour:
     axis: "독"
     delta: 1
     line: "벽에서 샌 물 한 방울이 손등에 튀었는데 한참 [[살갗이 쓰라렸어]]."
-    alternateLines: []
+    alternateLines:
+    - "벽에 밴 물을 닦았더니 [[손등에 붉은 반점]]이 돋더라고."
     observation: ""
     news: ""
   - causeId: floor.5.cold
@@ -166,7 +177,8 @@ MonoBehaviour:
     axis: "냉기"
     delta: 1
     line: "아래서 온 바람에 [[손끝이 곱았어]]."
-    alternateLines: []
+    alternateLines:
+    - "깊은 곳 바람을 맞으니 [[옷깃에 서리가]] 앉더라."
     observation: ""
     news: ""
   - causeId: floor.5.stamina
@@ -177,7 +189,8 @@ MonoBehaviour:
     axis: "체력"
     delta: 1
     line: "올라오는 길에는 [[몇 번이고 쉬어야]] 해."
-    alternateLines: []
+    alternateLines:
+    - "맨 아래까지 다녀오면 [[마지막 계단은 기어올라]]."
     observation: ""
     news: ""
   - causeId: event.poison
@@ -188,7 +201,8 @@ MonoBehaviour:
     axis: "독"
     delta: 1
     line: "오늘은 길목에 깔린 [[안개가 혀끝을 아리게]] 한대."
-    alternateLines: []
+    alternateLines:
+    - "오늘 그 길을 지난 사람들은 [[목이 따끔거려서]] 자꾸 기침을 한대."
     observation: ""
     news: "오늘은 길목에 깔린 안개가 혀끝을 아리게 한대."
   - causeId: event.heat
@@ -199,7 +213,8 @@ MonoBehaviour:
     axis: "열"
     delta: 1
     line: "바닥 틈의 [[열기]]가 오늘따라 거세대."
-    alternateLines: []
+    alternateLines:
+    - "오늘은 돌 틈에서 [[김이 확 치솟아]] 가까이 서기도 힘들대."
     observation: ""
     news: "바닥 틈의 열기가 오늘따라 거세대."
   - causeId: event.cold
@@ -210,7 +225,8 @@ MonoBehaviour:
     axis: "냉기"
     delta: 1
     line: "오늘은 난간에 [[새 고드름]]이 맺혔대."
-    alternateLines: []
+    alternateLines:
+    - "오늘 아침엔 길가 웅덩이에 [[두꺼운 얼음장]]이 생겼대."
     observation: ""
     news: "오늘은 난간에 새 고드름이 맺혔대."
   - causeId: event.dark
@@ -221,7 +237,8 @@ MonoBehaviour:
     axis: "어둠"
     delta: 1
     line: "오늘은 [[등불이 자꾸 꺼진대]]."
-    alternateLines: []
+    alternateLines:
+    - "오늘은 불을 높이 들어도 [[길표지가 안 보인대]]."
     observation: ""
     news: "오늘은 등불이 자꾸 꺼진대."
   - causeId: event.stamina
@@ -232,7 +249,8 @@ MonoBehaviour:
     axis: "체력"
     delta: 1
     line: "길이 무너져 오늘은 [[먼 길로 돌아간대]]."
-    alternateLines: []
+    alternateLines:
+    - "오늘은 지름길이 막혀 [[비탈을 하나 더 넘어야]] 한대."
     observation: ""
     news: "길이 무너져 오늘은 먼 길로 돌아간대."
   - causeId: event.trap
@@ -243,7 +261,8 @@ MonoBehaviour:
     axis: "함정"
     delta: 1
     line: "오늘은 발목 높이로 친 [[새 올가미]]가 길에 여럿 보인대."
-    alternateLines: []
+    alternateLines:
+    - "오늘 길을 살핀 이가 [[낙엽 밑 덫줄]]을 몇 개나 봤대."
     observation: ""
     news: "오늘은 발목 높이로 친 새 올가미가 길에 여럿 보인대."
   - causeId: race.elf.heat

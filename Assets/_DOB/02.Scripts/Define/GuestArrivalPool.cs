@@ -37,7 +37,7 @@ namespace DOB.Define
             string race = Pick(races, random, "인간");
             string job = Pick(jobs, random, string.Empty);
             string weakness = day > 1 && random.NextDouble() < weaknessChance ? Pick(weaknessAxes, random, null) : null;
-            return new GuestRecord(guestId, name, race, job, weakness, 0, false, day);
+            return new GuestRecord(guestId, name, race, job, weakness, 0, false, day, visits: 0);
         }
 
         /// <summary>이번 방문의 피로 여부. 첫날에는 항상 거짓이다.</summary>

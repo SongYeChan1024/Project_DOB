@@ -24,7 +24,8 @@ namespace DOB.UI
         /// <summary>찾은 뒤 남는 작은 동그라미 표시.</summary>
         [SerializeField] private GameObject foundMark;
 
-        private bool isFound;
+        private bool foundThisVisit;
+        private bool showsDescription;
 
         /// <summary>찾기 전에 눌렸다.</summary>
         public event Action Clicked;
@@ -33,21 +34,26 @@ namespace DOB.UI
         public void Show(string description, Vector2 position) => Show(description, position, false);
 
         /// <summary>설명과 위치를 정하고 켠다. found면 찾은 상태로 보여 준다.</summary>
-        public void Show(string description, Vector2 position, bool found)
+        public void Show(string description, Vector2 position, bool found) => Show(description, position, found, false);
+
+        public void Show(string description, Vector2 position, bool found, bool remembered)
         {
             tooltipText.text = description;
             ((RectTransform)transform).anchoredPosition = position;
             tooltip.SetActive(false);
-            SetFound(found);
+            SetFound(found, remembered);
             gameObject.SetActive(true);
         }
 
         /// <summary>찾은 상태로 바꾼다 (동그라미 표시).</summary>
-        public void SetFound(bool found)
+        public void SetFound(bool found) => SetFound(found, false);
+
+        private void SetFound(bool found, bool remembered)
         {
-            isFound = found;
+            foundThisVisit = found;
+            showsDescription = found || remembered;
             if (foundMark != null)
-                foundMark.SetActive(found);
+                foundMark.SetActive(showsDescription);
         }
 
         /// <summary>방금 찾았다: 그 자리에서 금빛 동그라미가 두 겹으로 퍼진다 (시안 20 ⑤). 표시 동그라미는 그대로 남는다.</summary>
@@ -90,12 +96,12 @@ namespace DOB.UI
         }
 
         // 찾기 전에는 마우스를 올려도 티가 나지 않는다.
-        public void OnPointerEnter(PointerEventData eventData) => tooltip.SetActive(isFound);
+        public void OnPointerEnter(PointerEventData eventData) => tooltip.SetActive(showsDescription);
         public void OnPointerExit(PointerEventData eventData) => tooltip.SetActive(false);
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (!isFound)
+            if (!foundThisVisit)
                 Clicked?.Invoke();
         }
     }

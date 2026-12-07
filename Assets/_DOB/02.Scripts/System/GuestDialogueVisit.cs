@@ -9,6 +9,8 @@ namespace DOB.Systems
     {
         public string GuestId, VisitId, GuestName, Race, Job;
         public int Day, Floor, Affinity, EventFloor;
+        /// <summary>이번 방문 전까지 마감한 방문 수. 같은 원인을 연속해서 말할 때 다음 표현을 쓴다.</summary>
+        public int PreviousVisits;
         public bool IsTired;
         public string PersonalWeakness, EventAxis;
         /// <summary>초상 id (초상 목록의 값). 정해지지 않은 손님은 null.</summary>
@@ -77,6 +79,7 @@ namespace DOB.Systems
         public string Line { get; }
         public IReadOnlyList<GuestVisitClue> Clues { get; }
         private readonly List<string> discoveredKeys = new List<string>();
+        /// <summary>이 방문에서 실제로 찾은 저장용 키. 원고가 교체된 구 저장의 키도 재저장을 위해 보관한다.</summary>
         public IReadOnlyList<string> DiscoveredKeys => discoveredKeys;
         /// <summary>이번 방문에 적용되는 확인된 원인. 발견 순서로 원인마다 한 건만 담는다.</summary>
         public IReadOnlyList<GuestVisitClue> KnownCauses { get; }
@@ -137,6 +140,33 @@ namespace DOB.Systems
             discoveredKeys.Add(key);
             ApplyCause(clue);
             return true;
+        }
+
+        /// <summary>같은 방문 ID에 저장된 발견을 복원한다. 교체된 옛 대사는 실제 원인만 기억하고 오늘 표현에 밑줄을 긋지 않는다.</summary>
+        public void RestoreDiscoveredKey(string key)
+        {
+            key = ClueRecord.NormalizeKey(key);
+            if (string.IsNullOrEmpty(key)) return;
+            if (cluesByKey.ContainsKey(key))
+            {
+                Discover(key);
+                return;
+            }
+
+            const string channel = "/Dialogue/";
+            int split = key.IndexOf(channel, StringComparison.Ordinal);
+            if (split <= 0 || split + channel.Length == key.Length || !activeCauses.TryGetValue(key.Substring(0, split), out var cause)
+                || discoveredKeys.Contains(key)) return;
+            discoveredKeys.Add(key);
+            ApplyCause(cause);
+        }
+
+        /// <summary>방문 ID별 키가 없던 저장에서 그날 이 손님에게서 찾은 기록을 복원한다.</summary>
+        public void RestoreTodaysClue(ClueRecord clue)
+        {
+            if (clue == null || !clue.MatchesVisit(GuestId, Floor) || string.IsNullOrEmpty(clue.Key)) return;
+            if (clue.IsDialogueExpression) RestoreDiscoveredKey(clue.Key);
+            else if (!clue.Key.Contains("/Dialogue/")) Discover(clue.Key);
         }
 
         /// <summary>알고 있는 원인이 이번 방문에 활성이고 처음 반영됐으면 true. 표현의 발견 여부는 바꾸지 않는다.</summary>

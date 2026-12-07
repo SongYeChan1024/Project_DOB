@@ -38,6 +38,17 @@ namespace DOB.Define
         /// <summary>도감 기록 대상(UI ClueRecordTarget의 정수 값).</summary>
         [DataMember(Name = "recordTo")] public int RecordTo { get; private set; }
 
+        /// <summary>방문별 키가 없던 당일 저장에서 손님과 발견 당시 목적지를 대조한다.</summary>
+        public bool MatchesVisit(string guestId, int floor)
+        {
+            string label = floor + "층";
+            return GuestId == guestId && (Floor == label || Floor?.StartsWith(label + " ", StringComparison.Ordinal) == true);
+        }
+
+        /// <summary>옛 수첩에서 대사로 직접 누른 표현임을 출처(Line=0)와 원인·표현 키로 확인한다.</summary>
+        public bool IsDialogueExpression => Source == 0 && !string.IsNullOrEmpty(Cause) && !string.IsNullOrEmpty(Tag) &&
+            Key == Cause + "/Dialogue/" + Tag;
+
         /// <summary>초상 단서는 원인마다 하나다. 예전 저장에서 설명까지 붙인 키도 같은 단서로 읽는다.</summary>
         public static string NormalizeKey(string value)
         {

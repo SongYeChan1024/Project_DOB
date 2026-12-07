@@ -347,7 +347,7 @@ namespace DOB.UI
                 if (i < data.clues.Length)
                 {
                     bool found = (data.foundThisVisit?.Invoke(MarkerKey(i)) ?? record.Has(data.guestId, MarkerKey(i)));
-                    clueMarkers[i].Show(data.clues[i].description, data.clues[i].position, found);
+                    clueMarkers[i].Show(data.clues[i].description, data.clues[i].position, found, data.clues[i].remembered);
                 }
                 else
                 {
@@ -468,6 +468,13 @@ namespace DOB.UI
                 return;
 
             var clue = current.clues[index];
+            if (clue.remembered)
+            {
+                // 이미 표시된 고정 특성은 오늘 직접 누른 키만 남긴다. 새 획득 알림·연출은 없다.
+                current.discover?.Invoke(MarkerKey(index));
+                clueMarkers[index].SetFound(true);
+                return;
+            }
             Discover(new FoundClue
             {
                 key = MarkerKey(index),
@@ -612,7 +619,7 @@ namespace DOB.UI
             spawned.Clear();
             flyTag = null; flySlot = null;
 
-            var clues = record.CluesOf(current.guestId);
+            var clues = VisibleClues();
             DrawRiskSlots(clues);
             DrawDictionary(clues);
             DrawCodex(raceList, raceUnknown, record.Races);
@@ -620,26 +627,22 @@ namespace DOB.UI
             DrawCodex(floorList, floorUnknown, record.Floors);
         }
 
+        // 응대 시작부터 아는 초상 특성을 먼저 놓고, 오늘 직접 찾은 단서는 이번 방문에서 누른 순서로 붙인다.
+        private IReadOnlyList<FoundClue> VisibleClues()
+        {
+            var history = record.CluesOf(current.guestId);
+            if (current.discoveredKeys == null) return history.Where(FoundThisVisit).ToList();
+            var byKey = history.ToDictionary(clue => clue.key);
+            var remembered = current.clues.Where(marker => marker.remembered).Select(marker => marker.key);
+            var currentKeys = current.discoveredKeys.Where(key => current.foundThisVisit?.Invoke(key) != false);
+            return remembered.Concat(currentKeys).Distinct()
+                .Where(byKey.ContainsKey).Select(key => byKey[key]).ToList();
+        }
+
         // 확인한 위험을 발견 순서로 묶는다. 한 축의 칸 수에는 서로 다른 원인의 보정만 반영된다.
         private void DrawRiskSlots(IReadOnlyList<FoundClue> clues)
         {
-            // 숫자가 이번 방문 값이므로 줄도 이번 방문에 찾은 위험만 적는다 (지난 방문만 찾은 위험이 「0」으로 남지 않게)
-            var visible = clues.Where(FoundThisVisit).ToList();
-            if (current.rememberTrait != null)
-            {
-                // 이 손님에게서 종족 또는 직업을 확인한 뒤에만 해당 도감의 지식을 연결한다.
-                foreach (var target in new[] { ClueRecordTarget.Race, ClueRecordTarget.Job })
-                {
-                    if (!clues.Any(c => c.recordTo == target)) continue;
-                    bool race = target == ClueRecordTarget.Race;
-                    var entry = (race ? record.Races : record.Jobs).FirstOrDefault(e => e.Name == (race ? current.race : current.job));
-                    if (entry == null) continue;
-                    foreach (var trait in entry.Clues)
-                        if (current.rememberTrait(trait.cause) && !visible.Any(c => c.cause == trait.cause))
-                            visible.Add(trait);
-                }
-            }
-            var risks = (current.knownCauses?.Invoke() ?? visible)
+            var risks = (current.knownCauses?.Invoke() ?? clues)
                 .Where(c => !string.IsNullOrEmpty(c.risk))
                 .GroupBy(c => c.risk)          // 찾은 순서를 지키며 위험별로 묶는다
                 .ToList();
@@ -674,14 +677,14 @@ namespace DOB.UI
         {
             var line = clues.Where(c => c.source == ClueSource.Line).ToList();
             var portrait = clues.Where(c => c.source != ClueSource.Line).ToList();
-            foreach (var (clue, same) in GroupByCause(line, clues, FoundThisVisit))
+            foreach (var (clue, same) in GroupByCause(line, clues))
             {
-                var tag = SpawnTag(lineTagList, clue, same, same ? SameCauseElsewhere(clue, line, clues, FoundThisVisit) : null);
+                var tag = SpawnTag(lineTagList, clue, same, same ? SameCauseElsewhere(clue, line, clues) : null);
                 if (clue.key == flyKey) flyTag = tag;
             }
-            foreach (var (clue, same) in GroupByCause(portrait, clues, FoundThisVisit))
+            foreach (var (clue, same) in GroupByCause(portrait, clues))
             {
-                var tag = SpawnTag(portraitTagList, clue, same, same ? SameCauseElsewhere(clue, portrait, clues, FoundThisVisit) : null);
+                var tag = SpawnTag(portraitTagList, clue, same, same ? SameCauseElsewhere(clue, portrait, clues) : null);
                 if (clue.key == flyKey) flyTag = tag;
             }
             lineTagEmpty.SetActive(line.Count == 0);
